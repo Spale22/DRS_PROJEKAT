@@ -1,0 +1,128 @@
+x-backend: &backend
+  image: ${COMPOSE_PROJECT_NAME:-drs}-backend:local
+  pull_policy: never
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+
+x-backend-environment: &backend-environment
+  APP_ENV: ${APP_ENV:-production}
+  DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+  REDIS_URL: ${REDIS_URL:?Set REDIS_URL}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
+services:
+  client:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    environment:
+      ENGINE_UPSTREAM: ${ENGINE_UPSTREAM:-engine:8000}
+    ports:
+      - "${CLIENT_BIND_IP:-127.0.0.1}:${CLIENT_PORT:-8080}:80"
+    depends_on:
+      - engine
+
+  engine:
+    <<: *backend
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *backend-environment
+      ENGINE_APP: ${ENGINE_APP:-}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY}
+      JWT_COOKIE_SECURE: ${JWT_COOKIE_SECURE:-true}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      WS_MAX_CONNECTIONS: ${WS_MAX_CONNECTIONS:-8}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      DEMO_SEED_ENABLED: ${DEMO_SEED_ENABLED:-false}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        : "$${ENGINE_APP:?Set ENGINE_APP to the Gunicorn application factory target}"
+        exec gunicorn --bind 0.0.0.0:8000 --worker-class gthread --workers 1 --threads 24 "$$ENGINE_APP"
+
+  worker:
+    <<: *backend
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *backend-environment
+      WORKER_MODULE: ${WORKER_MODULE:-}
+      WEATHER_API_URL: ${WEATHER_API_URL:-https://api.open-meteo.com/v1/forecast}
+      WEATHER_CONNECT_TIMEOUT: ${WEATHER_CONNECT_TIMEOUT:-2}
+      WEATHER_READ_TIMEOUT: ${WEATHER_READ_TIMEOUT:-5}
+      WEATHER_FRESH_TTL: ${WEATHER_FRESH_TTL:-1800}
+      WEATHER_STALE_TTL: ${WEATHER_STALE_TTL:-172800}
+      BREAKER_FAILURE_THRESHOLD: ${BREAKER_FAILURE_THRESHOLD:-3}
+      BREAKER_OPEN_SECONDS: ${BREAKER_OPEN_SECONDS:-60}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      SMTP_FROM: ${SMTP_FROM:-}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        : "$${WORKER_MODULE:?Set WORKER_MODULE to the Python module that starts the background worker}"
+        exec python -m "$$WORKER_MODULE"
+
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?Set MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER:?Set MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+      MYSQL_ROOT_HOST: localhost
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >
+          MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP --host=127.0.0.1
+          --user="$$MYSQL_USER" --database="$$MYSQL_DATABASE" --execute="SELECT 1"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+
+  redis:
+    image: redis:7.4-alpine
+    command:
+      - /bin/sh
+      - -ec
+      - >
+        exec docker-entrypoint.sh redis-server --save "" --appendonly no
+        --requirepass "$$REDISCLI_AUTH" --maxmemory "$$REDIS_MAXMEMORY"
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+      REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-256mb}
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD-SHELL", 'test "$$(redis-cli ping)" = PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  mailpit:
+    image: axllent/mailpit:v1.35.0
+    pull_policy: missing
+    profiles:
+      - dev
+    ports:
+      - "127.0.0.1:8025:8025"
+volumes:
+  db_data:

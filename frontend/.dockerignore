@@ -1,5 +1,9 @@
+.git
 **/.env
 **/.env.*
+**/.envrc
+**/.aws
+**/.ssh
 **/.netrc
 **/*.key
 **/*.pem

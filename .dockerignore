@@ -6,6 +6,9 @@ tests
 
 **/.env
 **/.env.*
+**/.envrc
+**/.aws
+**/.ssh
 **/.netrc
 **/.pypirc
 **/*.key
