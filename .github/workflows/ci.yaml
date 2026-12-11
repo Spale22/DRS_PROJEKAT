@@ -5,24 +5,117 @@ on: [push, pull_request]
 permissions:
   contents: read
 
+env:
+  COMPOSE_PROFILES: ""
+  JWT_SECRET_KEY: ci-only-signing-key
+  MYSQL_DATABASE: fishing_ci
+  MYSQL_USER: fishing_ci
+  MYSQL_PASSWORD: ci-only-mysql-password
+  MYSQL_ROOT_PASSWORD: ci-only-root-password
+  DATABASE_URL: mysql+mysqlconnector://fishing_ci:ci-only-mysql-password@db:3306/fishing_ci
+  DB_BIND_IP: 127.0.0.1
+  REDIS_PASSWORD: ci-only-redis-password
+  REDIS_URL: redis://:ci-only-redis-password@redis:6379/0
+  REDIS_BIND_IP: 127.0.0.1
+
 jobs:
   backend:
     runs-on: ubuntu-latest
+    env:
+      COMPOSE_PROJECT_NAME: backend-ci
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - name: Build backend from locked dependencies
+        run: docker compose build engine
+
+      - name: Check installed backend dependencies
+        run: docker compose run --rm --no-deps -T --entrypoint python engine -m pip check
+
+      - name: Check Redis health
+        run: docker compose up -d --wait --wait-timeout 120 redis
+
+      - name: Show Redis logs on failure
+        if: failure()
+        run: docker compose logs redis
+
+      - name: Clean up backend containers
+        if: always()
+        run: docker compose down --volumes
 
   database:
     runs-on: ubuntu-latest
+    env:
+      COMPOSE_PROJECT_NAME: database-ci
+      ADMIN_EMAIL: admin@example.test
+      ADMIN_PASSWORD: ci-only-admin-password
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
+      - name: Start MySQL and wait for an authenticated SQL healthcheck
+        run: docker compose up -d --wait --wait-timeout 120 db
+
+      - name: Build migration image
+        if: hashFiles('db/migrations/env.py') != ''
+        run: docker compose build engine
+
+      - name: Upgrade the empty database
+        if: hashFiles('db/migrations/env.py') != ''
+        run: docker compose run --rm --no-deps -T --entrypoint python engine -m alembic -c db/alembic.ini upgrade head
+
+      - name: Seed the migrated database
+        if: hashFiles('db/migrations/env.py') != '' && hashFiles('db/seed/__main__.py') != ''
+        run: docker compose run --rm --no-deps -T --entrypoint python engine -m db.seed
+
+      - name: Show MySQL logs on failure
+        if: failure()
+        run: docker compose logs db
+
+      - name: Clean up the test database and volume
+        if: always()
+        run: docker compose down --volumes
+
   frontend:
     runs-on: ubuntu-latest
+    env:
+      COMPOSE_PROJECT_NAME: frontend-ci
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - name: Validate Compose configurations
+        run: |
+          docker compose config --quiet
+          docker compose --profile dev config --quiet
+          DATABASE_URL=mysql+mysqlconnector://fishing_ci:ci-only-mysql-password@192.0.2.10:3306/fishing_ci \
+            REDIS_URL=redis://:ci-only-redis-password@192.0.2.10:6379/0 \
+            docker compose -f compose.app.yaml config --quiet
+          docker compose -f compose.data.yaml config --quiet
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.node-version
+
+      - name: Install locked frontend dependencies
+        run: npm --prefix frontend ci
+
+      - name: Lint frontend
+        run: npm --prefix frontend run lint
+
+      - name: Type-check and build frontend
+        run: npm --prefix frontend run build
+
+      - name: Build frontend image
+        run: docker compose build client
+
+      - name: Check Nginx configuration
+        run: docker compose run --rm --no-deps -T client nginx -t
+
+      - name: Clean up frontend containers
+        if: always()
+        run: docker compose down --volumes
