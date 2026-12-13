@@ -1,0 +1,74 @@
+import os
+import smtplib
+import unittest
+from unittest.mock import ANY, call, patch
+
+from backend.infra.notifications.smtp import MailDeliveryError, SmtpMailSender
+
+
+SMTP_USERNAME = "sender@example.test"
+SMTP_PASSWORD = "example-app-password"
+RECIPIENT = "recipient@example.test"
+
+
+@patch("backend.infra.notifications.smtp.smtplib.SMTP")
+class SmtpMailSenderTests(unittest.TestCase):
+    def setUp(self):
+        smtp_env = patch.dict(
+            os.environ,
+            {
+                "SMTP_HOST": "smtp.gmail.com",
+                "SMTP_PORT": "587",
+                "SMTP_SECURITY": "starttls",
+                "SMTP_USERNAME": SMTP_USERNAME,
+                "SMTP_PASSWORD": SMTP_PASSWORD,
+                "SMTP_FROM": "",
+            },
+            clear=True,
+        )
+        smtp_env.start()
+        self.addCleanup(smtp_env.stop)
+
+    def test_starts_tls_before_login_and_sends_from_gmail_account(self, smtp):
+        sender = SmtpMailSender.from_env()
+
+        sender.send(RECIPIENT, "Role request approved", "Your request was approved.")
+
+        smtp.assert_called_once_with("smtp.gmail.com", 587, timeout=5)
+        connection = smtp.return_value
+        self.assertEqual(
+            connection.method_calls,
+            [
+                call.starttls(context=ANY),
+                call.login(SMTP_USERNAME, SMTP_PASSWORD),
+                call.send_message(ANY, from_addr=SMTP_USERNAME, to_addrs=[RECIPIENT]),
+            ],
+        )
+        message = connection.send_message.call_args.args[0]
+        self.assertEqual(message["From"], SMTP_USERNAME)
+        self.assertEqual(message["To"], RECIPIENT)
+        self.assertEqual(message["Subject"], "Role request approved")
+        self.assertEqual(message.get_content(), "Your request was approved.\n")
+
+    def test_reports_authentication_failure_without_server_response_text(self, smtp):
+        connection = smtp.return_value
+        connection.login.side_effect = smtplib.SMTPAuthenticationError(
+            535, b"Example provider diagnostic"
+        )
+
+        with self.assertRaisesRegex(
+            MailDeliveryError, r"^SMTP did not accept the message \(status 535\)\.$"
+        ):
+            SmtpMailSender.from_env().send(RECIPIENT, "Test", "Test message")
+
+        connection.send_message.assert_not_called()
+
+    def test_keeps_delivery_success_when_disconnect_follows_acceptance(self, smtp):
+        connection = smtp.return_value
+        connection.__exit__.side_effect = smtplib.SMTPServerDisconnected(
+            "Connection closed after message acceptance"
+        )
+
+        SmtpMailSender.from_env().send(RECIPIENT, "Test", "Test message")
+
+        connection.send_message.assert_called_once()
