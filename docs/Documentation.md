@@ -1,0 +1,118 @@
+# Deployment configuration
+
+Copy the root `.env.example` to a private `.env` on each computer. Docker Compose
+resolves the `DERIVED` section when it reads the file, including proxy addresses,
+the browser origin, database URLs and the SMTP sender.
+[Docker Compose interpolation](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/)
+
+## Local deployment
+
+Use `compose.yaml` to run all four containers on one computer. Keep the
+template's service names `engine`, `db` and `redis`. Configure Gmail as described in
+[Credentials and SMTP](#credentials-and-smtp) if you want to send email.
+
+In local mode, `CLIENT_PORT` is the browser-facing host port. `ENGINE_PORT`,
+`DB_PORT` and `REDIS_PORT` are internal container ports. If you change them,
+the derived addresses, service listeners and health checks all use the new
+values.
+
+From the repository root, start the data services, initialize the database
+and launch the application.
+
+```sh
+docker compose up -d --wait db redis
+docker compose build engine
+docker compose run --rm --no-deps --entrypoint python engine -m alembic -c db/alembic.ini upgrade head
+docker compose run --rm --no-deps --entrypoint python engine -m db.seed
+docker compose up -d --build --wait --remove-orphans
+```
+
+Open `http://127.0.0.1:8080` with the template settings. For subsequent starts
+after initialization, run `docker compose up -d --wait`.
+
+## Three-computer LAN deployment
+
+Use a separate copy of the template on each computer. The examples below use
+private addresses `192.168.1.10` for Client, `192.168.1.20` for Engine and
+`192.168.1.30` for Data. Start Data, then Engine, then Client.
+
+### Data host
+
+Set the bind IP for both MySQL and Redis. Set `MYSQL_DATABASE`, `MYSQL_USER`,
+`MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` and `REDIS_PASSWORD` in the Data host's
+private `.env`. Use fresh credentials for the LAN deployment.
+
+```dotenv
+DATA_BIND_IP=192.168.1.30
+```
+
+```sh
+docker compose -f compose.data.yaml up -d --wait
+```
+
+### Engine host
+
+Set the Engine bind address, the browser-facing Client address, and the Data
+address. Copy the Data host's `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`
+and `REDIS_PASSWORD` so the generated URLs use the same credentials.
+Set `JWT_SECRET_KEY`, administrator credentials and Gmail settings on this host.
+
+```dotenv
+CLIENT_HOST=192.168.1.10
+ENGINE_BIND_IP=192.168.1.20
+DB_HOST=192.168.1.30
+REDIS_HOST=${DB_HOST}
+```
+
+After the Data host is ready, initialize the database and start Engine from
+the repository root.
+
+```sh
+docker compose -f compose.app.yaml build engine
+docker compose -f compose.app.yaml run --rm --no-deps --entrypoint python engine -m alembic -c db/alembic.ini upgrade head
+docker compose -f compose.app.yaml run --rm --no-deps --entrypoint python engine -m db.seed
+docker compose -f compose.app.yaml up -d --build --wait --remove-orphans
+```
+
+### Client host
+
+Set the Client bind address and the Engine address used by the reverse proxy.
+
+```dotenv
+CLIENT_HOST=192.168.1.10
+ENGINE_HOST=192.168.1.20
+```
+
+```sh
+docker compose -f compose.client.yaml up -d --build
+```
+
+Open `http://192.168.1.10:8080`. If you change a published LAN port, use the same
+`CLIENT_PORT` on Client and Engine, the same `ENGINE_PORT` on Client and Engine,
+and the same `DB_PORT` and `REDIS_PORT` on Data and Engine. The LAN Compose
+files map those published ports to the fixed container ports. Limit the
+Engine port to the Client host and the MySQL and Redis ports to the Engine
+host in the Docker-aware firewall.
+
+## Credentials and SMTP
+
+Use long, random alphanumeric credentials for the MySQL application user and
+Redis. Interpolation inserts them directly into the connection URLs without
+URL encoding. Keep private `.env` files outside version control.
+
+For Gmail on the computer running Engine, set `SMTP_USERNAME` to the Gmail
+address and `SMTP_PASSWORD` to its Google App Password. Keep
+`smtp.gmail.com`, port `587` and `starttls`. The sender derives from
+`SMTP_USERNAME`. [Google App Passwords](https://support.google.com/mail/answer/185833)
+
+## Validate the Compose configuration
+
+From the repository root, validate the template without starting containers.
+
+```sh
+docker compose --env-file .env.example config --quiet
+```
+
+On each LAN computer, validate its private `.env` with the Compose file used on
+that computer. For example, run `docker compose -f compose.app.yaml config --quiet`
+on Engine. The quiet option avoids printing resolved credentials.

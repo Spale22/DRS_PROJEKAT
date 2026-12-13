@@ -6,7 +6,6 @@ permissions:
   contents: read
 
 env:
-  COMPOSE_PROFILES: ""
   JWT_SECRET_KEY: ci-only-signing-key
   MYSQL_DATABASE: fishing_ci
   MYSQL_USER: fishing_ci
@@ -91,9 +90,11 @@ jobs:
       - name: Validate Compose configurations
         run: |
           docker compose config --quiet
-          docker compose --profile dev config --quiet
+          CLIENT_BIND_IP=127.0.0.1 ENGINE_UPSTREAM=192.0.2.20:8000 \
+            docker compose -f compose.client.yaml config --quiet
           DATABASE_URL=mysql+mysqlconnector://fishing_ci:ci-only-mysql-password@192.0.2.10:3306/fishing_ci \
             REDIS_URL=redis://:ci-only-redis-password@192.0.2.10:6379/0 \
+            ENGINE_BIND_IP=127.0.0.1 \
             docker compose -f compose.app.yaml config --quiet
           docker compose -f compose.data.yaml config --quiet
 

@@ -1,0 +1,9 @@
+services:
+  client:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    environment:
+      ENGINE_UPSTREAM: ${ENGINE_UPSTREAM:?Set ENGINE_UPSTREAM to the Engine host address and port}
+    ports:
+      - "${CLIENT_BIND_IP:?Set CLIENT_BIND_IP to the private LAN address}:${CLIENT_PORT:-8080}:80"

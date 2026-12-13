@@ -26,7 +26,7 @@ A distributed web application designed for anglers to discover, share, and explo
 
 The project aims to develop a distributed application that enables users to share fishing locations and catches, explore fishing opportunities, and evaluate fishing conditions based on meteorological data.
 
-The system consists of a web client, an application engine, a relational database, and a Redis instance, with dedicated background workers for asynchronous task processing.
+The system consists of a web client, an application engine, a relational database, and a Redis instance. The Engine runs the API and dispatches background jobs to separate Python processes inside its container.
 
 ## Main Features
 
@@ -48,7 +48,7 @@ The system consists of a web client, an application engine, a relational databas
 | Backend | Python 3.9, Flask, SQLAlchemy |
 | Database | MySQL |
 | Caching | Redis |
-| Background Processing | Redis Queue (RQ) |
+| Background Processing | Redis Queue (RQ), Python multiprocessing |
 | Real-Time Communication | WebSocket, Redis Pub/Sub |
 | External Services | Open-Meteo, SMTP |
 | Infrastructure | Docker, Docker Compose, Nginx |
