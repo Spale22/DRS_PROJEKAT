@@ -33,12 +33,23 @@ jobs:
       - name: Check installed backend dependencies
         run: docker compose run --rm --no-deps -T --entrypoint python engine -m pip check
 
-      - name: Check Redis health
-        run: docker compose up -d --wait --wait-timeout 120 redis
+      - name: Start the backend test database and Redis
+        run: docker compose up -d --wait --wait-timeout 120 db redis
 
-      - name: Show Redis logs on failure
+      - name: Build backend test image
+        run: docker build --target test -f backend/Dockerfile -t drs-backend-test .
+
+      - name: Test backend with isolated MySQL
+        env:
+          TEST_DATABASE_URL: mysql+mysqlconnector://fishing_ci:ci-only-mysql-password@db:3306/fishing_ci
+        run: |
+          docker run --rm --network "${COMPOSE_PROJECT_NAME}_default" \
+            -e TEST_DATABASE_URL -v "${PWD}/tests/backend:/app/tests/backend:ro" \
+            drs-backend-test python -m pytest -p no:cacheprovider tests/backend
+
+      - name: Show database and Redis logs on failure
         if: failure()
-        run: docker compose logs redis
+        run: docker compose logs db redis
 
       - name: Clean up backend containers
         if: always()

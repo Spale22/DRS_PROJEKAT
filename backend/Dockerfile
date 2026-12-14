@@ -1,4 +1,4 @@
-FROM python:3.9.25-slim-bookworm
+FROM python:3.9.25-slim-bookworm AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -16,4 +16,9 @@ RUN pip install pipenv==2025.0.4 \
 COPY backend/ ./backend/
 COPY db/ ./db/
 
+FROM base AS test
+RUN pipenv sync --system --dev
+USER app
+
+FROM base AS runtime
 USER app
