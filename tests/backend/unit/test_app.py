@@ -1,15 +1,20 @@
 import pytest
 from flask import Blueprint, abort, request
 from marshmallow import Schema, fields
+from redis import Redis
+from redis.exceptions import TimeoutError as RedisTimeout
 
 from backend.bootstrap.config import database_url
 from backend.infra.persistence.database import Database
+from backend.services.cache import CacheUnavailable
 from backend.services.errors import Conflict, Forbidden, NotFound, Unavailable, ValidationError
 
 
 def test_registers_nested_blueprints(app_factory):
     def configure(app, api, database):
         assert app.extensions["database"] is database
+        assert isinstance(app.extensions["redis"], Redis)
+        assert app.extensions["cache"] is not None
         module = Blueprint("example", __name__, url_prefix="/example")
 
         @module.get("")
@@ -24,20 +29,34 @@ def test_registers_nested_blueprints(app_factory):
 
 
 def test_liveness_checks_no_dependencies(app_factory, monkeypatch):
-    def fail_if_called(_database):
-        pytest.fail("Liveness attempted to access the database")
+    def fail_if_called(_dependency):
+        pytest.fail("Liveness attempted to access a dependency")
 
     monkeypatch.setattr(Database, "is_ready", fail_if_called)
+    monkeypatch.setattr(Redis, "ping", fail_if_called)
     client = app_factory().test_client()
     assert client.get("/health/live").json == {"status": "live"}
 
 
 @pytest.mark.parametrize(
-    ("sql_ready", "extra_ready", "status"),
-    [(True, True, 200), (False, True, 503), (True, False, 503)],
+    ("sql_ready", "redis_ready", "extra_ready", "status"),
+    [
+        (True, True, True, 200),
+        (False, True, True, 503),
+        (True, False, True, 503),
+        (True, True, False, 503),
+    ],
 )
-def test_readiness_checks_dependencies(app_factory, monkeypatch, sql_ready, extra_ready, status):
+def test_readiness_checks_dependencies(
+    app_factory, monkeypatch, sql_ready, redis_ready, extra_ready, status
+):
+    def ping(_client):
+        if not redis_ready:
+            raise RedisTimeout("private connection details")
+        return True
+
     monkeypatch.setattr(Database, "is_ready", lambda _: sql_ready)
+    monkeypatch.setattr(Redis, "ping", ping)
     client = app_factory(readiness_checks=(lambda: extra_ready,)).test_client()
     response = client.get("/health/ready")
     assert response.status_code == status
@@ -51,6 +70,7 @@ def test_readiness_checks_dependencies(app_factory, monkeypatch, sql_ready, extr
         (Forbidden("Access denied."), 403, "forbidden"),
         (Conflict("Resource already exists."), 409, "conflict"),
         (Unavailable("Dependency unavailable."), 503, "unavailable"),
+        (CacheUnavailable(), 503, "unavailable"),
         (ValidationError("Invalid input.", {"name": "Required."}), 422, "validation_error"),
     ],
 )

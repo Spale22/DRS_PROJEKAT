@@ -9,16 +9,18 @@ from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import Column, Integer, MetaData, Table, select, text
 
-from backend.bootstrap.config import Settings, database_url
+from backend.bootstrap.config import RedisSettings, Settings, database_url
 from backend.infra.persistence.unit_of_work import SqlAlchemyUnitOfWork
 
 
 @pytest.fixture
-def mysql_app(app_factory):
+def mysql_app(app_factory, test_redis_settings):
     value = os.environ.get("TEST_DATABASE_URL")
     if not value:
         pytest.skip("Set TEST_DATABASE_URL to a disposable MySQL database.")
-    return app_factory(settings=Settings(database_url(value)))
+    redis_url = os.environ.get("TEST_REDIS_URL")
+    redis = RedisSettings(redis_url) if redis_url else test_redis_settings
+    return app_factory(settings=Settings(database_url(value), redis))
 
 
 @pytest.fixture
@@ -32,7 +34,9 @@ def transaction_table(mysql_app):
         table.drop(engine)
 
 
-def test_live_and_ready_with_mysql(mysql_app):
+def test_live_and_ready_with_mysql_and_redis(mysql_app):
+    if not os.environ.get("TEST_REDIS_URL"):
+        pytest.skip("Set TEST_REDIS_URL to a disposable Redis instance.")
     client = mysql_app.test_client()
     assert client.get("/health/live").status_code == 200
     assert client.get("/health/ready").status_code == 200

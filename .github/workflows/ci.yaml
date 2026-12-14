@@ -44,12 +44,13 @@ jobs:
       - name: Build backend test image
         run: docker build --target test -f backend/Dockerfile -t drs-backend-test .
 
-      - name: Test backend with isolated MySQL
+      - name: Test backend with isolated MySQL and Redis
         env:
           TEST_DATABASE_URL: mysql+mysqlconnector://fishing_ci:ci-only-mysql-password@db:3306/fishing_ci
         run: |
           docker run --rm --network "${COMPOSE_PROJECT_NAME}_default" \
-            -e TEST_DATABASE_URL -v "${PWD}/tests/backend:/app/tests/backend:ro" \
+            -e TEST_DATABASE_URL -e TEST_REDIS_URL="$REDIS_URL" \
+            -v "${PWD}/tests/backend:/app/tests/backend:ro" \
             drs-backend-test python -m pytest -p no:cacheprovider tests/backend
 
       - name: Show database and Redis logs on failure
