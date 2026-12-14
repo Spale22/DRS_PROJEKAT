@@ -1,0 +1,40 @@
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
+from typing import Callable, Iterator, Optional
+
+from redis import Redis
+
+from backend.bootstrap.config import Settings
+from backend.bootstrap.redis import build_redis
+from backend.infra.persistence.database import Database, build_engine
+from backend.infra.redis.cache import RedisCache
+from backend.services.job_queue import QueueName
+
+
+@dataclass(frozen=True)
+class JobResources:
+    job_id: str
+    database: Database
+    redis: Redis
+    cache: RedisCache
+
+
+@dataclass(frozen=True)
+class JobHandler:
+    run: Callable[..., None]
+    on_failure: Optional[Callable[..., None]] = None
+
+
+# Register module-level business handlers here. The failure callback receives
+# (redis, job_id, *args) and performs only short, idempotent Redis operations.
+JOB_HANDLERS: dict[QueueName, JobHandler] = {}
+
+
+@contextmanager
+def job_resources(job_id: str) -> Iterator[JobResources]:
+    settings = Settings.from_env()
+    with ExitStack() as cleanup:
+        engine = build_engine(settings.database_url)
+        cleanup.callback(engine.dispose)
+        redis = cleanup.enter_context(build_redis(settings.redis))
+        yield JobResources(job_id, Database(engine), redis, RedisCache(redis))

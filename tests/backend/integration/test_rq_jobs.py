@@ -1,0 +1,219 @@
+import multiprocessing
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from rq import Worker
+from rq.exceptions import NoSuchJobError
+from rq.job import Job
+from rq.results import Result
+from rq.serializers import JSONSerializer
+from rq.worker import DequeueStrategy
+
+from backend.bootstrap.config import RedisSettings
+from backend.bootstrap.engine_health import dispatcher_is_ready
+from backend.bootstrap.jobs import JOB_HANDLERS, JobHandler
+from backend.bootstrap.redis import build_redis
+from backend.infra.redis.jobs import QUEUE_POLICIES, QueuePolicy, RqJobQueue, rq_queue
+from backend.infra.redis.keys import redis_key
+from backend.services.job_queue import JobState, QueueName
+from backend.worker.__main__ import build_dispatcher
+
+
+def _probe_job(resources, key, behavior):
+    resources.redis.rpush(redis_key(key), resources.job_id)
+    resources.redis.expire(redis_key(key), 60)
+    if behavior == "wait":
+        time.sleep(30)
+    if behavior == "gate":
+        deadline = time.monotonic() + 8
+        while resources.cache.get(f"{key}:gate") is None:
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Gate expired.")
+            time.sleep(0.05)
+
+
+def _record_failure(redis, job_id, key, _behavior):
+    redis.set(redis_key(f"{key}:failure"), f"{job_id}:{os.getpid()}", ex=60)
+
+
+def _dispatch_for_test():
+    for name in QueueName:
+        JOB_HANDLERS[name] = JobHandler(_probe_job, _record_failure)
+    QUEUE_POLICIES[QueueName.REPORTS] = QueuePolicy(300, 2, 60)
+    with build_redis(RedisSettings.from_env()) as connection:
+        build_dispatcher(connection).work(burst=True, dequeue_strategy=DequeueStrategy.ROUND_ROBIN)
+
+
+@pytest.fixture
+def rq_redis(monkeypatch):
+    url = os.environ.get("TEST_REDIS_URL")
+    if not url:
+        pytest.skip("Set TEST_REDIS_URL to a disposable Redis instance.")
+    monkeypatch.setenv("REDIS_URL", url)
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        os.environ.get("TEST_DATABASE_URL", "mysql+mysqlconnector://test@localhost/fishing_test"),
+    )
+    with build_redis(RedisSettings.from_env()) as redis:
+        assert not Worker.all(connection=redis), "Use Redis without a live RQ worker."
+        assert all(rq_queue(name, redis).count == 0 for name in QueueName)
+        yield redis
+
+
+def test_rq_json_round_robin_status_ttls_and_timeout(rq_redis):
+    adapter = RqJobQueue(rq_redis)
+    key = f"test:jobs:{uuid4().hex}"
+    jobs = []
+    dispatcher = multiprocessing.get_context("spawn").Process(target=_dispatch_for_test)
+    try:
+        for name, behavior, ttl, timeout in (
+            (QueueName.EMAILS, "gate", 1800, 20),
+            (QueueName.EMAILS, "fast", 1800, 20),
+            (QueueName.WEATHER, "fast", 120, 30),
+            (QueueName.REPORTS, "wait", 300, 60),
+            (QueueName.WEATHER, "expired", 120, 30),
+        ):
+            job_id = uuid4().hex
+            assert adapter.enqueue(name, key, behavior, job_id=job_id) == job_id
+            job = Job.fetch(job_id, connection=rq_redis, serializer=JSONSerializer)
+            jobs.append(job)
+            assert list(job.args) == [key, behavior]
+            assert job.result_ttl == job.failure_ttl == 600
+            assert job.timeout == timeout
+            assert 0 < rq_redis.pttl(job.key) <= ttl * 1000
+            assert adapter.status(job_id) is JobState.QUEUED
+
+        first, second, weather, report, expired = jobs
+        rq_redis.pexpire(expired.key, 1)
+        dispatcher.start()
+        dispatcher_pid = dispatcher.pid
+        deadline = time.monotonic() + 10
+        while not rq_redis.exists(redis_key(key)) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert rq_redis.exists(redis_key(key))
+        assert adapter.status(first.id) is JobState.STARTED
+        assert adapter.status(weather.id) is JobState.QUEUED
+        assert adapter.status(expired.id) is None
+        rq_redis.set(redis_key(f"{key}:gate"), "go", ex=60)
+        dispatcher.join(15)
+        assert dispatcher.exitcode == 0
+        assert rq_redis.lrange(redis_key(key), 0, -1) == [
+            job.id.encode() for job in (first, weather, report, second)
+        ]
+        for job in (first, weather, second):
+            assert adapter.status(job.id) is JobState.FINISHED
+            child_pid = job.return_value()["child_pid"]
+            assert len({os.getpid(), dispatcher_pid, child_pid}) == 3
+        assert adapter.status(report.id) is JobState.FAILED
+        assert rq_redis.get(redis_key(f"{key}:failure")) == f"{report.id}:{dispatcher_pid}".encode()
+        for job in (first, second, weather, report):
+            assert 0 < rq_redis.pttl(job.key) <= 600_000
+    finally:
+        if dispatcher.pid is not None and dispatcher.is_alive():
+            dispatcher.join(10)
+            if dispatcher.is_alive():
+                dispatcher.kill()
+                dispatcher.join(2)
+        dispatcher.close()
+        for job in jobs:
+            rq_queue(QueueName(job.origin), rq_redis).remove(job.id)
+            try:
+                job.refresh()
+            except NoSuchJobError:
+                continue
+            job.delete()
+            rq_redis.delete(Result.get_key(job.id))
+        rq_redis.delete(*(redis_key(f"{key}{suffix}") for suffix in ("", ":gate", ":failure")))
+
+
+def test_engine_dispatcher_idle_and_shutdown_with_mysql_child(rq_redis, tmp_path):
+    if not os.environ.get("TEST_DATABASE_URL"):
+        pytest.skip("Set TEST_DATABASE_URL to a disposable MySQL database.")
+
+    adapter = RqJobQueue(rq_redis)
+    key = f"test:engine:{uuid4().hex}"
+    job_id = uuid4().hex
+    test_dir = Path(__file__).resolve().parent
+    env = dict(
+        os.environ,
+        ENGINE_APP="backend.bootstrap.app:create_app()",
+        ENGINE_PORT="0",
+        WORKER_MODULE="rq_engine_probe",
+        PYTHONPATH=os.pathsep.join(
+            filter(None, (str(test_dir), os.environ.get("PYTHONPATH")))
+        ),
+    )
+    log_path = tmp_path / "engine.log"
+    with log_path.open("w") as log_file:
+        engine = subprocess.Popen(
+            [sys.executable, "-m", "backend.bootstrap.engine"],
+            cwd=test_dir.parents[2],
+            env=env,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+        )
+
+    queue = rq_queue(QueueName.WEATHER, rq_redis)
+    try:
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and not dispatcher_is_ready():
+            assert engine.poll() is None, log_path.read_text()
+            time.sleep(0.05)
+        assert dispatcher_is_ready(), log_path.read_text()
+        worker, = Worker.all(connection=rq_redis)
+        dispatcher_pid = worker.pid
+        assert dispatcher_pid
+
+        # The production entrypoint waits in BLPOP for up to two seconds per cycle.
+        deadline = time.monotonic() + 7
+        while time.monotonic() < deadline:
+            assert engine.poll() is None, log_path.read_text()
+            assert dispatcher_is_ready(), log_path.read_text()
+            time.sleep(0.2)
+
+        adapter.enqueue(QueueName.WEATHER, key, job_id=job_id)
+        deadline = time.monotonic() + 10
+        result = None
+        while result is None and time.monotonic() < deadline:
+            assert engine.poll() is None, log_path.read_text()
+            assert adapter.status(job_id) is not JobState.FAILED, log_path.read_text()
+            result = rq_redis.get(redis_key(key))
+            if result is None:
+                time.sleep(0.05)
+        assert result is not None, log_path.read_text()
+        value, child_pid = map(int, result.split(b":"))
+        assert value == 1
+        assert len({os.getpid(), dispatcher_pid, child_pid}) == 3
+        assert adapter.status(job_id) is JobState.STARTED
+        os.kill(child_pid, 0)
+
+        engine.send_signal(signal.SIGTERM)
+        assert engine.wait(timeout=15) == 0, log_path.read_text()
+        for pid in (dispatcher_pid, child_pid):
+            with pytest.raises(ProcessLookupError):
+                os.kill(pid, 0)
+        assert not dispatcher_is_ready()
+        assert adapter.status(job_id) is JobState.FAILED
+    finally:
+        if engine.poll() is None:
+            engine.terminate()
+            try:
+                engine.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                engine.kill()
+                engine.wait(timeout=2)
+        queue.remove(job_id)
+        try:
+            job = Job.fetch(job_id, connection=rq_redis, serializer=JSONSerializer)
+        except NoSuchJobError:
+            pass
+        else:
+            job.delete()
+            rq_redis.delete(Result.get_key(job_id))
+        rq_redis.delete(redis_key(key))

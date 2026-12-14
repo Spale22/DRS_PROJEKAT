@@ -10,6 +10,7 @@ from backend.bootstrap.config import Settings
 from backend.bootstrap.redis import build_redis, redis_is_ready
 from backend.infra.persistence.database import Database, build_engine
 from backend.infra.redis.cache import RedisCache
+from backend.infra.redis.jobs import RqJobQueue
 
 
 def create_app(
@@ -32,6 +33,7 @@ def create_app(
         app.extensions["database"] = database
         app.extensions["redis"] = redis
         app.extensions["cache"] = RedisCache(redis)
+        app.extensions["job_queue"] = RqJobQueue(redis, logger=app.logger)
 
         register_error_handlers(app)
         app.register_blueprint(
