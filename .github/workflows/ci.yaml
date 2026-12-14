@@ -33,6 +33,11 @@ jobs:
       - name: Check installed backend dependencies
         run: docker compose run --rm --no-deps -T --entrypoint python engine -m pip check
 
+      - name: Check Gunicorn API configuration
+        run: |
+          docker compose run --rm --no-deps -T --entrypoint gunicorn engine \
+            --check-config --worker-class gthread 'backend.bootstrap.app:create_app()'
+
       - name: Start the backend test database and Redis
         run: docker compose up -d --wait --wait-timeout 120 db redis
 
