@@ -33,11 +33,6 @@ jobs:
       - name: Check installed backend dependencies
         run: docker compose run --rm --no-deps -T --entrypoint python engine -m pip check
 
-      - name: Check Gunicorn API configuration
-        run: |
-          docker compose run --rm --no-deps -T --entrypoint gunicorn engine \
-            --check-config --worker-class gthread 'backend.bootstrap.app:create_app()'
-
       - name: Start the backend test database and Redis
         run: docker compose up -d --wait --wait-timeout 120 db redis
 
@@ -53,9 +48,12 @@ jobs:
             -v "${PWD}/tests/backend:/app/tests/backend:ro" \
             drs-backend-test python -m pytest -p no:cacheprovider tests/backend
 
-      - name: Show database and Redis logs on failure
+      - name: Verify Engine container health and lifecycle
+        run: bash tests/backend/engine_smoke.sh
+
+      - name: Show backend service logs on failure
         if: failure()
-        run: docker compose logs db redis
+        run: docker compose logs engine db redis
 
       - name: Clean up backend containers
         if: always()
@@ -106,7 +104,8 @@ jobs:
 
       - name: Validate Compose configurations
         run: |
-          docker compose config --quiet
+          docker compose --env-file .env.example config --quiet
+          docker compose --env-file .env.example --profile dev config --quiet
           CLIENT_BIND_IP=127.0.0.1 ENGINE_UPSTREAM=192.0.2.20:8000 \
             docker compose -f compose.client.yaml config --quiet
           DATABASE_URL=mysql+mysqlconnector://fishing_ci:ci-only-mysql-password@192.0.2.10:3306/fishing_ci \

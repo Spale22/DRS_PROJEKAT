@@ -2,7 +2,7 @@
 
 Copy the root `.env.example` to a private `.env` on each computer. Docker Compose
 resolves the `DERIVED` section when it reads the file, including proxy addresses,
-the browser origin, database URLs and the SMTP sender.
+the browser origin and connection URLs for MySQL and Redis.
 [Docker Compose interpolation](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/)
 
 ## Local deployment
@@ -11,13 +11,24 @@ Use `compose.yaml` to run all four containers on one computer. Keep the
 template's service names `engine`, `db` and `redis`. Configure Gmail as described in
 [Credentials and SMTP](#credentials-and-smtp) if you want to send email.
 
+Keep `ENGINE_APP="backend.bootstrap.app:create_app()"` and
+`WORKER_MODULE=backend.worker`. Engine runs Gunicorn and the RQ dispatcher in
+the same container. The Docker health check requires Flask readiness, which
+checks MySQL and Redis, and a running RQ dispatcher.
+
 In local mode, `CLIENT_PORT` is the browser-facing host port. `ENGINE_PORT`,
 `DB_PORT` and `REDIS_PORT` are internal container ports. If you change them,
 the derived addresses, service listeners and health checks all use the new
 values.
 
-From the repository root, start the data services, initialize the database
-and launch the application.
+Start the current runtime from the repository root.
+
+```sh
+docker compose up -d --build --wait
+```
+
+For a new database with the application migrations and seed available, run
+the initialization commands explicitly before starting Engine.
 
 ```sh
 docker compose up -d --wait db redis
@@ -64,8 +75,9 @@ DB_HOST=192.168.1.30
 REDIS_HOST=${DB_HOST}
 ```
 
-After the Data host is ready, initialize the database and start Engine from
-the repository root.
+After the Data host is ready, run the same explicit initialization steps on
+Engine from the repository root when the application migrations and seed are
+available.
 
 ```sh
 docker compose -f compose.app.yaml build engine
@@ -90,7 +102,8 @@ docker compose -f compose.client.yaml up -d --build
 Open `http://192.168.1.10:8080`. If you change a published LAN port, use the same
 `CLIENT_PORT` on Client and Engine, the same `ENGINE_PORT` on Client and Engine,
 and the same `DB_PORT` and `REDIS_PORT` on Data and Engine. The LAN Compose
-files map those published ports to the fixed container ports. Limit the
+files map the published ports to container ports `8000` for Engine, `3306`
+for MySQL and `6379` for Redis. Limit the
 Engine port to the Client host and the MySQL and Redis ports to the Engine
 host in the Docker-aware firewall.
 
@@ -102,8 +115,23 @@ URL encoding. Keep private `.env` files outside version control.
 
 For Gmail on the computer running Engine, set `SMTP_USERNAME` to the Gmail
 address and `SMTP_PASSWORD` to its Google App Password. Keep
-`smtp.gmail.com`, port `587` and `starttls`. The sender derives from
-`SMTP_USERNAME`. [Google App Passwords](https://support.google.com/mail/answer/185833)
+`SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587` and `SMTP_SECURITY=starttls`.
+Leave `SMTP_FROM` empty to use `SMTP_USERNAME` as the sender. Keep both
+credentials empty when checking the runtime without sending email.
+[Google App Passwords](https://support.google.com/mail/answer/185833)
+
+For local development with Mailpit, set the following values in `.env` and
+open `http://127.0.0.1:8025` after starting Compose.
+
+```dotenv
+COMPOSE_PROFILES=dev
+SMTP_HOST=mailpit
+SMTP_PORT=1025
+SMTP_SECURITY=mailpit
+SMTP_USERNAME=
+SMTP_PASSWORD=
+SMTP_FROM=dev@example.test
+```
 
 ## Validate the Compose configuration
 

@@ -29,6 +29,7 @@ def stop_processes(processes: Dict[str, subprocess.Popen], signum: int) -> None:
             time.sleep(0.1)
 
     for pid in active_groups:
+        print(f"Process group {pid} exceeded shutdown deadline. Sending SIGKILL.", file=sys.stderr)
         signal_group(pid, signal.SIGKILL)
     for process in processes.values():
         process.wait(timeout=2)
@@ -58,6 +59,7 @@ def main() -> int:
             "--worker-class", "gthread",
             "--workers", "1",
             "--threads", "24",
+            "--graceful-timeout", "8",
             app,
         ],
         "RQ dispatcher": [sys.executable, "-m", worker_module],
