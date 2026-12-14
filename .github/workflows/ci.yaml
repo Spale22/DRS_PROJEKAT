@@ -2,6 +2,10 @@ name: CI
 
 on: [push, pull_request]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -27,26 +31,40 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build backend from locked dependencies
-        run: docker compose build engine
+      - uses: docker/setup-buildx-action@v4
 
-      - name: Check installed backend dependencies
-        run: docker compose run --rm --no-deps -T --entrypoint python engine -m pip check
+      - name: Build backend test image from locked dependencies
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: backend/Dockerfile
+          target: test
+          load: true
+          tags: drs-backend-test:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max,ignore-error=true
 
       - name: Start the backend test database and Redis
         run: docker compose up -d --wait --wait-timeout 120 db redis
 
-      - name: Build backend test image
-        run: docker build --target test -f backend/Dockerfile -t drs-backend-test .
-
       - name: Test backend with isolated MySQL and Redis
         env:
-          TEST_DATABASE_URL: mysql+mysqlconnector://fishing_ci:ci-only-mysql-password@db:3306/fishing_ci
+          TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
         run: |
           docker run --rm --network "${COMPOSE_PROJECT_NAME}_default" \
             -e TEST_DATABASE_URL -e TEST_REDIS_URL="$REDIS_URL" \
             -v "${PWD}/tests/backend:/app/tests/backend:ro" \
+            -v "${PWD}/frontend/nginx.conf:/app/frontend/nginx.conf:ro" \
             drs-backend-test python -m pytest -p no:cacheprovider tests/backend
+
+      - name: Build Engine runtime image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: backend/Dockerfile
+          target: runtime
+          load: true
+          tags: ${{ env.COMPOSE_PROJECT_NAME }}-backend:local
 
       - name: Verify Engine container health and lifecycle
         run: bash tests/backend/engine_smoke.sh
@@ -70,20 +88,32 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Start MySQL and wait for an authenticated SQL healthcheck
-        run: docker compose up -d --wait --wait-timeout 120 db
+      - uses: docker/setup-buildx-action@v4
+        if: hashFiles('db/migrations/env.py') != ''
 
       - name: Build migration image
         if: hashFiles('db/migrations/env.py') != ''
-        run: docker compose build engine
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: backend/Dockerfile
+          target: runtime
+          load: true
+          tags: ${{ env.COMPOSE_PROJECT_NAME }}-backend:local
+          cache-from: type=gha,scope=backend
 
-      - name: Upgrade the empty database
+      - name: Start MySQL and wait for an authenticated SQL healthcheck
+        run: docker compose up -d --wait --wait-timeout 120 db
+
+      - name: Upgrade the empty database and seed it when available
         if: hashFiles('db/migrations/env.py') != ''
-        run: docker compose run --rm --no-deps -T --entrypoint python engine -m alembic -c db/alembic.ini upgrade head
-
-      - name: Seed the migrated database
-        if: hashFiles('db/migrations/env.py') != '' && hashFiles('db/seed/__main__.py') != ''
-        run: docker compose run --rm --no-deps -T --entrypoint python engine -m db.seed
+        run: |
+          docker compose run --rm --no-deps -T --entrypoint sh engine -ec '
+            python -m alembic -c db/alembic.ini upgrade head
+            if [ -f db/seed/__main__.py ]; then
+              python -m db.seed
+            fi
+          '
 
       - name: Show MySQL logs on failure
         if: failure()
@@ -114,21 +144,17 @@ jobs:
             docker compose -f compose.app.yaml config --quiet
           docker compose -f compose.data.yaml config --quiet
 
-      - uses: actions/setup-node@v7
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Lint, type-check and build frontend image
+        uses: docker/build-push-action@v7
         with:
-          node-version-file: frontend/.node-version
-
-      - name: Install locked frontend dependencies
-        run: npm --prefix frontend ci
-
-      - name: Lint frontend
-        run: npm --prefix frontend run lint
-
-      - name: Type-check and build frontend
-        run: npm --prefix frontend run build
-
-      - name: Build frontend image
-        run: docker compose build client
+          context: frontend
+          build-args: RUN_LINT=true
+          load: true
+          tags: ${{ env.COMPOSE_PROJECT_NAME }}-client:latest
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max,ignore-error=true
 
       - name: Check Nginx configuration
         run: docker compose run --rm --no-deps -T client nginx -t

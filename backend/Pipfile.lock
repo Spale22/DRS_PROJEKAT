@@ -1,7 +1,7 @@
 {
     "_meta": {
         "hash": {
-            "sha256": "574462738b650df6fa0d091519499c3026f5cd8b07f57ebce0cba84f8ece4f1a"
+            "sha256": "08b5750d4732303cc6ee23c5eac584efd5dd83b7d5f31c4aba1fab0786ceb7c6"
         },
         "pipfile-spec": 6,
         "requires": {
@@ -73,6 +73,14 @@
             "index": "pypi",
             "version": "==4.7.1"
         },
+        "flask-sock": {
+            "hashes": [
+                "sha256:caac4d679392aaf010d02fabcf73d52019f5bdaf1c9c131ec5a428cb3491204a",
+                "sha256:e023b578284195a443b8d8bdb4469e6a6acf694b89aeb51315b1a34fcf427b7d"
+            ],
+            "index": "pypi",
+            "version": "==0.7.0"
+        },
         "greenlet": {
             "hashes": [
                 "sha256:00fadb3fedccc447f517ee0d3fd8fe49eae949e1cd0f6a611818f4f6fb7dc83b",
@@ -98,6 +106,14 @@
             ],
             "index": "pypi",
             "version": "==27.0.1"
+        },
+        "h11": {
+            "hashes": [
+                "sha256:4e35b956cf45792e4caa5885e69fba00bdbc6ffafbfa020300e549b208ee5ff1",
+                "sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86"
+            ],
+            "markers": "python_version >= '3.8'",
+            "version": "==0.16.0"
         },
         "itsdangerous": {
             "hashes": [
@@ -358,6 +374,14 @@
             ],
             "version": "==1.17.0"
         },
+        "simple-websocket": {
+            "hashes": [
+                "sha256:4af6069630a38ed6c561010f0e11a5bc0d4ca569b36306eb257cd9a192497c8c",
+                "sha256:7939234e7aa067c534abdab3a9ed933ec9ce4691b0713c78acb195560aa52ae4"
+            ],
+            "markers": "python_version >= '3.6'",
+            "version": "==1.1.0"
+        },
         "sqlalchemy": {
             "hashes": [
                 "sha256:12b04d1db2663b421fe072d638a138460a51d5a862403295671c4f3987fb9148",
@@ -387,6 +411,14 @@
             ],
             "markers": "python_version >= '3.9'",
             "version": "==3.1.9"
+        },
+        "wsproto": {
+            "hashes": [
+                "sha256:61eea322cdf56e8cc904bd3ad7573359a242ba65688716b0710a5eb12beab584",
+                "sha256:b86885dcf294e15204919950f666e06ffc6c7c114ca900b060d6e16293528294"
+            ],
+            "markers": "python_version >= '3.10'",
+            "version": "==1.3.2"
         }
     },
     "develop": {

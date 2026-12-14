@@ -1,5 +1,7 @@
+import { appConfig } from './app/config'
+
 function App() {
-  return <h1>DRS</h1>
+  return <h1>{appConfig.name}</h1>
 }
 
 export default App

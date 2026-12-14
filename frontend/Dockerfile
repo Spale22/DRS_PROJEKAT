@@ -6,6 +6,8 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY . .
+ARG RUN_LINT=false
+RUN if [ "$RUN_LINT" = "true" ]; then npm run lint; fi
 RUN npm run build
 
 FROM nginx:stable-alpine

@@ -5,6 +5,8 @@ import sys
 import time
 from typing import Dict
 
+from backend.bootstrap.config import GUNICORN_THREADS
+
 
 def signal_group(pid: int, signum: int) -> bool:
     try:
@@ -56,9 +58,9 @@ def main() -> int:
         "Gunicorn": [
             "gunicorn",
             "--bind", f"0.0.0.0:{port}",
-            "--worker-class", "gthread",
+            "--worker-class", "backend.bootstrap.ws_worker.WebSocketWorker",
             "--workers", "1",
-            "--threads", "24",
+            "--threads", str(GUNICORN_THREADS),
             "--graceful-timeout", "8",
             app,
         ],

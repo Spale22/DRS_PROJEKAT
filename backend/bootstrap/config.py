@@ -12,6 +12,9 @@ from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
 
 
+GUNICORN_THREADS = 24
+
+
 def database_url(value: Optional[str] = None) -> URL:
     if value is None:
         load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=False)
@@ -71,10 +74,47 @@ class RedisSettings:
 
 
 @dataclass(frozen=True)
+class WebSocketSettings:
+    queue_size: int = 16
+    auth_check_interval_seconds: float = 30
+    receive_timeout_seconds: float = 0.25
+    write_timeout_seconds: float = 1
+    ping_interval_seconds: float = 25
+    max_client_message_bytes: int = 1024
+    max_event_bytes: int = 2048
+    redis_poll_interval_seconds: float = 0.25
+    redis_heartbeat_interval_seconds: float = 5
+    redis_response_timeout_seconds: float = 2
+    redis_reconnect_initial_seconds: float = 1
+    redis_reconnect_max_seconds: float = 15
+    redis_shutdown_timeout_seconds: float = 3
+
+
+@dataclass(frozen=True)
 class Settings:
     database_url: URL = field(repr=False)
     redis: RedisSettings
     log_level: int = logging.INFO
+    allowed_origins: tuple[str, ...] = ()
+    ws_max_connections: int = 8
+    websocket: WebSocketSettings = field(default_factory=WebSocketSettings)
+
+    def __post_init__(self) -> None:
+        if not 1 <= self.ws_max_connections < GUNICORN_THREADS:
+            raise ValueError(f"WS_MAX_CONNECTIONS must be between 1 and {GUNICORN_THREADS - 1}.")
+        for origin in self.allowed_origins:
+            try:
+                parsed = urlsplit(origin)
+                valid = (
+                    parsed.scheme in ("http", "https")
+                    and parsed.hostname
+                    and re.fullmatch(r"https?://[^\s/?#@*,]+", origin)
+                    and (parsed.port is None or parsed.port > 0)
+                )
+            except ValueError:
+                valid = False
+            if not valid:
+                raise ValueError("ALLOWED_ORIGINS must contain exact HTTP(S) origins.")
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -83,4 +123,11 @@ class Settings:
         log_level = getattr(logging, level, None)
         if not isinstance(log_level, int):
             raise ValueError("Set LOG_LEVEL to a valid logging level.")
-        return cls(database_url=url, redis=RedisSettings.from_env(), log_level=log_level)
+        origins = tuple(
+            origin.strip() for origin in os.environ.get("ALLOWED_ORIGINS", "").split(",") if origin.strip()
+        )
+        try:
+            ws_max_connections = int(os.environ.get("WS_MAX_CONNECTIONS", "8"))
+        except ValueError:
+            raise ValueError("WS_MAX_CONNECTIONS must be an integer.") from None
+        return cls(url, RedisSettings.from_env(), log_level, origins, ws_max_connections)

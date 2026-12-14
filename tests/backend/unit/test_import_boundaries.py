@@ -10,10 +10,14 @@ TRANSPORT_AND_INFRA = {
 OUTER_LAYERS = {"api", "bootstrap", "infra", "worker"}
 
 
-def test_domain_and_services_keep_dependencies_inward():
+def test_layer_dependencies_point_inward():
     violations = []
-    for layer in ("domain", "services"):
-        forbidden_layers = OUTER_LAYERS | ({"services"} if layer == "domain" else set())
+    rules = {
+        "domain": (OUTER_LAYERS | {"services"}, TRANSPORT_AND_INFRA),
+        "services": (OUTER_LAYERS, TRANSPORT_AND_INFRA),
+        "api": ({"bootstrap", "infra", "worker"}, set()),
+    }
+    for layer, (forbidden_layers, forbidden_packages) in rules.items():
         for source in (BACKEND / layer).rglob("*.py"):
             package_parts = ("backend", *source.relative_to(BACKEND).parts[:-1])
             for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
@@ -30,7 +34,7 @@ def test_domain_and_services_keep_dependencies_inward():
                     continue
                 for name in imports:
                     parts = name.split(".")
-                    if parts[0] in TRANSPORT_AND_INFRA or (
+                    if parts[0] in forbidden_packages or (
                         parts[0] == "backend" and len(parts) > 1 and parts[1] in forbidden_layers
                     ):
                         violations.append(f"{source.relative_to(BACKEND)}:{node.lineno}: {name}")
