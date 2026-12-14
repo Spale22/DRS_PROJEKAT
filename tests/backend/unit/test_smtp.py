@@ -72,3 +72,34 @@ class SmtpMailSenderTests(unittest.TestCase):
         SmtpMailSender.from_env().send(RECIPIENT, "Test", "Test message")
 
         connection.send_message.assert_called_once()
+
+    def test_mailpit_uses_no_tls_or_credentials_in_development(self, smtp):
+        with patch.dict(os.environ, {
+            "APP_ENV": "development",
+            "SMTP_HOST": "mailpit",
+            "SMTP_PORT": "1025",
+            "SMTP_SECURITY": "mailpit",
+            "SMTP_USERNAME": "",
+            "SMTP_PASSWORD": "",
+            "SMTP_FROM": SMTP_USERNAME,
+        }):
+            SmtpMailSender.from_env().send(RECIPIENT, "Test", "Test message")
+
+        smtp.assert_called_once_with("mailpit", 1025, timeout=5)
+        connection = smtp.return_value
+        connection.starttls.assert_not_called()
+        connection.login.assert_not_called()
+        connection.send_message.assert_called_once()
+
+    def test_mailpit_is_rejected_in_production(self, smtp):
+        with patch.dict(os.environ, {
+            "APP_ENV": "production",
+            "SMTP_SECURITY": "mailpit",
+            "SMTP_USERNAME": "",
+            "SMTP_PASSWORD": "",
+            "SMTP_FROM": SMTP_USERNAME,
+        }):
+            with self.assertRaisesRegex(ValueError, "development and test only"):
+                SmtpMailSender.from_env()
+
+        smtp.assert_not_called()

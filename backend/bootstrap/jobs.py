@@ -5,6 +5,7 @@ from typing import Callable, Iterator, Optional
 from redis import Redis
 
 from backend.bootstrap.config import Settings
+from backend.bootstrap.email_jobs import run_email_job
 from backend.bootstrap.redis import build_redis
 from backend.infra.persistence.database import Database, build_engine
 from backend.infra.redis.cache import RedisCache
@@ -27,7 +28,9 @@ class JobHandler:
 
 # Register module-level business handlers here. The failure callback receives
 # (redis, job_id, *args) and performs only short, idempotent Redis operations.
-JOB_HANDLERS: dict[QueueName, JobHandler] = {}
+JOB_HANDLERS: dict[QueueName, JobHandler] = {
+    QueueName.EMAILS: JobHandler(run_email_job),
+}
 
 
 @contextmanager

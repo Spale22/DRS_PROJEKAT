@@ -3,12 +3,14 @@ import smtplib
 import ssl
 from email.message import EmailMessage
 
+from backend.services.mail import MailSender
+
 
 class MailDeliveryError(RuntimeError):
     """SMTP did not confirm that it accepted the message."""
 
 
-class SmtpMailSender:
+class SmtpMailSender(MailSender):
     def __init__(
         self,
         *,
@@ -19,10 +21,17 @@ class SmtpMailSender:
         password: str,
         sender: str,
     ) -> None:
-        if not all((host, username, password, sender)) or not 1 <= port <= 65535:
-            raise ValueError("Configure a valid SMTP endpoint, credentials and sender.")
-        if security not in ("starttls", "ssl"):
-            raise ValueError("SMTP_SECURITY must be starttls or ssl.")
+        if not all((host, sender)) or not 1 <= port <= 65535:
+            raise ValueError("Configure a valid SMTP endpoint and sender.")
+        if security not in ("starttls", "ssl", "mailpit"):
+            raise ValueError("SMTP_SECURITY must be starttls, ssl or mailpit.")
+        if security == "mailpit":
+            if os.environ.get("APP_ENV") not in ("development", "test"):
+                raise ValueError("Mailpit is available in development and test only.")
+            if username or password:
+                raise ValueError("Clear SMTP credentials when using Mailpit.")
+        elif not username or not password:
+            raise ValueError("Configure SMTP credentials.")
         self._host = host
         self._port = port
         self._security = security
@@ -33,10 +42,11 @@ class SmtpMailSender:
     @classmethod
     def from_env(cls) -> "SmtpMailSender":
         username = os.environ.get("SMTP_USERNAME", "")
+        security = os.environ.get("SMTP_SECURITY", "starttls")
         return cls(
-            host=os.environ.get("SMTP_HOST", "smtp.gmail.com"),
-            port=int(os.environ.get("SMTP_PORT", "587")),
-            security=os.environ.get("SMTP_SECURITY", "starttls"),
+            host=os.environ.get("SMTP_HOST", "" if security == "mailpit" else "smtp.gmail.com"),
+            port=int(os.environ.get("SMTP_PORT", "1025" if security == "mailpit" else "587")),
+            security=security,
             username=username,
             password=os.environ.get("SMTP_PASSWORD", ""),
             sender=os.environ.get("SMTP_FROM") or username,
@@ -62,7 +72,8 @@ class SmtpMailSender:
             with smtp:
                 if self._security == "starttls":
                     smtp.starttls(context=tls_context)
-                smtp.login(self._username, self._password)
+                if self._security != "mailpit":
+                    smtp.login(self._username, self._password)
                 smtp.send_message(message, from_addr=self._sender, to_addrs=[recipient])
                 accepted = True
         except smtplib.SMTPResponseException as error:
