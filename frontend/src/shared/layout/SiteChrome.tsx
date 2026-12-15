@@ -1,0 +1,32 @@
+import type { ReactNode } from 'react'
+import { Waves } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import './angler.css'
+
+type Current = 'home' | 'locations' | 'create'
+
+export function SiteHeader({ current, action }: { current: Current; action: ReactNode }) {
+  const navClass = (page: Current) => (current === page ? 'nav-current' : undefined)
+
+  return (
+    <>
+      <a className="angler-skip" href="#main">Preskoči na sadržaj</a>
+      <header className="angler-header">
+        <Link to="/" className="angler-brand"><span className="brand-mark"><Waves size={19} /></span><span>Kraj Vode<small>RIBOLOVAČKA ZAJEDNICA</small></span></Link>
+        <nav>
+          <Link className={navClass('home')} to="/">Početna</Link>
+          <Link className={navClass('locations')} to="/lokacije">Lokacije</Link>
+          <Link to="/dnevnik">Dnevnik ulova</Link>
+          <Link to="/prognoza">Prognoza</Link>
+        </nav>
+        {action}
+      </header>
+    </>
+  )
+}
+
+export function SiteFooter() {
+  return (
+    <footer className="angler-footer"><Link to="/" className="angler-brand"><span className="brand-mark"><Waves size={17} /></span> Kraj Vode</Link><span>ZA LJUBAV PREMA VODI I SVEMU ŠTO NAS ČEKA NA NJOJ.</span><a href="#main">NA VRH ↑</a></footer>
+  )
+}
