@@ -30,6 +30,7 @@ services:
       - >
         exec docker-entrypoint.sh redis-server --save "" --appendonly no
         --requirepass "$$REDISCLI_AUTH" --maxmemory "$$REDIS_MAXMEMORY"
+        --maxmemory-policy noeviction
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
       REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-256mb}

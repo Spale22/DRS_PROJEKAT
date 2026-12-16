@@ -1,19 +1,37 @@
-FROM python:3.9.25-slim-bookworm
+FROM python:3.13.18-slim-bookworm AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    PIPENV_PIPFILE=/app/backend/Pipfile
+    PIP_NO_CACHE_DIR=1
 
 WORKDIR /app
 
+FROM base AS lock-export
+ENV PIPENV_PIPFILE=/app/backend/Pipfile
 COPY backend/Pipfile backend/Pipfile.lock ./backend/
-RUN pip install pipenv==2025.0.4 \
+RUN python -m pip install pipenv==2025.0.4 \
     && pipenv verify \
-    && pipenv sync --system \
+    && pipenv requirements --hash > /tmp/runtime-requirements.txt \
+    && pipenv requirements --dev --hash > /tmp/test-requirements.txt
+
+FROM base AS dependencies
+COPY --from=lock-export /tmp/runtime-requirements.txt /tmp/runtime-requirements.txt
+RUN python -m pip install --require-hashes -r /tmp/runtime-requirements.txt \
+    && python -m pip check \
     && useradd --system --create-home --user-group app
 
+FROM dependencies AS test
+COPY --from=lock-export /tmp/test-requirements.txt /tmp/test-requirements.txt
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends nginx \
+    && rm -rf /var/lib/apt/lists/* \
+    && python -m pip install --require-hashes -r /tmp/test-requirements.txt \
+    && python -m pip check
 COPY backend/ ./backend/
 COPY db/ ./db/
+USER app
 
+FROM dependencies AS runtime
+COPY backend/ ./backend/
+COPY db/ ./db/
 USER app

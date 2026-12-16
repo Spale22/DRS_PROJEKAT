@@ -4,6 +4,7 @@ import {
   Navigate,
   useLocation,
 } from 'react-router-dom'
+import { appConfig } from './app/config'
 import { HomeContent } from './features/home/HomeContent'
 import { demoLocations } from './features/locations/demoLocations'
 import type { FishingLocation } from './features/locations/locationTypes'
@@ -25,20 +26,29 @@ function AppRoutes() {
   const [locations, setLocations] = useState(demoLocations)
   const [selectedLocation, setSelectedLocation] = useState<FishingLocation | null>(null)
   const [favorites, setFavorites] = useState<string[]>([])
+
   const toggleFavorite = (id: string) =>
-    setFavorites((current) => current.includes(id) ? current.filter((x) => x !== id) : [...current, id])
+    setFavorites((current) =>
+      current.includes(id)
+        ? current.filter((favoriteId) => favoriteId !== id)
+        : [...current, id],
+    )
 
   useEffect(() => {
+    document.title = appConfig.name
+
     const sectionId =
       pathname === '/dnevnik'
         ? 'dnevnik'
         : pathname === '/prognoza'
           ? 'prognoza'
           : null
+
     const frame = requestAnimationFrame(() => {
       if (sectionId) document.getElementById(sectionId)?.scrollIntoView()
       else window.scrollTo(0, 0)
     })
+
     return () => cancelAnimationFrame(frame)
   }, [pathname])
 
@@ -49,7 +59,12 @@ function AppRoutes() {
   return (
     <>
       {page === 'home' && (
-        <HomeContent locations={locations} favorites={favorites} onToggleFavorite={toggleFavorite} onOpenDetails={setSelectedLocation} />
+        <HomeContent
+          locations={locations}
+          favorites={favorites}
+          onToggleFavorite={toggleFavorite}
+          onOpenDetails={setSelectedLocation}
+        />
       )}
       {/* Ostaje montiran da se demo podaci ne izgube pri promeni stranice. */}
       <LocationsAppContent

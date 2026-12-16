@@ -5,6 +5,8 @@ import sys
 import time
 from typing import Dict
 
+from backend.bootstrap.config import GUNICORN_THREADS
+
 
 def signal_group(pid: int, signum: int) -> bool:
     try:
@@ -29,6 +31,7 @@ def stop_processes(processes: Dict[str, subprocess.Popen], signum: int) -> None:
             time.sleep(0.1)
 
     for pid in active_groups:
+        print(f"Process group {pid} exceeded shutdown deadline. Sending SIGKILL.", file=sys.stderr)
         signal_group(pid, signal.SIGKILL)
     for process in processes.values():
         process.wait(timeout=2)
@@ -55,9 +58,10 @@ def main() -> int:
         "Gunicorn": [
             "gunicorn",
             "--bind", f"0.0.0.0:{port}",
-            "--worker-class", "gthread",
+            "--worker-class", "backend.bootstrap.ws_worker.WebSocketWorker",
             "--workers", "1",
-            "--threads", "24",
+            "--threads", str(GUNICORN_THREADS),
+            "--graceful-timeout", "8",
             app,
         ],
         "RQ dispatcher": [sys.executable, "-m", worker_module],

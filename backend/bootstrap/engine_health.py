@@ -2,9 +2,11 @@ import os
 import socket
 from http.client import HTTPConnection, HTTPException
 
-from redis import Redis
 from redis.exceptions import RedisError
 from rq import Worker
+
+from backend.bootstrap.config import RedisSettings
+from backend.bootstrap.redis import build_redis
 
 
 def api_is_ready() -> bool:
@@ -22,9 +24,7 @@ def api_is_ready() -> bool:
 def dispatcher_is_ready() -> bool:
     hostname = socket.gethostname()
     try:
-        with Redis.from_url(
-            os.environ["REDIS_URL"], socket_connect_timeout=1, socket_timeout=1
-        ) as connection:
+        with build_redis(RedisSettings.from_env()) as connection:
             for worker in Worker.all(connection=connection):
                 if worker.hostname != hostname or not worker.pid:
                     continue
@@ -35,7 +35,7 @@ def dispatcher_is_ready() -> bool:
                 except ProcessLookupError:
                     continue
                 return True
-    except (RedisError, OSError):
+    except (RedisError, OSError, ValueError):
         return False
     return False
 

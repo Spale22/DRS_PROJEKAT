@@ -27,10 +27,12 @@ services:
       APP_ENV: ${APP_ENV:-production}
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
       REDIS_URL: ${REDIS_URL:?Set REDIS_URL}
+      REDIS_CONNECT_TIMEOUT: ${REDIS_CONNECT_TIMEOUT:-1}
+      REDIS_SOCKET_TIMEOUT: ${REDIS_SOCKET_TIMEOUT:-1}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      ENGINE_APP: ${ENGINE_APP:-}
+      ENGINE_APP: "${ENGINE_APP:-backend.bootstrap.app:create_app()}"
       ENGINE_PORT: ${ENGINE_PORT:-8000}
-      WORKER_MODULE: ${WORKER_MODULE:-}
+      WORKER_MODULE: ${WORKER_MODULE:-backend.worker}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY}
       JWT_COOKIE_SECURE: ${JWT_COOKIE_SECURE:-true}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
@@ -91,7 +93,7 @@ services:
       - >
         exec docker-entrypoint.sh redis-server --save "" --appendonly no
         --port "$$REDIS_PORT" --requirepass "$$REDISCLI_AUTH"
-        --maxmemory "$$REDIS_MAXMEMORY"
+        --maxmemory "$$REDIS_MAXMEMORY" --maxmemory-policy noeviction
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
       REDIS_PORT: ${REDIS_PORT:-6379}
@@ -103,6 +105,12 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+
+  mailpit:
+    image: axllent/mailpit:v1.35.0
+    profiles: [dev]
+    ports:
+      - "127.0.0.1:8025:8025"
 
 volumes:
   db_data:
