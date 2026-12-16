@@ -47,6 +47,7 @@ export function LocationCard({
         }}
       >
         <LocationArtwork
+          imageUrl={location.imagePreviewUrl}
           name={location.name}
           waterType={location.waterType}
           large={false}

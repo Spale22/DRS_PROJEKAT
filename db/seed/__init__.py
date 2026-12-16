@@ -8,7 +8,7 @@ from backend.infra.persistence.models import FishSpecies, Tag
 
 FISH_SPECIES = (
     "Šaran",
-    "Smudj",
+    "Smuđ",
     "Som",
     "Amur",
     "Tolstolobik",

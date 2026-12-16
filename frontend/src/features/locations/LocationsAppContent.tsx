@@ -87,6 +87,7 @@ export default function LocationsAppContent({
       techniqueSteps: values.techniqueSteps.trim(),
       tags: values.tags,
       author: 'Ti (lokalni demo)',
+      imagePreviewUrl: values.image ? URL.createObjectURL(values.image) : undefined,
       rating: 0,
       ratingCount: 0,
       favoriteCount: 0,

@@ -69,6 +69,7 @@ export function LocationDetailsDialog({
           <DialogContent dividers>
             <LocationArtwork
               large
+              imageUrl={selectedLocation.imagePreviewUrl}
               name={selectedLocation.name}
               waterType={selectedLocation.waterType}
             />

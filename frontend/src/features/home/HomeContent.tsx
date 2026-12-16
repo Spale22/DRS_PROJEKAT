@@ -50,7 +50,10 @@ export function HomeContent({ locations, favorites, onToggleFavorite, onOpenDeta
                 {filtered.map((spot) => (
                   <article key={spot.id} className={`spot-card ${selected === spot.id ? 'selected' : ''}`}>
                     <button className="spot-select" onClick={() => setSelected(spot.id)} aria-label={`Prikaži ${spot.name}`}>
-                      <span className={`spot-image location-art ${spot.waterType === 'Reka' ? 'location-art-river' : ''}`} />
+                      <span
+                        className={`spot-image location-art ${spot.waterType === 'Reka' ? 'location-art-river' : ''}`}
+                        style={spot.imagePreviewUrl ? { backgroundImage: `url("${spot.imagePreviewUrl}")` } : undefined}
+                      />
                       <span className="spot-info"><span className="spot-tag">{spot.waterType}</span><strong>{spot.name}</strong><span className="spot-region"><MapPin size={13} />{spot.recommendedSeason} · {spot.recommendedTimeOfDay}</span><span className="spot-meta"><span><Star size={13} fill="currentColor" /> {spot.ratingCount ? `${spot.rating.toFixed(1)} (${spot.ratingCount})` : 'Bez ocena'}</span><span>{spot.targetSpecies.join(' · ')}</span></span></span>
                     </button>
                     <button className="save-button" onClick={() => onToggleFavorite(spot.id)} aria-label={favorites.includes(spot.id) ? 'Ukloni iz sačuvanih' : 'Sačuvaj lokaciju'}><Bookmark size={17} fill={favorites.includes(spot.id) ? 'currentColor' : 'none'} /></button>
