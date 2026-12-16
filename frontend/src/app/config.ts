@@ -1,3 +1,3 @@
 export const appConfig = {
-  name: 'DRS',
+  name: 'Kraj Vode',
 } as const

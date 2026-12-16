@@ -1,0 +1,51 @@
+export type LocationTag =
+  | 'night_fishing'
+  | 'free'
+  | 'child_friendly'
+  | 'permit_required'
+
+export type LocationDifficulty = 'beginner' | 'intermediate' | 'advanced'
+
+export interface FishingLocation {
+  id: string
+  name: string
+  latitude: number
+  longitude: number
+  waterType: string
+  targetSpecies: string[]
+  recommendedSeason: string
+  recommendedTimeOfDay: string
+  durationMinutes: number
+  difficulty: LocationDifficulty
+  recommendedFisherCount: number
+  equipmentBait: string
+  techniqueSteps: string
+  tags: LocationTag[]
+  author: string
+  imagePreviewUrl?: string
+  rating: number
+  ratingCount: number
+  favoriteCount: number
+  commentCount: number
+}
+
+export interface LocationFormValues {
+  name: string
+  latitude: string
+  longitude: string
+  waterType: string
+  targetSpecies: string
+  recommendedSeason: string
+  recommendedTimeOfDay: string
+  durationMinutes: string
+  difficulty: LocationDifficulty
+  recommendedFisherCount: string
+  equipmentBait: string
+  techniqueSteps: string
+  tags: LocationTag[]
+  image: File | null
+}
+
+export type LocationFormErrors = Partial<
+  Record<keyof LocationFormValues, string>
+>
