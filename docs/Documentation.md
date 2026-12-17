@@ -1,3 +1,28 @@
+# Frontend demo
+
+The React/Vite client currently provides a demo landing page, location browsing,
+a location map, a location details dialog, and a location submission form. Start
+the frontend from the repository root with:
+
+```sh
+npm --prefix frontend ci
+npm --prefix frontend run dev
+```
+
+The `/`, `/lokacije`, `/dodaj`, `/dnevnik` and `/prognoza` routes are client-side
+routes. Location data and interactions currently use in-memory demo state:
+submissions, ratings, favorites and comments are not persisted, and the selected
+location image is only previewed in the current browser session. Authentication,
+authorization and the backend API are not connected to this demo. Do not treat
+these interactions as completed server-side features.
+
+Validate the frontend with:
+
+```sh
+npm --prefix frontend run lint
+npm --prefix frontend run build
+```
+
 # Deployment configuration
 
 Copy the root `.env.example` to a private `.env` on each computer. Docker Compose
