@@ -1,15 +1,24 @@
-"""Attach registration to the existing API and persistence foundations."""
+"""Compose registration, credential checking and cookie sessions."""
 
-from flask import Blueprint
+from datetime import timedelta
+
+from flask import Blueprint, Flask
+from flask_jwt_extended import JWTManager
 from redis import Redis
 
 from backend.api.identity import identity_blueprint
+from backend.api.authentication import Authentication, authentication_blueprint
+from backend.bootstrap.config import AuthSettings
 from backend.infra.persistence.database import Database
-from backend.infra.persistence.identity import SqlAlchemyLoginAccounts, SqlAlchemyRegistrationUnitOfWork
+from backend.infra.persistence.identity import SqlAlchemyIdentities, SqlAlchemyLoginAccounts, SqlAlchemyRegistrationUnitOfWork
 from backend.infra.redis.login import RedisLoginAttempts
+from backend.infra.redis.sessions import RedisSessionStore
+from backend.infra.security.jwt import JwtCookies
 from backend.infra.security.passwords import PasswordVerifier, hash_password
 from backend.services.identity import RegistrationService
 from backend.services.login import LoginService
+from backend.services.authentication import ACCESS_SECONDS, REFRESH_SECONDS, SessionService
+from backend.services.realtime import EventPublisher
 
 
 def configure_identity(api: Blueprint, database: Database, allowed_origins: tuple[str, ...]) -> None:
@@ -20,8 +29,35 @@ def configure_identity(api: Blueprint, database: Database, allowed_origins: tupl
 
 
 def build_login_service(database: Database, redis: Redis, *, hmac_secret: bytes) -> LoginService:
-    """Compose credential checking; the cookie/session endpoint is added later."""
+    """Compose credential checking with the shared cluster-wide HMAC key."""
     return LoginService(
         SqlAlchemyLoginAccounts(database.sessions), RedisLoginAttempts(redis, hmac_secret),
         PasswordVerifier().verify,
     )
+
+
+def configure_authentication(
+    app: Flask, api: Blueprint, database: Database, redis: Redis, settings: AuthSettings,
+    allowed_origins: tuple[str, ...], publisher: EventPublisher,
+) -> None:
+    app.config.update(
+        JWT_SECRET_KEY=settings.secret_key, JWT_ALGORITHM="HS256", JWT_DECODE_ALGORITHMS=["HS256"],
+        JWT_TOKEN_LOCATION=["cookies"], JWT_COOKIE_SECURE=settings.cookie_secure,
+        JWT_COOKIE_SAMESITE="Lax", JWT_COOKIE_DOMAIN=None,
+        JWT_ACCESS_COOKIE_PATH="/", JWT_REFRESH_COOKIE_PATH="/api/v1/auth/",
+        JWT_ACCESS_CSRF_COOKIE_PATH="/", JWT_REFRESH_CSRF_COOKIE_PATH="/",
+        JWT_COOKIE_CSRF_PROTECT=True, JWT_CSRF_IN_COOKIES=True, JWT_CSRF_CHECK_FORM=False,
+        JWT_ACCESS_CSRF_HEADER_NAME="X-CSRF-TOKEN", JWT_REFRESH_CSRF_HEADER_NAME="X-CSRF-TOKEN",
+        JWT_ACCESS_TOKEN_EXPIRES=timedelta(seconds=ACCESS_SECONDS),
+        JWT_REFRESH_TOKEN_EXPIRES=timedelta(seconds=REFRESH_SECONDS),
+    )
+    JWTManager(app)
+    cookies = JwtCookies()
+    sessions = SessionService(SqlAlchemyIdentities(database.sessions), RedisSessionStore(redis), cookies, publisher)
+    authentication = Authentication(sessions, cookies)
+    app.extensions["authentication"] = authentication
+    app.extensions["ws_auth"] = authentication
+    api.register_blueprint(authentication_blueprint(
+        build_login_service(database, redis, hmac_secret=settings.secret_key.encode("utf-8")),
+        authentication, allowed_origins, settings.trusted_proxy_cidrs,
+    ))

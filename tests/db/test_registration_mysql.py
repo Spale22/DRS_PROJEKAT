@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from werkzeug.security import check_password_hash
 
 from backend.bootstrap.app import create_app
-from backend.bootstrap.config import RedisSettings, Settings
+from backend.bootstrap.config import AuthSettings, RedisSettings, Settings
 from backend.infra.persistence.models import User
 
 
@@ -27,7 +27,8 @@ def payload(**changes):
 
 @pytest.fixture
 def registration_app(user_database):
-    settings = Settings(user_database.engine.url, RedisSettings("redis://unused:6379/0"), allowed_origins=(ORIGIN,))
+    settings = Settings(user_database.engine.url, RedisSettings("redis://unused:6379/0"), allowed_origins=(ORIGIN,),
+                        auth=AuthSettings("test-only-jwt-signing-key-at-least-32-bytes"))
     app = create_app(settings)
     app.config["TESTING"] = True
     try:

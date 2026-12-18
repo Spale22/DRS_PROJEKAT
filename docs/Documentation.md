@@ -41,10 +41,9 @@ identities are normalized by trimming surrounding whitespace and converting to
 lowercase, with a database unique constraint. The user primary key is an unsigned
 BIGINT. Existing location tables are preserved by the new migration; user foreign
 keys skipped by the original location migration are not added by this change.
-Registration is connected through the endpoint below. Credential checking is
-implemented as a backend service described below. The login HTTP endpoint, JWT
-sessions, refresh and logout are not connected yet; registration does not sign
-users in.
+Registration and cookie-based backend authentication are connected through the
+endpoints below. Registration does not sign users in. The frontend login screen
+and authenticated navigation are scheduled separately.
 
 After applying the migrations, `python -m db.seed` creates the initial administrator
 from `ADMIN_EMAIL` and `ADMIN_PASSWORD`, then runs the existing fish-species and tag
@@ -109,8 +108,8 @@ Run the form and validation checks with `npm --prefix frontend test`.
 composes the SQL reader, password verifier and login protection on the existing
 database and Redis clients. The caller must supply one stable shared HMAC secret
 of at least 32 bytes across Engine processes. There is no generated production
-fallback secret. Binding the service to authentication configuration and a
-cookie-setting `POST /api/v1/auth/login` is a subsequent step.
+fallback secret. The application now binds it to `JWT_SECRET_KEY` and the
+cookie-setting `POST /api/v1/auth/login` endpoint.
 
 `LoginService.authenticate(email, password, client_ip=...)` trims and lowercases
 email, preserves the password exactly, and accepts a canonical source IP address
@@ -143,6 +142,86 @@ own database migrations and Redis keys; no SQLite or Redis substitute is used.
 
 ```sh
 python -m pytest -p no:cacheprovider tests/backend/unit/test_login.py tests/db/test_login_mysql.py tests/backend/integration/test_login_attempts.py
+```
+
+## Cookie sessions, identity and authorization
+
+`JWT_SECRET_KEY` is mandatory and must contain at least 32 UTF-8 bytes. Use one
+private, high-entropy value across Engine processes; the example value is for
+local development. There is no generated fallback. `JWT_COOKIE_SECURE=false`
+supports local/LAN HTTP; use `true` with HTTPS. Tokens use HS256 and are accepted
+only from cookies, never Authorization headers or query parameters.
+
+| Endpoint | Request | Success |
+| --- | --- | --- |
+| `POST /api/v1/auth/login` | JSON `email`, `password`; exact allowed Origin | 200, user identity and access/refresh cookies |
+| `POST /api/v1/auth/refresh` | Refresh cookie, refresh CSRF header, allowed Origin; empty body permitted | 200, user identity and new access/CSRF cookies |
+| `POST /api/v1/auth/logout` | Refresh cookie, refresh CSRF header, allowed Origin; empty body permitted | 204, current SID revoked and cookies cleared |
+| `GET /api/v1/me` | Access cookie | 200, current user identity |
+
+Identity responses use `{ "user": { "id": "42", "email": "user@example.test",
+"first_name": "Ime", "last_name": "Prezime", "role": "fisher" } }`. They never
+contain JWTs, session IDs, hashes or private address/birth-date fields. `/me` is
+the basic identity contract for the upcoming Auth Context; profile editing is
+not implemented yet. Authentication responses and errors use `Cache-Control:
+no-store` and the existing request-ID/error envelope. Invalid credentials return
+401, expired tokens 401 with `token_expired`, missing/revoked sessions 401, and
+failed Origin/CSRF checks 403. Login limits return 429 with `Retry-After` and
+`error.retry_after_seconds`. Unavailable SQL/Redis returns 503 without issuing
+or clearing authentication cookies.
+
+The access token lasts 15 minutes, capped by the session deadline. Refresh lasts
+exactly 7 days from login and is not rotated in this version. Refresh reads the
+existing SID, never recreates it and never extends its deadline. Both token
+types carry a decimal-string `sub`, random `sid`, `auth_version` and
+`session_exp`; SQL supplies the authoritative current role, not JWT claims.
+Login rereads the account and rejects a changed authentication version after
+password verification, rather than issuing a new version from stale credentials.
+
+`access_token_cookie` is HttpOnly, host-only, path `/`; `refresh_token_cookie`
+is HttpOnly, host-only, path `/api/v1/auth/`. All cookies use SameSite=Lax and
+the configured Secure flag. Flask-JWT-Extended supplies double-submit CSRF:
+readable `csrf_access_token` and `csrf_refresh_token` cookies both use path `/`.
+Send the matching value as `X-CSRF-TOKEN` on unsafe requests. Normal protected
+requests use access CSRF; refresh and logout use refresh CSRF. Logout therefore
+works after access expiry. A failed refresh/CSRF check cannot claim logout or
+clear cookies. Successful logout deletes only its current SID and publishes
+D's `session.revoked` event after deletion. Previously captured tokens then fail
+even if publication has no subscribers, since Redis remains authoritative.
+
+Active session records use `fishing:v1:auth:session:<sid>` with `user_id`,
+`auth_version`, `expires_at` and an absolute Redis expiry matching the refresh
+deadline. There is no user-to-SID index or JTI blacklist. Every protected request
+checks the matching SID and rereads a live SQL identity with a short-lived
+session. Deleted users and changed `auth_version` invalidate existing access
+and refresh tokens without enumerating SIDs. Role changes take effect on the
+next authorization check. Credential/session values are excluded from errors
+and token DTO representations.
+
+Other modules can import `get_active_user()` and `require_role(*roles)` from
+`backend.api.authentication`. `CurrentUser` contains `id`, `role`, `session_id`
+and `auth_version`. Guards accept only explicitly listed roles; admin has no
+implicit bypass. Resource ownership checks remain the responsibility of each
+module. The same composed adapter implements D's existing `ws_auth` port;
+WebSockets use the original access expiry and fresh SQL/SID checks on periodic
+revalidation and before notification delivery. Revocation, role/version changes
+or deleted users close with 4401; unavailable dependencies close with 1013.
+
+Login IP limits use the direct peer by default. Set
+`AUTH_TRUSTED_PROXY_CIDRS` to comma-separated actual Nginx peer IPs/CIDRs when
+Engine is behind the Client proxy. Existing Nginx overwrites `X-Forwarded-For`
+with its immediate browser peer. Only configured trusted peers may supply that
+single IP; comma-separated chains and malformed values are rejected. Keep the
+list narrow and the Engine reachable only through the intended network path.
+With an empty list, browsers behind one proxy share that proxy's 30/min quota.
+
+Session tests require both disposable MySQL and Redis instances. The DB tests
+refuse a nonempty schema or auth namespace and remove their own state. They
+exercise real cookies/CSRF, fixed refresh deadlines, revocation, fresh SQL roles,
+dependency failures and the real WebSocket adapter:
+
+```sh
+python -m pytest -p no:cacheprovider tests/backend/unit tests/db tests/backend/integration/test_login_attempts.py tests/backend/integration/test_redis_foundation.py tests/backend/integration/test_websocket.py
 ```
 
 ## Local deployment

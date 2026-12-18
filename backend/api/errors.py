@@ -6,6 +6,8 @@ from marshmallow import ValidationError as SchemaValidationError
 from werkzeug.exceptions import HTTPException
 
 from backend.services.errors import Conflict, Forbidden, NotFound, Unavailable, ValidationError
+from backend.services.authentication import TokenExpired, Unauthenticated
+from backend.services.login import InvalidCredentials, LoginThrottled
 
 
 _HTTP_CODES = {
@@ -63,6 +65,24 @@ def register_error_handlers(app: Flask) -> None:
     register_application_error(Forbidden, 403)
     register_application_error(Conflict, 409)
     register_application_error(Unavailable, 503)
+    register_application_error(Unauthenticated, 401)
+
+    @app.errorhandler(TokenExpired)
+    def handle_token_expired(error: TokenExpired) -> Response:
+        return error_response(401, "token_expired", str(error))
+
+    @app.errorhandler(InvalidCredentials)
+    def handle_credentials(error: InvalidCredentials) -> Response:
+        return error_response(401, "invalid_credentials", str(error))
+
+    @app.errorhandler(LoginThrottled)
+    def handle_throttled(error: LoginThrottled) -> Response:
+        response = error_response(429, "too_many_requests", str(error))
+        body = response.get_json()
+        body["error"]["retry_after_seconds"] = error.retry_after_seconds
+        response.set_data(app.json.dumps(body))
+        response.headers["Retry-After"] = str(error.retry_after_seconds)
+        return response
 
     @app.errorhandler(HTTPException)
     def handle_http_error(error: HTTPException) -> Response:

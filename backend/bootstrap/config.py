@@ -3,6 +3,7 @@ import math
 import os
 import re
 from dataclasses import dataclass, field
+from ipaddress import ip_network
 from pathlib import Path
 from typing import Optional
 from urllib.parse import urlsplit
@@ -91,6 +92,36 @@ class WebSocketSettings:
 
 
 @dataclass(frozen=True)
+class AuthSettings:
+    secret_key: str = field(repr=False)
+    cookie_secure: bool = False
+    trusted_proxy_cidrs: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if (not isinstance(self.secret_key, str) or not self.secret_key.strip()
+                or len(self.secret_key.encode("utf-8")) < 32):
+            raise ValueError("JWT_SECRET_KEY must contain at least 32 bytes.")
+        if type(self.cookie_secure) is not bool:
+            raise ValueError("JWT_COOKIE_SECURE must be true or false.")
+        try:
+            for value in self.trusted_proxy_cidrs:
+                ip_network(value, strict=False)
+        except (ValueError, TypeError):
+            raise ValueError("AUTH_TRUSTED_PROXY_CIDRS must contain valid IP networks.") from None
+
+    @classmethod
+    def from_env(cls) -> "AuthSettings":
+        secure = os.environ.get("JWT_COOKIE_SECURE", "false").lower()
+        if secure not in ("true", "false"):
+            raise ValueError("JWT_COOKIE_SECURE must be true or false.")
+        proxies = tuple(
+            value.strip() for value in os.environ.get("AUTH_TRUSTED_PROXY_CIDRS", "").split(",")
+            if value.strip()
+        )
+        return cls(os.environ.get("JWT_SECRET_KEY", ""), secure == "true", proxies)
+
+
+@dataclass(frozen=True)
 class Settings:
     database_url: URL = field(repr=False)
     redis: RedisSettings
@@ -98,6 +129,7 @@ class Settings:
     allowed_origins: tuple[str, ...] = ()
     ws_max_connections: int = 8
     websocket: WebSocketSettings = field(default_factory=WebSocketSettings)
+    auth: Optional[AuthSettings] = None
 
     def __post_init__(self) -> None:
         if not 1 <= self.ws_max_connections < GUNICORN_THREADS:
@@ -130,4 +162,6 @@ class Settings:
             ws_max_connections = int(os.environ.get("WS_MAX_CONNECTIONS", "8"))
         except ValueError:
             raise ValueError("WS_MAX_CONNECTIONS must be an integer.") from None
+        # Worker and seed also use these common settings, without JWT signing.
+        # create_app loads/validates AuthSettings when composing the HTTP API.
         return cls(url, RedisSettings.from_env(), log_level, origins, ws_max_connections)

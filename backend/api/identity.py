@@ -33,6 +33,11 @@ class RegistrationSchema(Schema):
 def identity_blueprint(service: RegistrationService, allowed_origins: tuple[str, ...]) -> Blueprint:
     blueprint = Blueprint("identity", __name__, url_prefix="/auth")
 
+    @blueprint.after_request
+    def no_store(response):
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
     @blueprint.post("/register")
     def register():
         if request.headers.get("Origin") not in allowed_origins:
@@ -53,7 +58,6 @@ def identity_blueprint(service: RegistrationService, allowed_origins: tuple[str,
         user = service.register(RegistrationData(**payload))
         response = jsonify(asdict(user))
         response.status_code = 201
-        response.headers["Cache-Control"] = "no-store"
         return response
 
     return blueprint

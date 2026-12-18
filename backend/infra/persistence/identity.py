@@ -12,6 +12,7 @@ from backend.infra.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from backend.services.errors import Conflict, Unavailable
 from backend.services.identity import RegisteredUser
 from backend.services.login import LoginAccount
+from backend.services.authentication import UserIdentity
 
 
 def _raise_registration_error(error: SQLAlchemyError) -> NoReturn:
@@ -71,3 +72,28 @@ class SqlAlchemyLoginAccounts:
         if row is None or row.email != email:
             return None
         return LoginAccount(str(row.id), row.role, row.auth_version, row.password_hash)
+
+
+class SqlAlchemyIdentities:
+    def __init__(self, sessions: sessionmaker[Session]) -> None:
+        self._sessions = sessions
+
+    def by_id(self, user_id: str) -> Optional[UserIdentity]:
+        try:
+            numeric_id = int(user_id)
+        except (ValueError, TypeError):
+            return None
+        if str(numeric_id) != user_id or not 1 <= numeric_id <= 2**64 - 1:
+            return None
+        try:
+            with self._sessions() as session:
+                row = session.execute(select(
+                    User.id, User.role, User.auth_version, User.email, User.first_name, User.last_name,
+                ).where(User.id == numeric_id)).one_or_none()
+        except (DBAPIError, TimeoutError):
+            raise Unavailable("Autentifikacija trenutno nije dostupna. Pokušajte ponovo kasnije.") from None
+        if row is None:
+            return None
+        return UserIdentity(
+            str(row.id), row.role, row.auth_version, row.email, row.first_name, row.last_name,
+        )

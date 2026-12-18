@@ -4,6 +4,13 @@ from backend.bootstrap.app import create_app
 from backend.bootstrap.config import RedisSettings, Settings, database_url
 
 
+@pytest.fixture(autouse=True)
+def test_jwt_secret(monkeypatch):
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-only-jwt-signing-key-at-least-32-bytes")
+    monkeypatch.setenv("JWT_COOKIE_SECURE", "false")
+    monkeypatch.delenv("AUTH_TRUSTED_PROXY_CIDRS", raising=False)
+
+
 @pytest.fixture
 def test_redis_settings():
     return RedisSettings("redis://localhost:6379/0")
