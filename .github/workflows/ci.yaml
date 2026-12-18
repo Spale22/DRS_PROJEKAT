@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  JWT_SECRET_KEY: ci-only-signing-key
+  JWT_SECRET_KEY: ci-only-signing-key-at-least-32-bytes
   MYSQL_DATABASE: fishing_ci
   MYSQL_USER: fishing_ci
   MYSQL_PASSWORD: ci-only-mysql-password
