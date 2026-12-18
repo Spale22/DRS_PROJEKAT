@@ -133,7 +133,9 @@ def test_login_issues_private_host_only_cookies_and_basic_me_identity(session_ap
     assert 604795 <= redis.ttl(redis_key("auth:session:" + claims["sid"])) <= 604800
     assert token not in response.text and refresh_token not in response.text
     me = client.get("/api/v1/me")
-    assert me.status_code == 200 and me.json == response.json
+    assert me.status_code == 200
+    assert {key: me.json["user"][key] for key in response.json["user"]} == response.json["user"]
+    assert me.json["user"]["birth_date"] == "2000-05-20"
     assert database.engine.pool.checkedout() == 0
     assert app.extensions["database"].engine.pool.checkedout() == 0
 

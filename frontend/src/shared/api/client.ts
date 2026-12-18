@@ -199,6 +199,15 @@ export class ApiClient {
     return user
   }
 
+  async updateProfile(changes: Record<string, unknown>): Promise<unknown> {
+    const epoch = this.epoch
+    const body = await this.request('/api/v1/me', { method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes) })
+    this.check(epoch)
+    this.publish({ type: 'user', user: userFrom(body) })
+    return body
+  }
+
   async logout(): Promise<void> {
     if (this.changing) throw changed()
     this.changing = true

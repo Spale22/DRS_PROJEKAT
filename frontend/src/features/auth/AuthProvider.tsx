@@ -36,6 +36,8 @@ export function AuthProvider({ children, client = apiClient }: { children: React
   useEffect(() => {
     const controller = new AbortController()
     const unsubscribe = client.subscribe((event) => {
+      // A confirmed mutation supersedes any earlier background identity read.
+      operation.current++
       if (event.type === 'expired') commit('anonymous', null)
       else commit('authenticated', event.user, current.current.busy)
     })

@@ -137,8 +137,4 @@ def authentication_blueprint(
         authentication.cookies.clear(response)
         return response
 
-    @blueprint.get("/me")
-    def me():
-        return jsonify(user=_public_identity(authentication.current()))
-
     return blueprint

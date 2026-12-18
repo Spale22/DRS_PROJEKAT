@@ -158,13 +158,13 @@ only from cookies, never Authorization headers or query parameters.
 | `POST /api/v1/auth/login` | JSON `email`, `password`; exact allowed Origin | 200, user identity and access/refresh cookies |
 | `POST /api/v1/auth/refresh` | Refresh cookie, refresh CSRF header, allowed Origin; empty body permitted | 200, user identity and new access/CSRF cookies |
 | `POST /api/v1/auth/logout` | Refresh cookie, refresh CSRF header, allowed Origin; empty body permitted | 204, current SID revoked and cookies cleared |
-| `GET /api/v1/me` | Access cookie | 200, current user identity |
+| `GET /api/v1/me` | Access cookie | 200, private profile (see below) |
 
 Identity responses use `{ "user": { "id": "42", "email": "user@example.test",
 "first_name": "Ime", "last_name": "Prezime", "role": "fisher" } }`. They never
-contain JWTs, session IDs, hashes or private address/birth-date fields. `/me` is
-the basic identity contract for the upcoming Auth Context; profile editing is
-not implemented yet. Authentication responses and errors use `Cache-Control:
+contain JWTs, session IDs or hashes. Login/refresh expose only those five basic
+identity fields; `/me` returns the additional private profile fields below.
+Authentication responses and errors use `Cache-Control:
 no-store` and the existing request-ID/error envelope. Invalid credentials return
 401, expired tokens 401 with `token_expired`, missing/revoked sessions 401, and
 failed Origin/CSRF checks 403. Login limits return 429 with `Retry-After` and
@@ -275,7 +275,53 @@ an allowlisted local return destination, offers retry when verification is
 unavailable and denies unmatched roles. The existing `/dodaj` route admits
 only `author`; admin has no implicit bypass. Public demo pages remain public.
 The guard controls navigation UX; server role and ownership checks remain
-authoritative. Profile editing, password changes and admin pages are later steps.
+authoritative. Password changes, profile images and admin pages are later steps.
+
+## Private user profile
+
+`/profil` is protected by the existing session guard and available to active
+accounts. Navigation includes a "Moj profil" link. The form loads the private
+profile with TanStack Query; the query key includes user ID and session boundary.
+Private profile data stays out of Auth Context and browser storage. Query caches
+are cleared on identity/role changes and logout. Rechecking the same identity on
+focus preserves unsaved form edits. A confirmed name/email edit updates the basic
+identity in navigation and supersedes earlier background identity reads.
+
+| Endpoint | Request | Success |
+| --- | --- | --- |
+| `GET /api/v1/me` | Valid access session | 200, `{ "user": { ... } }` with private profile |
+| `PATCH /api/v1/me` | Valid access session, access CSRF, exact allowed Origin, JSON | 200, updated private profile |
+
+The private user object contains `id` (decimal string), `email`, `first_name`,
+`last_name`, `birth_date` (`YYYY-MM-DD`), `gender`, `country`, `street`,
+`street_number`, `role` and `created_at` (UTC ISO timestamp). It contains no
+password, hash, authentication version, SID or JWT. Responses/errors are
+`Cache-Control: no-store`.
+
+PATCH accepts only the eight editable registration fields: names, email, birth
+date, gender, country, street and street number. It requires at least one field;
+missing fields remain unchanged. Unknown/protected fields (including `id`,
+`role`, password and `auth_version`), nulls, wrong types, empty required text,
+overlong values and invalid/future dates return 422. Text is trimmed; email is
+trimmed/lowercased and must be valid and unique. An occupied email returns 409
+and rolls back all submitted changes. The UI sends only dirty fields, preserves
+edits on errors and disables duplicate submissions. No successful save is shown
+unless the server's updated profile is received and validated.
+
+The server derives the user ID from authentication and rereads current SQL
+identity/version/role inside the profile transaction. Writes lock that user row,
+so an earlier identity cannot write after a concurrent password/role change or
+account deletion. Database errors roll back; deadlock/lock-timeout returns 409
+for a manual retry and dependency failure returns 503. There is no automatic
+retry after an uncertain write. For concurrent valid edits, only submitted
+fields are updated and the last committed edit to a field wins.
+
+After an author's name actually changes and SQL commits, the existing C-owned
+`RankingCache.invalidate_after_commit(AUTHOR_PROFILE)` advances both ranking
+generations. Private address edits and fisher name edits do not invalidate
+rankings. Invalidation is best effort under the existing cache contract; a
+cache failure does not claim that the committed SQL change was rolled back.
+No schema, image storage or password behavior changes in this feature.
 
 Run `npm --prefix frontend test`, `npm --prefix frontend run lint` and
 `npm --prefix frontend run build` for the frontend checks.

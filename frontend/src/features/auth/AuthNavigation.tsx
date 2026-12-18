@@ -10,6 +10,7 @@ export function AuthNavigation() {
         : auth.status === 'unavailable' ? <Button onClick={() => void auth.reload()}>Proveri prijavu</Button>
           : auth.user ? <>
             <span>{auth.user.first_name} {auth.user.last_name}</span>
+            <Link to="/profil">Moj profil</Link>
             <Button disabled={auth.busy} onClick={() => { void auth.logout().catch(() => undefined) }}>Odjavi se</Button>
           </> : <>
             <Link to="/prijava">Prijava</Link><Link to="/registracija">Registracija</Link>

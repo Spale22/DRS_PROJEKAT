@@ -13,16 +13,18 @@ import { LoginPage } from './features/auth/LoginPage'
 import { ProtectedRoute } from './features/auth/ProtectedRoute'
 import { HomeContent } from './features/home/HomeContent'
 import { RegisterPage } from './features/auth/RegisterPage'
+import { ProfilePage } from './features/auth/ProfilePage'
 import { demoLocations } from './features/locations/demoLocations'
 import type { FishingLocation } from './features/locations/locationTypes'
 import LocationsAppContent from './features/locations/LocationsAppContent'
 
-type Page = 'home' | 'browse' | 'create' | 'register' | 'login'
+type Page = 'home' | 'browse' | 'create' | 'register' | 'login' | 'profile'
 
-const knownPaths = ['/', '/lokacije', '/dodaj', '/dnevnik', '/prognoza', '/registracija', '/prijava']
+const knownPaths = ['/', '/lokacije', '/dodaj', '/dnevnik', '/prognoza', '/registracija', '/prijava', '/profil']
 const queryClient = new QueryClient()
 
 function pageFromPath(pathname: string): Page {
+  if (pathname === '/profil') return 'profile'
   if (pathname === '/registracija') return 'register'
   if (pathname === '/prijava') return 'login'
   if (pathname === '/lokacije') return 'browse'
@@ -59,7 +61,7 @@ function DemoPages({ page }: { page: Page }) {
           page={page === 'create' ? 'create' : 'browse'}
           locations={locations}
           setLocations={setLocations}
-          selectedLocation={page === 'register' || page === 'login' ? null : selectedLocation}
+          selectedLocation={page === 'register' || page === 'login' || page === 'profile' ? null : selectedLocation}
           setSelectedLocation={setSelectedLocation}
           favorites={favorites}
           toggleFavorite={toggleFavorite}
@@ -86,6 +88,7 @@ function AppRoutes() {
   return <>
     {page === 'login' && <LoginPage />}
     {page === 'register' && <RegisterPage />}
+    {page === 'profile' && <ProtectedRoute><ProfilePage key={sessionKey} /></ProtectedRoute>}
     <DemoPages key={sessionKey} page={page} />
     <AuthNotice />
   </>

@@ -19,6 +19,12 @@ from backend.services.identity import RegistrationService
 from backend.services.login import LoginService
 from backend.services.authentication import ACCESS_SECONDS, REFRESH_SECONDS, SessionService
 from backend.services.realtime import EventPublisher
+from backend.api.profile import profile_blueprint
+from backend.infra.persistence.profile import SqlAlchemyProfileUnitOfWork
+from backend.infra.redis.cache import RedisCache
+from backend.infra.redis.ranking_generations import RedisRankingGenerations
+from backend.services.profile import ProfileService
+from backend.services.ranking_cache import RankingCache
 
 
 def configure_identity(api: Blueprint, database: Database, allowed_origins: tuple[str, ...]) -> None:
@@ -57,6 +63,9 @@ def configure_authentication(
     authentication = Authentication(sessions, cookies)
     app.extensions["authentication"] = authentication
     app.extensions["ws_auth"] = authentication
+    profiles = ProfileService(lambda: SqlAlchemyProfileUnitOfWork(database.sessions),
+                              RankingCache(RedisCache(redis), RedisRankingGenerations(redis)).invalidate_after_commit)
+    api.register_blueprint(profile_blueprint(profiles, allowed_origins))
     api.register_blueprint(authentication_blueprint(
         build_login_service(database, redis, hmac_secret=settings.secret_key.encode("utf-8")),
         authentication, allowed_origins, settings.trusted_proxy_cidrs,
