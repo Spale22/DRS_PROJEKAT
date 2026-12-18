@@ -12,9 +12,10 @@ npm --prefix frontend run dev
 The `/`, `/lokacije`, `/dodaj`, `/dnevnik` and `/prognoza` routes are client-side
 routes. Location data and interactions currently use in-memory demo state:
 submissions, ratings, favorites and comments are not persisted, and the selected
-location image is only previewed in the current browser session. Authentication,
-authorization and the backend API are not connected to this demo. Do not treat
-these interactions as completed server-side features.
+location image is only previewed in the current browser session. Login and
+session management use the real Engine API; location interactions are still
+local demo behavior. `/dodaj` requires an authenticated `author` in the UI.
+Do not treat these interactions as completed server-side location features.
 
 Validate the frontend with:
 
@@ -41,9 +42,9 @@ identities are normalized by trimming surrounding whitespace and converting to
 lowercase, with a database unique constraint. The user primary key is an unsigned
 BIGINT. Existing location tables are preserved by the new migration; user foreign
 keys skipped by the original location migration are not added by this change.
-Registration and cookie-based backend authentication are connected through the
-endpoints below. Registration does not sign users in. The frontend login screen
-and authenticated navigation are scheduled separately.
+Registration and cookie-based authentication are connected through the endpoints
+below and the frontend login screen. Registration does not sign users in; its
+confirmation links to `/prijava`.
 
 After applying the migrations, `python -m db.seed` creates the initial administrator
 from `ADMIN_EMAIL` and `ADMIN_PASSWORD`, then runs the existing fish-species and tag
@@ -223,6 +224,61 @@ dependency failures and the real WebSocket adapter:
 ```sh
 python -m pytest -p no:cacheprovider tests/backend/unit tests/db tests/backend/integration/test_login_attempts.py tests/backend/integration/test_redis_foundation.py tests/backend/integration/test_websocket.py
 ```
+
+## Frontend login and session management
+
+`/prijava` uses React Hook Form/Zod and the existing MUI theme. It normalizes
+email, preserves the password exactly, shows server field/credential/network
+errors and disables repeated submission while pending. A 429 response displays
+the remaining `retry_after_seconds`/`Retry-After` time and permits manual retry
+after it elapses. No automatic credential resubmission occurs.
+
+`AuthProvider` loads `/api/v1/me` on startup and rechecks on window focus or
+returning to a visible tab. Context holds only the basic user identity and
+`checking`, `authenticated`, `anonymous` or `unavailable` status. JWTs and
+credentials are never placed in Context, localStorage or sessionStorage.
+An infrastructure failure leaves session verification unavailable, with a
+manual retry; it is not presented as a successful logout. Navigation shows the
+current user's name and logout, or login/registration links. Logout calls the
+refresh-cookie endpoint directly and clears identity only after 204, or after
+the server rejects the session with 401. Other logout failures visibly report
+unconfirmed revocation and restore the prior identity.
+
+Use the shared `apiClient` from `src/shared/api/client.ts` for JSON API calls.
+`request('/api/v1/...', options)` returns the decoded body (null for 204), uses
+same-origin credentials and reads current access CSRF for unsafe methods.
+It accepts replayable string/FormData/URLSearchParams/Blob bodies and preserves
+caller content types; do not set multipart Content-Type manually. Public calls
+may opt into `authentication: 'none'`. `ApiError` exposes status, code, fields
+and retryAfterSeconds. Only local `/api/v1/` paths are accepted.
+
+Protected requests share one refresh per app instance. A 401 triggers at most
+one retry, including late 401 responses arriving after that refresh completed.
+Writes retry only on explicit `token_expired`/`unauthenticated` rejection,
+where the API authentication guard rejected execution. Network failures,
+unknown write results, 403 and 503 are not automatically replayed. Refresh and
+logout use refresh CSRF; login is never refreshed or replayed. Cookie-changing
+login/refresh/logout operations are serialized. A session change rejects old
+responses/retries so an earlier account's request cannot be replayed as a new
+user. `apiClient.refresh()` is also the shared entry point for D's future
+WebSocket client; this change does not implement that client.
+
+The App provides one TanStack Query client (locked `5.108.8`). Session changes,
+identity/role changes and failed verification clear its query/mutation caches
+and cancel in-flight query fetches. Running mutations can finish on the server;
+their old responses cannot be reused through the Fetch wrapper. The demo UI's
+user state is reset across session boundaries too. Other feature queries must
+use this provider and pass query AbortSignals to `apiClient.request`.
+
+`ProtectedRoute` waits for identity, sends an anonymous user to `/prijava` with
+an allowlisted local return destination, offers retry when verification is
+unavailable and denies unmatched roles. The existing `/dodaj` route admits
+only `author`; admin has no implicit bypass. Public demo pages remain public.
+The guard controls navigation UX; server role and ownership checks remain
+authoritative. Profile editing, password changes and admin pages are later steps.
+
+Run `npm --prefix frontend test`, `npm --prefix frontend run lint` and
+`npm --prefix frontend run build` for the frontend checks.
 
 ## Local deployment
 

@@ -5,6 +5,7 @@ import { useFilteredLocations } from '../locations/useFilteredLocations'
 import { Link } from 'react-router-dom'
 import { ArrowDown, ArrowRight, Bookmark, Compass, Fish, MapPin, Search, SlidersHorizontal, Star, Wind, Waves } from 'lucide-react'
 import { SiteFooter, SiteHeader } from '../../shared/layout/SiteChrome'
+import { AuthorAction } from '../auth/AuthNavigation'
 
 const filters = ['Sve lokacije', 'Jezero', 'Reka']
 
@@ -22,7 +23,7 @@ export function HomeContent({ locations, favorites, onToggleFavorite, onOpenDeta
 
   return (
     <div className="angler-page">
-      <SiteHeader current="home" action={<Link className="join-button" to="/dodaj">+ Dodaj lokaciju</Link>} />
+      <SiteHeader current="home" action={<AuthorAction />} />
       <div className="notice-strip"><span className="notice-dot" /> Zajednica ribolovaca koji dele dobra mesta <span>·</span> <span>Podaci u ovom prikazu su demonstracioni</span></div>
 
       <main id="main">

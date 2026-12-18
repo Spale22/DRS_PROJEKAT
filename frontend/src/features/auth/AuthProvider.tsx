@@ -1,0 +1,91 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { ApiError, apiClient, type ApiClient } from '../../shared/api/client'
+import { AuthContext, type AuthState } from './authContext'
+import type { SessionUser } from './types'
+
+export function AuthProvider({ children, client = apiClient }: { children: ReactNode; client?: ApiClient }) {
+  const cache = useQueryClient()
+  const [state, setState] = useState<AuthState>({ status: 'checking', user: null, sessionKey: 0, busy: false })
+  const current = useRef(state)
+  const operation = useRef(0)
+  const [logoutError, setLogoutError] = useState<string | null>(null)
+
+  const commit = useCallback((status: AuthState['status'], user: SessionUser | null, busy = false, reset = false) => {
+    const old = current.current
+    const clear = reset || old.user?.id !== user?.id || old.user?.role !== user?.role
+      || old.status !== status && (status === 'anonymous' || status === 'unavailable')
+    if (clear) cache.clear()
+    const next = { status, user, busy, sessionKey: old.sessionKey + (clear ? 1 : 0) }
+    current.current = next
+    setState(next)
+  }, [cache])
+
+  const load = useCallback(async (signal?: AbortSignal) => {
+    const id = ++operation.current
+    try {
+      const user = await client.identity(signal)
+      if (id === operation.current && !signal?.aborted) commit('authenticated', user)
+    } catch (error) {
+      if (signal?.aborted || id !== operation.current
+          || error instanceof ApiError && ['session_changed', 'aborted'].includes(error.code)) return
+      commit(error instanceof ApiError && error.status === 401 ? 'anonymous' : 'unavailable', null)
+    }
+  }, [client, commit])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const unsubscribe = client.subscribe((event) => {
+      if (event.type === 'expired') commit('anonymous', null)
+      else commit('authenticated', event.user, current.current.busy)
+    })
+    void load(controller.signal)
+    const onFocus = () => {
+      if (!current.current.busy) {
+        // A file picker can return focus too; retain forms until identity changes.
+        void load(controller.signal)
+      }
+    }
+    const onVisible = () => { if (document.visibilityState === 'visible') onFocus() }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      controller.abort(); unsubscribe()
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [client, commit, load])
+
+  async function login(email: string, password: string) {
+    setLogoutError(null)
+    operation.current++
+    commit('checking', null, true, true)
+    try {
+      const user = await client.login(email, password)
+      commit('authenticated', user)
+    } catch (error) {
+      commit('anonymous', null)
+      throw error
+    }
+  }
+
+  async function logout() {
+    setLogoutError(null)
+    operation.current++
+    const previous = current.current
+    commit('checking', null, true, true)
+    try {
+      await client.logout()
+      commit('anonymous', null)
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) commit(previous.status, previous.user)
+      setLogoutError(error instanceof ApiError && error.status === 401
+        ? 'Sesija više nije važeća. Odjava nije potvrđena; prijavite se ponovo.'
+        : 'Odjava nije potvrđena. Pokušajte ponovo.')
+      throw error
+    }
+  }
+
+  return <AuthContext.Provider value={{ ...state, client, login, logout, reload: () => load(),
+    logoutError, dismissLogoutError: () => setLogoutError(null) }}>{children}</AuthContext.Provider>
+}

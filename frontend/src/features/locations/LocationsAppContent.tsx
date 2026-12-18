@@ -1,7 +1,8 @@
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import { createTheme, ThemeProvider } from '@mui/material/styles'
 import Snackbar from '@mui/material/Snackbar'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
+import { AuthorAction } from '../auth/AuthNavigation'
 import { SiteFooter, SiteHeader } from '../../shared/layout/SiteChrome'
 import { theme } from '../../shared/theme/theme'
 import { LocationDetailsDialog } from './LocationDetailsDialog'
@@ -125,14 +126,12 @@ export default function LocationsAppContent({
         <SiteHeader
           current={page === 'browse' ? 'locations' : 'create'}
           action={
-            <Link className="join-button" to="/dodaj">
-              + Dodaj lokaciju
-            </Link>
+            <AuthorAction />
           }
         />
         <div className="notice-strip">
-          <span className="notice-dot" /> Demo prikaz: izmene su privremene. API
-          i prijava još nisu povezani.
+          <span className="notice-dot" /> Demo prikaz lokacija: izmene su privremene
+          i nisu povezane sa API-jem lokacija.
         </div>
 
         <main className="locations-main" id={active ? 'main' : undefined}>

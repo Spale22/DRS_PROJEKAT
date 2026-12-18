@@ -6,6 +6,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { RegisterPage } from '../../src/features/auth/RegisterPage'
 import { theme } from '../../src/shared/theme/theme'
 
+// Registration is anonymous; session loading/navigation is covered separately.
+vi.mock('../../src/features/auth/AuthNavigation', () => ({ AuthNavigation: () => null }))
+
 function showForm() {
   return render(<MemoryRouter><ThemeProvider theme={theme}><RegisterPage /></ThemeProvider></MemoryRouter>)
 }

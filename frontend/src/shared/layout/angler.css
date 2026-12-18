@@ -14,7 +14,8 @@
 .angler-brand{display:flex;align-items:center;gap:10px;font:1.35rem var(--serif)}
 .angler-brand small{display:block;font:600 .55rem system-ui;letter-spacing:.18em}
 .brand-mark{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--green);color:#fff}
-.angler-header nav{display:flex;gap:28px;font-size:.9rem}
+.angler-header nav{display:flex;flex-wrap:wrap;gap:20px;font-size:.9rem}
+.auth-navigation{display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-size:.9rem}
 .nav-current{border-bottom:2px solid var(--green)}
 .angler-page .join-button{display:flex;align-items:center;gap:6px;border:1px solid var(--ink);border-radius:99px;padding:8px 16px}
 .notice-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-block:8px;background:var(--ink);color:#fff;font-size:.75rem}
