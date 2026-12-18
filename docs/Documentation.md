@@ -30,6 +30,36 @@ resolves the `DERIVED` section when it reads the file, including proxy addresses
 the browser origin and connection URLs for MySQL and Redis.
 [Docker Compose interpolation](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/)
 
+## Initial administrator and user schema
+
+The application migrations now include user identities and private profile fields.
+New users default to the `fisher` role and authentication version `1`. Email
+identities are normalized by trimming surrounding whitespace and converting to
+lowercase, with a database unique constraint. The user primary key is an unsigned
+BIGINT. Existing location tables are preserved by the new migration; user foreign
+keys skipped by the original location migration are not added by this change.
+Registration and authentication endpoints are not yet connected.
+
+After applying the migrations, `python -m db.seed` creates the initial administrator
+from `ADMIN_EMAIL` and `ADMIN_PASSWORD`, then runs the existing fish-species and tag
+seed. Both administrator credentials must be configured. The password is hashed
+with Werkzeug scrypt. Repeating the command preserves an existing administrator's
+password and profile. If the email belongs to a non-administrator, the command
+fails instead of changing that user's role.
+
+The initial administrator has a synthetic technical profile (`System Administrator`,
+birth date `1970-01-01`, unspecified gender and `N/A` address fields). These are not
+personal details read from the environment.
+
+User schema and administrator seed checks are in `tests/db`. Run them only with
+`TEST_DATABASE_URL` pointing to an empty disposable MySQL database. They refuse a
+nonempty schema and clean up their own migrations afterward. From the repository
+root, using the backend Pipenv environment:
+
+```sh
+python -m pytest -p no:cacheprovider tests/backend/unit/test_user_identity.py tests/db
+```
+
 ## Local deployment
 
 Use `compose.yaml` to run all four containers on one computer. Keep the

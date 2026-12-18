@@ -218,3 +218,4 @@ class Comment(Base):
 
 
 # Import model modules here as they are added so Alembic sees the complete metadata.
+from backend.infra.persistence.models.users import User as User
