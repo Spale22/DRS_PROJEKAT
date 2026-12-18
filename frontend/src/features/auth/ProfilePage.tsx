@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Box, Button, Container, Grid, Paper, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, Container, Divider, Grid, Paper, Stack, TextField, Typography } from '@mui/material'
 import { SiteFooter, SiteHeader } from '../../shared/layout/SiteChrome'
 import { ApiError } from '../../shared/api/client'
 import { useAuth } from './authContext'
 import { parseProfile, profileResolver, profileSchema, type PrivateProfile, type ProfileValues } from './profileSchema'
+import { PasswordChangeForm } from './PasswordChangeForm'
 
 const labels: Record<keyof ProfileValues, string> = {
   first_name: 'Ime', last_name: 'Prezime', email: 'Imejl adresa', birth_date: 'Datum rođenja',
@@ -16,7 +17,7 @@ const editable = (profile: PrivateProfile) => Object.fromEntries(
 ) as ProfileValues
 
 function ProfileForm({ initial, saved }: { initial: PrivateProfile; saved: (profile: PrivateProfile) => void }) {
-  const { client } = useAuth()
+  const { client, busy } = useAuth()
   const [success, setSuccess] = useState(false)
   const { register, handleSubmit, reset, setError, formState: { errors, isSubmitting, dirtyFields } } = useForm<ProfileValues>({
     defaultValues: editable(initial), resolver: profileResolver,
@@ -47,13 +48,13 @@ function ProfileForm({ initial, saved }: { initial: PrivateProfile; saved: (prof
         {(Object.keys(labels) as (keyof ProfileValues)[]).map((name) => {
           const { ref, ...binding } = register(name)
           return <Grid key={name} size={{ xs: 12, sm: 6 }}><TextField {...binding} inputRef={ref}
-            id={`profile-${name}`} label={labels[name]} fullWidth required disabled={isSubmitting}
+            id={`profile-${name}`} label={labels[name]} fullWidth required disabled={isSubmitting || busy}
             type={name === 'birth_date' ? 'date' : name === 'email' ? 'email' : 'text'}
             slotProps={name === 'birth_date' ? { inputLabel: { shrink: true } } : undefined}
             error={Boolean(errors[name])} helperText={errors[name]?.message} /></Grid>
         })}
       </Grid>
-      <Button type="submit" variant="contained" disabled={isSubmitting || !Object.keys(dirtyFields).length}>
+      <Button type="submit" variant="contained" disabled={isSubmitting || busy || !Object.keys(dirtyFields).length}>
         {isSubmitting ? 'Čuvanje…' : 'Sačuvaj profil'}
       </Button>
     </Stack>
@@ -74,7 +75,8 @@ export function ProfilePage() {
           : profile.isError ? <Alert severity="error" action={<Button onClick={() => void profile.refetch()}>Pokušaj ponovo</Button>}>
             Profil trenutno nije dostupan.</Alert>
             : <><Typography>Uloga: {profile.data.role === 'fisher' ? 'Ribolovac' : profile.data.role === 'author' ? 'Autor' : 'Administrator'}</Typography>
-              <ProfileForm initial={profile.data} saved={(data) => cache.setQueryData(key, data)} /></>}
+              <ProfileForm initial={profile.data} saved={(data) => cache.setQueryData(key, data)} />
+              <Divider /><PasswordChangeForm /></>}
       </Stack></Paper>
     </Container><SiteFooter /></div>
 }

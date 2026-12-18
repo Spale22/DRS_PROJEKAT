@@ -275,7 +275,7 @@ an allowlisted local return destination, offers retry when verification is
 unavailable and denies unmatched roles. The existing `/dodaj` route admits
 only `author`; admin has no implicit bypass. Public demo pages remain public.
 The guard controls navigation UX; server role and ownership checks remain
-authoritative. Password changes, profile images and admin pages are later steps.
+authoritative. Profile images and admin pages are later steps.
 
 ## Private user profile
 
@@ -321,7 +321,61 @@ After an author's name actually changes and SQL commits, the existing C-owned
 generations. Private address edits and fisher name edits do not invalidate
 rankings. Invalidation is best effort under the existing cache contract; a
 cache failure does not claim that the committed SQL change was rolled back.
-No schema, image storage or password behavior changes in this feature.
+Profile PATCH never changes passwords; use the dedicated operation below. Profile
+editing does not change the schema or image storage.
+
+## Password change and revocation
+
+`POST /api/v1/me/password` requires an active access-cookie session, access CSRF,
+an exact allowed Origin and `application/json`. The only JSON fields are
+`current_password` and `new_password`. The current password is 1–128 characters;
+the new password follows registration's 8–128 character policy and cannot be
+all whitespace. Passwords are never trimmed. Missing/null/wrong-type/unknown
+fields and a wrong current password return 422. A wrong current password is a
+field error, not a 401 session failure, and does not change login-attempt counters.
+The user ID always comes from the authenticated session.
+
+The service reads the current hash in a short SQL context, then verifies the
+old password and generates the new Werkzeug scrypt hash outside a transaction.
+The write locks the same users row as profile/admin writes and rechecks the
+account, current role, auth_version and original hash snapshot. It changes
+the hash and increments auth_version in one committed transaction. Concurrent
+changes using the same old identity have one winner; stale identity or a
+deleted account returns 401 and cannot overwrite the winner. No migration,
+password reset, automatic login or new authentication token is introduced.
+
+Confirmed success is an empty 204 with `Cache-Control: no-store` and removal
+of all four auth/CSRF cookies. Every earlier access and refresh token is rejected
+by the existing SQL-version checks, including tokens from other sessions. After
+commit, current-SID deletion and the existing `session.revoked` WS event are best
+effort. A Redis failure at this stage does not undo or obscure the confirmed SQL
+change. Remaining old SID records expire at their existing deadlines; they do
+not regain validity after Redis recovers. No session index, mass scan or extra
+JWT blacklist is used. The current WebSocket can close through the event; other
+sessions close through the existing periodic SQL/version revalidation (normally
+within 30 seconds). No guaranteed offline event delivery is claimed.
+
+Before authentication succeeds, unavailable Redis/SQL fails closed with 503.
+A failed SQL transaction rolls back both hash and version and does not clear
+cookies or publish success. A lost connection/response during commit can leave
+the outcome unknown: no automatic write retry is made on a network/503 error;
+check sign-in with the intended new password before a manual retry.
+
+`/profil` includes a separate MUI/RHF/Zod form for current/new/confirmed new
+password. Confirmation is client-only. Submitting disables repeated changes,
+logout and profile editing; the passwords stay only in local form state and are
+cleared after a server attempt. On confirmed 204, Auth Context and private query
+cache are cleared, the protected page redirects to `/prijava`, and the login
+page displays confirmation that a new sign-in is required. Field errors keep
+the session active and show no successful-change notice. Passwords are never
+stored in Context, localStorage or sessionStorage.
+
+Use `useAuth().changePassword(current, next)` for this UI operation. The shared
+ApiClient serializes it with login/refresh/logout cookie operations. It can
+refresh and retry once only after an explicit `token_expired`/`unauthenticated`
+401 before execution. Refresh runs outside the mutation queue to avoid a
+self-deadlock. Changed-identity retries and stale responses are rejected; 422,
+403, 503, network failures and malformed success responses are not replayed.
 
 Run `npm --prefix frontend test`, `npm --prefix frontend run lint` and
 `npm --prefix frontend run build` for the frontend checks.

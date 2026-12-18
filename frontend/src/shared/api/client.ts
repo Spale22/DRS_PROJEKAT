@@ -20,7 +20,7 @@ type Options = Omit<RequestInit, 'credentials' | 'redirect' | 'body'> & {
   body?: string | FormData | URLSearchParams | Blob
   authentication?: 'access' | 'none'
 }
-type SessionEvent = { type: 'user'; user: SessionUser } | { type: 'expired' }
+type SessionEvent = { type: 'user'; user: SessionUser } | { type: 'expired' } | { type: 'password_changed' }
 const AUTH = '/api/v1/auth/'
 const changed = () => new ApiError('Sesija je promenjena. Ponovite radnju.', 0, 'session_changed')
 const cancelled = () => new ApiError('Zahtev je otkazan.', 0, 'aborted')
@@ -83,11 +83,11 @@ export class ApiClient {
     this.authQueue = result.catch(() => undefined)
     return result
   }
-  private expire(epoch: number) {
+  private expire(epoch: number, type: 'expired' | 'password_changed' = 'expired') {
     if (epoch !== this.epoch) return
     this.epoch++
     this.userId = null
-    this.publish({ type: 'expired' })
+    this.publish({ type })
   }
 
   private async send(path: string, options: Options = {}, csrf: 'access' | 'refresh' | 'none' = 'access') {
@@ -223,6 +223,37 @@ export class ApiClient {
       if (error instanceof ApiError && error.status === 401) this.expire(epoch)
       throw error
     } finally { this.changing = false }
+  }
+
+  async changePassword(current_password: string, new_password: string): Promise<void> {
+    const epoch = this.epoch
+    const revision = this.revision
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (this.changing) throw changed()
+      this.changing = true
+      try {
+        await this.queue(async () => {
+          this.check(epoch)
+          const response = await this.send('/api/v1/me/password', { method: 'POST',
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current_password, new_password }) })
+          this.check(epoch)
+          await decode(response)
+          this.check(epoch)
+          if (response.status !== 204) throw new ApiError('Promena lozinke nije potvrđena. Proverite prijavu.', 502, 'invalid_response')
+          this.expire(epoch, 'password_changed')
+        })
+        return
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 401 && attempt === 0
+            && ['token_expired', 'unauthenticated'].includes(error.code))) {
+          if (error instanceof ApiError && error.status === 401) this.expire(epoch)
+          throw error
+        }
+      } finally { this.changing = false }
+      // Refresh outside the cookie-operation queue to avoid waiting on ourselves.
+      if (revision === this.revision) await this.refresh()
+      this.check(epoch)
+    }
   }
 }
 

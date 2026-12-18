@@ -25,6 +25,9 @@ from backend.infra.redis.cache import RedisCache
 from backend.infra.redis.ranking_generations import RedisRankingGenerations
 from backend.services.profile import ProfileService
 from backend.services.ranking_cache import RankingCache
+from backend.api.passwords import password_blueprint
+from backend.infra.persistence.passwords import SqlAlchemyPasswordUnitOfWork
+from backend.services.passwords import PasswordService
 
 
 def configure_identity(api: Blueprint, database: Database, allowed_origins: tuple[str, ...]) -> None:
@@ -66,6 +69,9 @@ def configure_authentication(
     profiles = ProfileService(lambda: SqlAlchemyProfileUnitOfWork(database.sessions),
                               RankingCache(RedisCache(redis), RedisRankingGenerations(redis)).invalidate_after_commit)
     api.register_blueprint(profile_blueprint(profiles, allowed_origins))
+    passwords = PasswordService(lambda: SqlAlchemyPasswordUnitOfWork(database.sessions),
+                                PasswordVerifier().verify, hash_password, RedisSessionStore(redis), publisher)
+    api.register_blueprint(password_blueprint(passwords, allowed_origins))
     api.register_blueprint(authentication_blueprint(
         build_login_service(database, redis, hmac_secret=settings.secret_key.encode("utf-8")),
         authentication, allowed_origins, settings.trusted_proxy_cidrs,

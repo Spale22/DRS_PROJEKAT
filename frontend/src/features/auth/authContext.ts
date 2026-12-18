@@ -7,11 +7,13 @@ export type AuthState = {
   user: SessionUser | null
   sessionKey: number
   busy: boolean
+  passwordChanged: boolean
 }
 export type AuthValue = AuthState & {
   client: ApiClient
   login: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>
   reload: () => Promise<void>
   logoutError: string | null
   dismissLogoutError: () => void

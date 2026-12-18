@@ -54,6 +54,7 @@ export function LoginPage() {
     <Container component="main" id="main" maxWidth="sm" sx={{ py: { xs: 4, md: 7 }, minHeight: '70vh' }}>
       <Paper variant="outlined" sx={{ p: { xs: 3, sm: 5 }, borderRadius: 4 }}>
         <Stack spacing={3}>
+          {auth.passwordChanged && <Alert severity="success">Lozinka je promenjena. Prijavite se ponovo novom lozinkom.</Alert>}
           <Box><Typography component="h1" variant="h4">Dobro došli nazad</Typography>
             <Typography color="text.secondary" sx={{ mt: 2 }}>Prijavite se svojim imejlom i lozinkom.</Typography></Box>
           {auth.status === 'unavailable' && <Alert severity="warning" action={<Button onClick={() => void auth.reload()}>Pokušaj ponovo</Button>}>
