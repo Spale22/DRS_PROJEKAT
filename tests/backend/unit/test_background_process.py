@@ -2,7 +2,6 @@ import logging
 import multiprocessing
 import os
 import signal
-import time
 
 import pytest
 import rq
@@ -11,6 +10,12 @@ from redis.exceptions import ConnectionError
 from rq.serializers import JSONSerializer
 from rq.timeouts import JobTimeoutException, UnixSignalDeathPenalty
 
+from background_process_targets import (
+    _exit_without_result,
+    _ignore_terminate,
+    _raise_in_child,
+    _record_pid,
+)
 from backend.bootstrap.config import RedisSettings
 from backend.bootstrap.redis import build_redis
 from backend.infra.redis.jobs import RqJobQueue
@@ -19,29 +24,10 @@ from backend.worker.__main__ import build_dispatcher
 from backend.worker.runner import ChildFailed, ChildTimedOut, run_child
 
 
-def _record_pid(_job_id, filename):
-    with open(filename, "w") as output:
-        output.write(str(os.getpid()))
-
-
 def _dispatch_probe(output, filename):
     child_pid = run_child(_record_pid, "pid-probe", (filename,), timeout=5)
     with output:
         output.send((os.getpid(), child_pid))
-
-
-def _ignore_terminate(_job_id, filename):
-    signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    _record_pid(_job_id, filename)
-    time.sleep(30)
-
-
-def _exit_without_result(_job_id, code):
-    os._exit(code)
-
-
-def _raise_in_child(_job_id):
-    raise ValueError("Private exception details")
 
 
 def test_api_dispatcher_and_job_have_distinct_pids(tmp_path):
