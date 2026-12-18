@@ -1,15 +1,17 @@
 """Registration persistence on the shared SQLAlchemy unit of work."""
 
-from typing import NoReturn
+from typing import NoReturn, Optional
 
+from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError, IntegrityError, SQLAlchemyError, TimeoutError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from backend.domain.users import RegistrationData, UserRole
 from backend.infra.persistence.models import User
 from backend.infra.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from backend.services.errors import Conflict, Unavailable
 from backend.services.identity import RegisteredUser
+from backend.services.login import LoginAccount
 
 
 def _raise_registration_error(error: SQLAlchemyError) -> NoReturn:
@@ -50,3 +52,22 @@ class SqlAlchemyRegistrationUnitOfWork(SqlAlchemyUnitOfWork):
             super().commit()
         except SQLAlchemyError as error:
             _raise_registration_error(error)
+
+
+class SqlAlchemyLoginAccounts:
+    def __init__(self, sessions: sessionmaker[Session]) -> None:
+        self._sessions = sessions
+
+    def by_email(self, email: str) -> Optional[LoginAccount]:
+        try:
+            with self._sessions() as session:
+                row = session.execute(select(
+                    User.id, User.email, User.role, User.auth_version, User.password_hash,
+                ).where(User.email == email)).one_or_none()
+        except (DBAPIError, TimeoutError):
+            raise Unavailable("Prijava trenutno nije dostupna. Pokušajte ponovo kasnije.") from None
+        # MySQL collation can equate different spellings. Use the same canonical
+        # identity as the HMAC key, so aliases cannot bypass an account block.
+        if row is None or row.email != email:
+            return None
+        return LoginAccount(str(row.id), row.role, row.auth_version, row.password_hash)

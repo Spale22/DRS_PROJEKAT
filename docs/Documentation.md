@@ -41,8 +41,10 @@ identities are normalized by trimming surrounding whitespace and converting to
 lowercase, with a database unique constraint. The user primary key is an unsigned
 BIGINT. Existing location tables are preserved by the new migration; user foreign
 keys skipped by the original location migration are not added by this change.
-Registration is connected through the endpoint below. Login, JWT sessions,
-refresh and logout are not implemented yet; registration does not sign users in.
+Registration is connected through the endpoint below. Credential checking is
+implemented as a backend service described below. The login HTTP endpoint, JWT
+sessions, refresh and logout are not connected yet; registration does not sign
+users in.
 
 After applying the migrations, `python -m db.seed` creates the initial administrator
 from `ADMIN_EMAIL` and `ADMIN_PASSWORD`, then runs the existing fish-species and tag
@@ -100,6 +102,48 @@ Vite browser origin, such as `http://localhost:5173`. Docker/Nginx keeps using i
 existing same-origin proxy and does not use `API_PROXY_TARGET`.
 
 Run the form and validation checks with `npm --prefix frontend test`.
+
+## Login credential checks
+
+`backend.bootstrap.identity.build_login_service(database, redis, hmac_secret=...)`
+composes the SQL reader, password verifier and login protection on the existing
+database and Redis clients. The caller must supply one stable shared HMAC secret
+of at least 32 bytes across Engine processes. There is no generated production
+fallback secret. Binding the service to authentication configuration and a
+cookie-setting `POST /api/v1/auth/login` is a subsequent step.
+
+`LoginService.authenticate(email, password, client_ip=...)` trims and lowercases
+email, preserves the password exactly, and accepts a canonical source IP address
+from the trusted transport. It does not read forwarded headers. The SQL
+transaction closes before password verification; each call reads the current
+hash, role and authentication version. Unknown accounts run a dummy Werkzeug
+scrypt check and raise the same `InvalidCredentials` error as a wrong password.
+SQL collation aliases are not accepted as another spelling of the canonical
+email identity.
+
+Three failures in a rolling 15-minute window block that normalized email for
+15 minutes from the third failure. Redis Lua scripts use server time and atomic
+updates. A success before blocking clears failures, with another atomic block
+check after hashing. An active block cannot be cleared by a concurrent success;
+blocked attempts do not extend it. Unknown accounts follow the same policy.
+The failed-attempt sorted set and block marker use `fishing:v1:auth:failed:` and
+`fishing:v1:auth:block:` plus an HMAC-SHA256 email digest, without plaintext email.
+
+Credential checks also share a limit of 30 attempts per source IP in a 60-second
+window under `fishing:v1:auth:ip:<canonical_ip>`. Successful attempts count toward
+this IP limit. IPv4-mapped IPv6 addresses share the IPv4 quota. `LoginThrottled`
+includes the remaining `retry_after_seconds`; SQL/Redis failures raise the shared
+`Unavailable` error and do not produce a successful login result. A returned
+`VerifiedLogin` contains only ID, role and the checked authentication version;
+it is a credential snapshot, not an active session or authorization grant.
+
+Run the checks below with `TEST_DATABASE_URL` pointing to an empty disposable
+MySQL database and `TEST_REDIS_URL` to disposable Redis 7.4. Tests clean up their
+own database migrations and Redis keys; no SQLite or Redis substitute is used.
+
+```sh
+python -m pytest -p no:cacheprovider tests/backend/unit/test_login.py tests/db/test_login_mysql.py tests/backend/integration/test_login_attempts.py
+```
 
 ## Local deployment
 
