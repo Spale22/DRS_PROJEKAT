@@ -8,6 +8,7 @@ from backend.api.errors import register_error_handlers
 from backend.api.health import health_blueprint
 from backend.api.websocket import register_websocket
 from backend.bootstrap.config import Settings
+from backend.bootstrap.identity import configure_identity
 from backend.bootstrap.redis import build_redis, redis_is_ready
 from backend.infra.notifications.connections import Connections
 from backend.infra.persistence.database import Database, build_engine
@@ -60,6 +61,7 @@ def create_app(
         )
 
         api = Blueprint("api", __name__, url_prefix="/api/v1")
+        configure_identity(api, database, settings.allowed_origins)
         if configure_api is not None:
             configure_api(app, api, database)
         app.register_blueprint(api)

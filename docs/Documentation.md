@@ -25,6 +25,9 @@ npm --prefix frontend run build
 
 # Deployment configuration
 
+The separate `/registracija` page submits real registrations to the Engine.
+Location browsing and interactions described above remain a client-side demo.
+
 Copy the root `.env.example` to a private `.env` on each computer. Docker Compose
 resolves the `DERIVED` section when it reads the file, including proxy addresses,
 the browser origin and connection URLs for MySQL and Redis.
@@ -38,7 +41,8 @@ identities are normalized by trimming surrounding whitespace and converting to
 lowercase, with a database unique constraint. The user primary key is an unsigned
 BIGINT. Existing location tables are preserved by the new migration; user foreign
 keys skipped by the original location migration are not added by this change.
-Registration and authentication endpoints are not yet connected.
+Registration is connected through the endpoint below. Login, JWT sessions,
+refresh and logout are not implemented yet; registration does not sign users in.
 
 After applying the migrations, `python -m db.seed` creates the initial administrator
 from `ADMIN_EMAIL` and `ADMIN_PASSWORD`, then runs the existing fish-species and tag
@@ -57,8 +61,45 @@ nonempty schema and clean up their own migrations afterward. From the repository
 root, using the backend Pipenv environment:
 
 ```sh
-python -m pytest -p no:cacheprovider tests/backend/unit/test_user_identity.py tests/db
+python -m pytest -p no:cacheprovider tests/backend/unit/test_user_identity.py tests/backend/unit/test_registration.py tests/db
 ```
+
+## Registration
+
+`POST /api/v1/auth/register` accepts `application/json` with `first_name`,
+`last_name`, `email`, `birth_date` (`YYYY-MM-DD`), `gender`, `country`, `street`,
+`street_number` and `password`. Every field is required. The house number is text
+(for example `12A`). Password confirmation is checked by the form and is not sent
+to the API. Unknown fields, including `role`, `auth_version` and `password_hash`,
+are rejected. The server always creates a `fisher` with authentication version `1`.
+
+Names, address fields and email are trimmed; email is lowercased. Passwords are
+preserved exactly and must contain 8–128 characters, not only whitespace. Birth
+dates must be real dates and cannot be in the future; no minimum age is imposed.
+Profile text lengths follow the user schema. The server validates independently
+of the React Hook Form/Zod client validation.
+
+Success returns `201` and only `{ "id": "42", "email": "user@example.test",
+"role": "fisher" }`, with `Cache-Control: no-store`. IDs are decimal strings.
+No password, hash, JWT or authentication cookies are returned. The SQL unique
+constraint handles concurrent registrations of the same normalized email;
+exactly one succeeds and the other returns `409`.
+
+The request Origin must exactly match an entry in `ALLOWED_ORIGINS`. Missing or
+untrusted Origin returns `403`, malformed JSON `400`, unsupported media type
+`415`, invalid or unknown fields `422`, and unavailable SQL infrastructure `503`.
+Errors use the existing `error.code`, `error.message`, optional `error.fields`
+and `request_id` envelope. The form shows field errors, prevents resubmission
+while a request is pending, and shows account creation only after a valid `201`.
+
+For a complete registration flow, use the initialized Docker deployment below.
+The Vite development server proxies `/api` to `http://127.0.0.1:8000` by default;
+set `API_PROXY_TARGET` in its process environment to a different reachable
+Engine URL when needed. Configure the Engine's `ALLOWED_ORIGINS` for the exact
+Vite browser origin, such as `http://localhost:5173`. Docker/Nginx keeps using its
+existing same-origin proxy and does not use `API_PROXY_TARGET`.
+
+Run the form and validation checks with `npm --prefix frontend test`.
 
 ## Local deployment
 

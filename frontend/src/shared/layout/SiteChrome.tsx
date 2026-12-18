@@ -3,7 +3,7 @@ import { Waves } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import './angler.css'
 
-type Current = 'home' | 'locations' | 'create'
+type Current = 'home' | 'locations' | 'create' | 'register'
 
 export function SiteHeader({ current, action }: { current: Current; action: ReactNode }) {
   const navClass = (page: Current) => (current === page ? 'nav-current' : undefined)
@@ -18,6 +18,7 @@ export function SiteHeader({ current, action }: { current: Current; action: Reac
           <Link className={navClass('locations')} to="/lokacije">Lokacije</Link>
           <Link to="/dnevnik">Dnevnik ulova</Link>
           <Link to="/prognoza">Prognoza</Link>
+          <Link className={navClass('register')} to="/registracija">Registracija</Link>
         </nav>
         {action}
       </header>

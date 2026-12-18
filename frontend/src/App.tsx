@@ -6,15 +6,17 @@ import {
 } from 'react-router-dom'
 import { appConfig } from './app/config'
 import { HomeContent } from './features/home/HomeContent'
+import { RegisterPage } from './features/auth/RegisterPage'
 import { demoLocations } from './features/locations/demoLocations'
 import type { FishingLocation } from './features/locations/locationTypes'
 import LocationsAppContent from './features/locations/LocationsAppContent'
 
-type Page = 'home' | 'browse' | 'create'
+type Page = 'home' | 'browse' | 'create' | 'register'
 
-const knownPaths = ['/', '/lokacije', '/dodaj', '/dnevnik', '/prognoza']
+const knownPaths = ['/', '/lokacije', '/dodaj', '/dnevnik', '/prognoza', '/registracija']
 
 function pageFromPath(pathname: string): Page {
+  if (pathname === '/registracija') return 'register'
   if (pathname === '/lokacije') return 'browse'
   if (pathname === '/dodaj') return 'create'
   return 'home'
@@ -58,6 +60,7 @@ function AppRoutes() {
 
   return (
     <>
+      {page === 'register' && <RegisterPage />}
       {page === 'home' && (
         <HomeContent
           locations={locations}
@@ -68,11 +71,11 @@ function AppRoutes() {
       )}
       {/* Ostaje montiran da se demo podaci ne izgube pri promeni stranice. */}
       <LocationsAppContent
-        active={page !== 'home'}
+        active={page === 'browse' || page === 'create'}
         page={page === 'create' ? 'create' : 'browse'}
         locations={locations}
         setLocations={setLocations}
-        selectedLocation={selectedLocation}
+        selectedLocation={page === 'register' ? null : selectedLocation}
         setSelectedLocation={setSelectedLocation}
         favorites={favorites}
         toggleFavorite={toggleFavorite}
