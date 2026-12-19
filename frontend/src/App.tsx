@@ -17,6 +17,7 @@ import { ProfilePage } from './features/auth/ProfilePage'
 import { demoLocations } from './features/locations/demoLocations'
 import type { FishingLocation } from './features/locations/locationTypes'
 import LocationsAppContent from './features/locations/LocationsAppContent'
+import { RealtimeNotifications } from './features/notifications/RealtimeNotifications'
 
 type Page = 'home' | 'browse' | 'create' | 'register' | 'login' | 'profile'
 
@@ -99,6 +100,7 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <BrowserRouter><AppRoutes /></BrowserRouter>
+        <RealtimeNotifications />
       </AuthProvider>
     </QueryClientProvider>
   )
