@@ -4,6 +4,7 @@ from typing import Callable, Optional, Sequence
 
 from flask import Blueprint, Flask
 
+from backend.api.author_ranking import author_ranking_blueprint
 from backend.api.errors import register_error_handlers
 from backend.api.health import health_blueprint
 from backend.api.websocket import register_websocket
@@ -11,10 +12,14 @@ from backend.bootstrap.config import AuthSettings, Settings
 from backend.bootstrap.identity import configure_authentication, configure_identity
 from backend.bootstrap.redis import build_redis, redis_is_ready
 from backend.infra.notifications.connections import Connections
+from backend.infra.persistence.author_ranking import SqlAlchemyAuthorRankings
 from backend.infra.persistence.database import Database, build_engine
 from backend.infra.redis.cache import RedisCache
 from backend.infra.redis.jobs import RqJobQueue
+from backend.infra.redis.ranking_generations import RedisRankingGenerations
 from backend.infra.redis.realtime import RedisEventListener, RedisEventPublisher
+from backend.services.author_ranking import AuthorRanking
+from backend.services.ranking_cache import RankingCache
 
 
 def create_app(
@@ -42,7 +47,8 @@ def create_app(
         rollback.callback(redis.close)
         app.extensions["database"] = database
         app.extensions["redis"] = redis
-        app.extensions["cache"] = RedisCache(redis)
+        cache = RedisCache(redis)
+        app.extensions["cache"] = cache
         app.extensions["job_queue"] = RqJobQueue(redis, logger=app.logger)
         connections = Connections(settings.ws_max_connections, ws.queue_size)
         app.extensions["ws_listener"] = RedisEventListener(redis, connections, app.logger, ws)
@@ -64,6 +70,10 @@ def create_app(
         api = Blueprint("api", __name__, url_prefix="/api/v1")
         configure_identity(api, database, settings.allowed_origins)
         configure_authentication(app, api, database, redis, auth, settings.allowed_origins, app.extensions["event_publisher"])
+        api.register_blueprint(author_ranking_blueprint(AuthorRanking(
+            SqlAlchemyAuthorRankings(database.sessions).top,
+            RankingCache(cache, RedisRankingGenerations(redis)),
+        )))
         if configure_api is not None:
             configure_api(app, api, database)
         app.register_blueprint(api)
