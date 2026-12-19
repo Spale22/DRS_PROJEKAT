@@ -79,6 +79,23 @@ class WeatherLockStore(Protocol):
         ...
 
 
+class WeatherForecastWriter(Protocol):
+    def store(
+        self,
+        fresh_key: str,
+        last_good_key: str,
+        payload: bytes,
+        *,
+        fresh_ttl_seconds: int,
+        last_good_ttl_seconds: int,
+    ) -> None:
+        """Publish both forecast entries with their respective expiries atomically.
+
+        Raise CacheUnavailable on storage failure or an unknown outcome.
+        """
+        ...
+
+
 def weather_key(location_id: int, revision: int, suffix: str) -> str:
     if type(location_id) is not int or location_id <= 0:
         raise ValueError("Location ID must be a positive integer.")
@@ -112,10 +129,12 @@ class WeatherCacheService:
         cache: Cache,
         locks: WeatherLockStore,
         jobs: JobQueue,
+        writer: WeatherForecastWriter,
     ) -> None:
         self._cache = cache
         self._locks = locks
         self._jobs = jobs
+        self._writer = writer
 
     def snapshot(self, location_id: int, revision: int) -> WeatherCacheSnapshot:
         return self._read_snapshot(location_id, revision)
@@ -148,16 +167,12 @@ class WeatherCacheService:
         payload: bytes,
     ) -> bool:
         try:
-            # Keep the fallback available even if writing the fresh key fails.
-            self._cache.set(
+            self._writer.store(
+                weather_key(location_id, revision, "fresh"),
                 weather_key(location_id, revision, "last_good"),
                 payload,
-                ttl_seconds=WEATHER_LAST_GOOD_TTL_SECONDS,
-            )
-            self._cache.set(
-                weather_key(location_id, revision, "fresh"),
-                payload,
-                ttl_seconds=WEATHER_FRESH_TTL_SECONDS,
+                fresh_ttl_seconds=WEATHER_FRESH_TTL_SECONDS,
+                last_good_ttl_seconds=WEATHER_LAST_GOOD_TTL_SECONDS,
             )
             return True
         except CacheUnavailable:

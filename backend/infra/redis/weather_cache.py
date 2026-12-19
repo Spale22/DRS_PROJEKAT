@@ -1,4 +1,4 @@
-"""Redis lock and guarded pointer operations for weather refresh scheduling."""
+"""Redis operations for weather forecast publication and refresh scheduling."""
 
 from typing import Optional
 
@@ -8,7 +8,7 @@ from redis.lock import Lock
 
 from backend.infra.redis.keys import redis_key
 from backend.services.cache import CacheUnavailable
-from backend.services.weather_cache import WeatherLockLease
+from backend.services.weather_cache import WeatherForecastWriter, WeatherLockLease
 
 _RESERVE_JOB = """
 if redis.call('get', KEYS[1]) ~= ARGV[1] then
@@ -49,6 +49,58 @@ if redis.call('get', KEYS[1]) == ARGV[1]
 end
 return 0
 """
+
+
+_STORE_FORECAST = """
+-- Check the expiry commands before the first write. Redis scripts do not roll back.
+if not redis.acl_check_cmd('EXPIRE', KEYS[1], ARGV[2])
+    or not redis.acl_check_cmd('EXPIRE', KEYS[2], ARGV[3]) then
+    return redis.error_reply('ERR Weather cache expiry is not permitted')
+end
+redis.call('MSET', KEYS[1], ARGV[1], KEYS[2], ARGV[1])
+redis.call('EXPIRE', KEYS[1], ARGV[2])
+redis.call('EXPIRE', KEYS[2], ARGV[3])
+return 1
+"""
+
+
+class RedisWeatherForecastWriter(WeatherForecastWriter):
+    def __init__(self, client: Redis) -> None:
+        self._client = client
+
+    def store(
+        self,
+        fresh_key: str,
+        last_good_key: str,
+        payload: bytes,
+        *,
+        fresh_ttl_seconds: int,
+        last_good_ttl_seconds: int,
+    ) -> None:
+        if fresh_key == last_good_key:
+            raise ValueError("Forecast cache entries must use distinct keys.")
+        if type(payload) is not bytes or not payload:
+            raise ValueError("Forecast cache payload must be nonempty bytes.")
+        if (
+            type(fresh_ttl_seconds) is not int
+            or type(last_good_ttl_seconds) is not int
+            or not 0 < fresh_ttl_seconds < last_good_ttl_seconds <= 2**31 - 1
+        ):
+            raise ValueError("Invalid forecast cache expiry.")
+        try:
+            result = self._client.eval(
+                _STORE_FORECAST,
+                2,
+                redis_key(fresh_key),
+                redis_key(last_good_key),
+                payload,
+                fresh_ttl_seconds,
+                last_good_ttl_seconds,
+            )
+        except RedisError:
+            raise CacheUnavailable() from None
+        if result != 1:
+            raise CacheUnavailable()
 
 
 class RedisWeatherLockLease:
