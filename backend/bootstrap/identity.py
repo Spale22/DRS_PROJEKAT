@@ -28,6 +28,8 @@ from backend.services.ranking_cache import RankingCache
 from backend.api.passwords import password_blueprint
 from backend.infra.persistence.passwords import SqlAlchemyPasswordUnitOfWork
 from backend.services.passwords import PasswordService
+from backend.api.profile_images import profile_image_blueprint
+from backend.services.profile_images import ProfileImageService
 
 
 def configure_identity(api: Blueprint, database: Database, allowed_origins: tuple[str, ...]) -> None:
@@ -69,6 +71,9 @@ def configure_authentication(
     profiles = ProfileService(lambda: SqlAlchemyProfileUnitOfWork(database.sessions),
                               RankingCache(RedisCache(redis), RedisRankingGenerations(redis)).invalidate_after_commit)
     api.register_blueprint(profile_blueprint(profiles, allowed_origins))
+    # B's validation, shared ImageStorage and user_images migration are pending.
+    # Unconfigured image operations fail explicitly; no replacement storage is used.
+    api.register_blueprint(profile_image_blueprint(ProfileImageService(), allowed_origins))
     passwords = PasswordService(lambda: SqlAlchemyPasswordUnitOfWork(database.sessions),
                                 PasswordVerifier().verify, hash_password, RedisSessionStore(redis), publisher)
     api.register_blueprint(password_blueprint(passwords, allowed_origins))

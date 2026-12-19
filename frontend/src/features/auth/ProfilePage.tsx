@@ -7,6 +7,7 @@ import { ApiError } from '../../shared/api/client'
 import { useAuth } from './authContext'
 import { parseProfile, profileResolver, profileSchema, type PrivateProfile, type ProfileValues } from './profileSchema'
 import { PasswordChangeForm } from './PasswordChangeForm'
+import { ProfileImageForm } from './ProfileImageForm'
 
 const labels: Record<keyof ProfileValues, string> = {
   first_name: 'Ime', last_name: 'Prezime', email: 'Imejl adresa', birth_date: 'Datum rođenja',
@@ -76,6 +77,7 @@ export function ProfilePage() {
             Profil trenutno nije dostupan.</Alert>
             : <><Typography>Uloga: {profile.data.role === 'fisher' ? 'Ribolovac' : profile.data.role === 'author' ? 'Autor' : 'Administrator'}</Typography>
               <ProfileForm initial={profile.data} saved={(data) => cache.setQueryData(key, data)} />
+              <Divider /><ProfileImageForm key={`${auth.user?.id}:${auth.sessionKey}`} />
               <Divider /><PasswordChangeForm /></>}
       </Stack></Paper>
     </Container><SiteFooter /></div>

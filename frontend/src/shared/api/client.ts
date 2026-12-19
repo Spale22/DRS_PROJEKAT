@@ -112,14 +112,25 @@ export class ApiClient {
     }
   }
 
-  async request(path: string, options: Options = {}): Promise<unknown> {
+  request(path: string, options: Options = {}): Promise<unknown> {
+    return this.requestWith(path, options, decode)
+  }
+
+  requestBlob(path: string, options: Options = {}): Promise<Blob> {
+    return this.requestWith(path, options, async (response) => {
+      if (!response.ok) await decode(response)
+      return response.blob()
+    })
+  }
+
+  private async requestWith<T>(path: string, options: Options, parse: (response: Response) => Promise<T>): Promise<T> {
     const epoch = this.epoch
     if (this.changing && options.authentication !== 'none') throw changed()
     const revision = this.revision
     const response = await this.send(path, options, options.authentication === 'none' ? 'none' : 'access')
     this.check(epoch, options.signal)
     try {
-      const body = await decode(response)
+      const body = await parse(response)
       this.check(epoch, options.signal)
       return body
     } catch (error) {
@@ -134,7 +145,7 @@ export class ApiClient {
       const retry = await this.send(path, options)
       this.check(epoch, options.signal)
       try {
-        const body = await decode(retry)
+        const body = await parse(retry)
         this.check(epoch, options.signal)
         return body
       } catch (failure) {
