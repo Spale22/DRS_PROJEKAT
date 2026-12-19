@@ -8,6 +8,7 @@ from backend.bootstrap.config import RedisSettings
 from backend.bootstrap.redis import build_redis
 from backend.infra.redis.cache import RedisCache
 from backend.infra.redis.keys import redis_key
+from backend.services.report_pdf import PDF_MAX_BYTES, ReportPdfStore
 
 
 @pytest.fixture
@@ -56,3 +57,26 @@ def test_delete_reports_whether_key_existed(redis_client, cache_key):
 
 def test_redis_uses_noeviction(redis_client):
     assert redis_client.config_get("maxmemory-policy") == {"maxmemory-policy": "noeviction"}
+
+
+def test_report_pdf_storage_enforces_size_and_expires(redis_client):
+    job_id = uuid4().hex
+    key = redis_key(f"pdf:{job_id}")
+    store = ReportPdfStore(RedisCache(redis_client))
+    pdf = b"\x00\xff" * (PDF_MAX_BYTES // 2)
+    try:
+        assert store.get(job_id) is None
+        store.save(job_id, pdf)
+        assert store.get(job_id) == pdf
+        assert redis_client.get(key) == pdf
+        assert 590_000 < redis_client.pttl(key) <= 600_000
+
+        for invalid_pdf in (b"", pdf + b"x"):
+            with pytest.raises(ValueError):
+                store.save(job_id, invalid_pdf)
+        assert store.get(job_id) == pdf
+
+        assert redis_client.pexpire(key, 0)
+        assert store.get(job_id) is None
+    finally:
+        redis_client.delete(key)
