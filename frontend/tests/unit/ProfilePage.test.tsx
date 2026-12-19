@@ -15,7 +15,9 @@ const original = { ...fisher, birth_date: '2000-05-20', gender: 'muski', country
   street: 'Primer', street_number: '12A', created_at: '2026-12-18T10:00:00Z' }
 function stubFetch(handler: typeof globalThis.fetch) {
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockImplementation((path, options) =>
-    String(path).endsWith('/image') ? Promise.resolve(reply(404)) : handler(path, options)))
+    String(path).endsWith('/image') ? Promise.resolve(reply(404))
+      : String(path).includes('/author-requests') ? Promise.resolve(reply(200, { items: [], page: 1, page_size: 10, total: 0, has_pending: false }))
+        : handler(path, options)))
 }
 function show() {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })

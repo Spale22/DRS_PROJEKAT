@@ -1,4 +1,4 @@
--- Schema snapshot from Alembic revision user_identities (MySQL 8.4).
+-- Schema snapshot from Alembic revision author_requests (MySQL 8.4).
 -- Documentation only; initialize and upgrade the database with Alembic.
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
@@ -123,6 +123,27 @@ CREATE TABLE `ratings` (
   KEY `ix_ratings_location_id` (`location_id`),
   CONSTRAINT `ratings_ibfk_1` FOREIGN KEY (`location_id`) REFERENCES `locations` (`id`) ON DELETE CASCADE,
   CONSTRAINT `ck_ratings_value` CHECK ((`value` between 1 and 5))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `role_requests` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `status` varchar(16) NOT NULL DEFAULT 'pending',
+  `rejection_reason` varchar(1000) DEFAULT NULL,
+  `decided_by` bigint unsigned DEFAULT NULL,
+  `decided_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT (now()),
+  PRIMARY KEY (`id`),
+  KEY `fk_role_requests_decided_by_users` (`decided_by`),
+  KEY `ix_role_requests_status_created_at` (`status`,`created_at`),
+  KEY `ix_role_requests_user_id_status` (`user_id`,`status`),
+  CONSTRAINT `fk_role_requests_decided_by_users` FOREIGN KEY (`decided_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_role_requests_user_id_users` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `ck_role_requests_decision` CHECK ((((`status` = _utf8mb4'pending') and (`decided_at` is null)) or ((`status` <> _utf8mb4'pending') and (`decided_at` is not null)))),
+  CONSTRAINT `ck_role_requests_reason` CHECK ((((`status` = _utf8mb4'rejected') and (`rejection_reason` is not null) and (char_length(trim(`rejection_reason`)) > 0)) or ((`status` <> _utf8mb4'rejected') and (`rejection_reason` is null)))),
+  CONSTRAINT `ck_role_requests_status` CHECK ((`status` in (_utf8mb4'pending',_utf8mb4'approved',_utf8mb4'rejected')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;

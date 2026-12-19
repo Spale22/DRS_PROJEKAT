@@ -445,6 +445,64 @@ They do **not** demonstrate real image decoding, SQL BLOB persistence, rollback
 of image bytes, cascade removal or survival across restart. Those checks remain
 required after B's adapter/migration are delivered; KT1 item 8 stays open.
 
+## Requesting author status
+
+Authenticated fishers can submit an author request from their private profile.
+Fishers and authors can read their own request history. Administration, decisions
+and decision emails are a subsequent feature; this implementation does not expose
+an approval/rejection endpoint or let a requester change their role.
+
+The migration `author_requests` follows `user_identities` in the single Alembic
+chain. Apply `python -m alembic -c db/alembic.ini upgrade head` in the existing
+backend environment before using the feature. It adds `role_requests` with
+unsigned IDs, a requester FK with `ON DELETE CASCADE`, a nullable decision-maker
+FK with `ON DELETE SET NULL`, timestamps, status/reason checks, and the agreed
+status/time and user/status indexes. The application creates only `pending`
+records with no decision fields. The existing location/interaction user FKs
+remain a separate migration task; this change does not repair those older tables.
+
+| Method / path under `/api/v1` | Access and response |
+| --- | --- |
+| `POST /me/author-requests` | Fisher only; access cookie/CSRF, exact Origin, JSON `{}` without query parameters. Returns `201 {request: ...}` only after commit. |
+| `GET /me/author-requests?page=1&page_size=20` | Fisher/author only; own history. Defaults 1/20, page 1–1,000,000, page size 1–50. Returns `{items, page, page_size, total, has_pending}`. |
+
+A request DTO contains string `id`, `status` (`pending`, `approved`, `rejected`),
+nullable `rejection_reason`, UTC ISO `created_at` and nullable `decided_at`.
+Neither endpoint accepts an owner, role, decision or status from the client.
+Unknown/duplicate query parameters and nonempty submission payloads are rejected
+with `422`. Missing auth is `401`, denied role/Origin/CSRF is `403`, unsupported
+request content type is `415`, an existing pending request is `409`, and required
+SQL/auth dependency failures are `503`. All responses have `Cache-Control: no-store`.
+
+Creation locks the current user row in the write UoW and rechecks role and
+`auth_version` against current SQL data. It checks for an existing pending request
+under that lock and commits the new record before any side effects. Concurrent
+submissions for the same fisher have at most one successful creation. Future
+administrative decisions must lock the same user row before modifying a request.
+After rejection a fisher can submit another request, preserving previous history.
+Submission changes neither the user's role nor their password/session version.
+
+After commit, A publishes the existing D event `role_request.created` with only
+`request_id`. The existing admin WS client can display the notification and
+invalidate `['admin', 'requests']`; the actual admin list is not implemented yet.
+Redis publish failure or no connected subscriber does not roll back SQL or turn
+the committed request into a failed creation. Delivery is best effort, logged
+when unconfirmed, and the UI confirms submission rather than notification delivery.
+No email is sent on submission; the future decision workflow will use D's email
+adapter after its own transaction commits.
+
+The profile displays status, dates, rejection reason and history pagination (10
+items per page), with loading/empty/error states and manual status refresh.
+`has_pending` applies to the entire history, including requests outside the visible
+page. Query keys include the user and session. Only a fisher can see the submit
+button; confirmed pending state, loading/errors and in-flight submission disable
+it. A manual status check also reloads `/me` through the existing Auth Context;
+permissions are never inferred from request history. Reason text is rendered as
+plain React text. Submission uses the shared CSRF/refresh client and aborts when
+the panel is unmounted. No network/503/unknown result is automatically replayed:
+the user must check status before another attempt. A confirmed creation remains
+confirmed even if the following history refresh fails.
+
 ## Local deployment
 
 Use `compose.yaml` to run all four containers on one computer. Keep the

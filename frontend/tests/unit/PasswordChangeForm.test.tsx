@@ -18,7 +18,9 @@ const profile = { ...fisher, birth_date: '2000-05-20', gender: 'muski', country:
 const PATH = '/api/v1/me/password'
 function stubFetch(handler: typeof globalThis.fetch) {
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockImplementation((path, options) =>
-    String(path).endsWith('/image') ? Promise.resolve(reply(404)) : handler(path, options)))
+    String(path).endsWith('/image') ? Promise.resolve(reply(404))
+      : String(path).includes('/author-requests') ? Promise.resolve(reply(200, { items: [], page: 1, page_size: 10, total: 0, has_pending: false }))
+        : handler(path, options)))
 }
 beforeEach(() => { document.cookie = 'csrf_access_token=access; Path=/' })
 afterEach(() => {
