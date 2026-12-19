@@ -1,0 +1,561 @@
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+from redis import Redis
+from redis.exceptions import ConnectionError as RedisConnectionError, LockNotOwnedError
+from redis.lock import Lock
+
+from backend.infra.redis.keys import redis_key
+from backend.infra.redis.weather_cache import RedisWeatherLockStore
+from backend.services import weather_cache as weather_cache_module
+from backend.services.cache import CacheUnavailable
+from backend.services.job_queue import JobQueue, JobState, QueueFull, QueueName, QueueUnavailable
+from backend.services.weather_cache import WeatherCacheService, WeatherCacheState, weather_key
+
+
+def key(suffix, location_id=1, revision=2):
+    return weather_key(location_id, revision, suffix)
+
+
+class MemoryCache:
+    def __init__(self):
+        self.data = {}
+        self.ttls = {}
+
+    def get(self, key):
+        return self.data.get(key)
+
+    def set(self, key, value, *, ttl_seconds):
+        self.data[key] = value
+        self.ttls[key] = ttl_seconds
+
+    def delete(self, key):
+        self.ttls.pop(key, None)
+        return self.data.pop(key, None) is not None
+
+
+class MemoryLease:
+    def __init__(self, store, lock_key, token):
+        self.store = store
+        self.lock_key = lock_key
+        self.token = token
+
+    def owns(self):
+        return self.store.tokens.get(self.lock_key) == self.token
+
+    def reserve_job(
+        self, pointer_key, fresh_key, retry_key, expected_pointer, job_id, *,
+        ttl_seconds, min_remaining_ms
+    ):
+        self.store.before_reserve()
+        cache = self.store.cache
+        if (
+            not self.owns()
+            or self.store.remaining_ms < min_remaining_ms
+            or cache.get(fresh_key) is not None
+            or cache.get(retry_key) is not None
+            or cache.get(pointer_key) != expected_pointer
+        ):
+            return False
+        cache.set(pointer_key, job_id.encode("ascii"), ttl_seconds=ttl_seconds)
+        self.store.after_reserve()
+        return True
+
+    def can_enqueue(self, pointer_key, fresh_key, retry_key, job_id, *, min_remaining_ms):
+        cache = self.store.cache
+        return (
+            self.owns()
+            and self.store.remaining_ms >= min_remaining_ms
+            and cache.get(pointer_key) == job_id.encode("ascii")
+            and cache.get(fresh_key) is None
+            and cache.get(retry_key) is None
+        )
+
+    def discard_job(self, pointer_key, job_id):
+        if self.owns() and self.store.cache.get(pointer_key) == job_id.encode("ascii"):
+            return self.store.cache.delete(pointer_key)
+        return False
+
+    def release(self):
+        if not self.owns():
+            return False
+        del self.store.tokens[self.lock_key]
+        return True
+
+
+class MemoryLocks:
+    def __init__(self, cache):
+        self.cache = cache
+        self.tokens = {}
+        self.remaining_ms = 10000
+        self.acquisitions = 0
+        self.before_reserve = Mock()
+        self.after_reserve = Mock()
+
+    def acquire(self, lock_key, token, ttl_seconds):
+        assert ttl_seconds == 10
+        self.acquisitions += 1
+        if lock_key in self.tokens:
+            return None
+        self.tokens[lock_key] = token
+        return MemoryLease(self, lock_key, token)
+
+
+@pytest.fixture
+def weather():
+    cache = MemoryCache()
+    locks = MemoryLocks(cache)
+    jobs = Mock(spec=JobQueue)
+    states = {}
+
+    def enqueue(queue, *args, job_id):
+        assert queue == QueueName.WEATHER
+        assert args == (1, 2, job_id)
+        states[job_id] = JobState.QUEUED
+        return job_id
+
+    jobs.enqueue.side_effect = enqueue
+    jobs.status.side_effect = states.get
+    return SimpleNamespace(
+        cache=cache, locks=locks, jobs=jobs, states=states,
+        service=WeatherCacheService(cache, locks, jobs),
+    )
+
+
+def test_fresh_cache_takes_priority_and_does_not_enqueue(weather):
+    weather.cache.data.update({key("fresh"): b"fresh", key("last_good"): b"old"})
+    assert weather.service.snapshot(1, 2).payload == b"fresh"
+
+    result = weather.service.reserve_refresh(1, 2)
+
+    assert result.state == WeatherCacheState.FRESH
+    assert result.payload == b"fresh"
+    assert not result.refresh_pending
+    assert weather.locks.acquisitions == 0
+    weather.jobs.status.assert_not_called()
+    weather.jobs.enqueue.assert_not_called()
+
+
+@pytest.mark.parametrize("state", [JobState.QUEUED, JobState.STARTED])
+@pytest.mark.parametrize("stale", [None, b"stale"])
+def test_active_job_returns_stale_if_available_otherwise_pending(weather, state, stale):
+    weather.cache.data[key("job")] = b"job-1"
+    if stale is not None:
+        weather.cache.data[key("last_good")] = stale
+    weather.states["job-1"] = state
+
+    for result in (weather.service.snapshot(1, 2), weather.service.reserve_refresh(1, 2)):
+        assert result.state == (
+            WeatherCacheState.STALE if stale is not None else WeatherCacheState.PENDING
+        )
+        assert result.payload == stale
+        assert result.job_id == "job-1"
+        assert result.refresh_pending
+    weather.jobs.enqueue.assert_not_called()
+
+
+def test_stale_without_an_active_job_does_not_request_polling(weather):
+    weather.cache.data.update({key("last_good"): b"stale", key("job"): b"done"})
+    weather.states["done"] = JobState.FINISHED
+
+    result = weather.service.snapshot(1, 2)
+
+    assert result.state == WeatherCacheState.STALE
+    assert result.payload == b"stale"
+    assert not result.refresh_pending
+    assert result.job_id is None
+
+
+def test_store_success_sets_fresh_and_last_good_ttls(weather):
+    assert weather.service.store_success(1, 2, b"payload")
+    assert weather.cache.get(key("fresh")) == b"payload"
+    assert weather.cache.get(key("last_good")) == b"payload"
+    assert weather.cache.ttls[key("fresh")] == 1800
+    assert weather.cache.ttls[key("last_good")] == 172800
+    weather.cache.delete(key("fresh"))
+    assert weather.service.snapshot(1, 2).state == WeatherCacheState.STALE
+    assert weather.cache.ttls[key("last_good")] == 172800
+
+
+def test_store_success_keeps_last_good_if_fresh_write_fails(weather, monkeypatch):
+    write = weather.cache.set
+
+    def fail_fresh(cache_key, value, *, ttl_seconds):
+        if cache_key == key("fresh"):
+            raise CacheUnavailable()
+        write(cache_key, value, ttl_seconds=ttl_seconds)
+
+    monkeypatch.setattr(weather.cache, "set", fail_fresh)
+    assert not weather.service.store_success(1, 2, b"payload")
+    assert weather.service.snapshot(1, 2).payload == b"payload"
+    assert weather.cache.ttls[key("last_good")] == 172800
+
+
+def test_failure_preserves_last_good_expiry_and_prevents_retry(weather):
+    weather.cache.set(key("last_good"), b"stale", ttl_seconds=1234)
+
+    assert weather.service.mark_failure(1, 2)
+    result = weather.service.reserve_refresh(1, 2)
+
+    assert result.state == WeatherCacheState.STALE
+    assert not result.refresh_pending
+    assert weather.cache.get(key("last_good")) == b"stale"
+    assert weather.cache.ttls[key("last_good")] == 1234
+    assert weather.cache.ttls[key("retry_after")] == 30
+    weather.jobs.enqueue.assert_not_called()
+    weather.cache.delete(key("retry_after"))
+    assert weather.service.reserve_refresh(1, 2).refresh_pending
+
+
+def test_cooldown_without_stale_returns_unavailable(weather):
+    assert weather.service.mark_failure(1, 2)
+    assert weather.service.reserve_refresh(1, 2).state == WeatherCacheState.UNAVAILABLE
+    weather.jobs.enqueue.assert_not_called()
+
+
+def test_fresh_written_before_lock_acquisition_prevents_enqueue(weather, monkeypatch):
+    acquire = weather.locks.acquire
+
+    def acquire_after_write(*args):
+        weather.cache.set(key("fresh"), b"new", ttl_seconds=1800)
+        return acquire(*args)
+
+    monkeypatch.setattr(weather.locks, "acquire", acquire_after_write)
+    result = weather.service.reserve_refresh(1, 2)
+    assert result.state == WeatherCacheState.FRESH
+    assert result.payload == b"new"
+    assert key("lock") not in weather.locks.tokens
+    weather.jobs.enqueue.assert_not_called()
+
+
+def test_fresh_written_just_before_reservation_prevents_enqueue(weather):
+    weather.locks.before_reserve.side_effect = lambda: weather.cache.set(
+        key("fresh"), b"new", ttl_seconds=1800
+    )
+
+    result = weather.service.reserve_refresh(1, 2)
+
+    assert result.state == WeatherCacheState.FRESH
+    assert weather.cache.get(key("job")) is None
+    weather.jobs.enqueue.assert_not_called()
+
+
+@pytest.mark.parametrize("stale", [None, b"stale"])
+def test_refresh_reserves_matching_pointer_and_deduplicates(weather, stale):
+    if stale is not None:
+        weather.cache.data[key("last_good")] = stale
+
+    first = weather.service.reserve_refresh(1, 2)
+    second = weather.service.reserve_refresh(1, 2)
+
+    assert first == second
+    assert first.state == (
+        WeatherCacheState.STALE if stale is not None else WeatherCacheState.PENDING
+    )
+    assert first.payload == stale
+    assert first.refresh_pending
+    assert first.job_id
+    assert weather.cache.get(key("job")) == first.job_id.encode("ascii")
+    assert weather.cache.ttls[key("job")] == 600
+    assert key("lock") not in weather.locks.tokens
+    weather.jobs.enqueue.assert_called_once_with(
+        QueueName.WEATHER, 1, 2, first.job_id, job_id=first.job_id
+    )
+
+
+@pytest.mark.parametrize("state", [
+    None, JobState.FINISHED, JobState.FAILED, JobState.CANCELED, JobState.STOPPED
+])
+def test_missing_or_terminal_job_pointer_is_replaced(weather, state):
+    weather.cache.data[key("job")] = b"previous-job"
+    weather.states["previous-job"] = state
+
+    result = weather.service.reserve_refresh(1, 2)
+
+    assert result.state == WeatherCacheState.PENDING
+    assert result.job_id != "previous-job"
+    assert weather.cache.get(key("job")) == result.job_id.encode("ascii")
+
+
+def test_corrupt_pointer_is_replaced_without_a_status_lookup(weather):
+    weather.cache.data[key("job")] = b"\xff"
+    weather.cache.data[key("last_good")] = b"stale"
+    assert weather.service.snapshot(1, 2).payload == b"stale"
+
+    result = weather.service.reserve_refresh(1, 2)
+
+    assert result.state == WeatherCacheState.STALE
+    assert result.refresh_pending
+    assert weather.cache.get(key("job")) == result.job_id.encode("ascii")
+    weather.jobs.status.assert_not_called()
+
+
+@pytest.mark.parametrize("error", [QueueUnavailable, QueueFull])
+@pytest.mark.parametrize("stale", [None, b"stale"])
+def test_enqueue_failure_clears_matching_pointer_and_returns_fallback(weather, error, stale):
+    if stale is not None:
+        weather.cache.data[key("last_good")] = stale
+    weather.jobs.enqueue.side_effect = error()
+
+    result = weather.service.reserve_refresh(1, 2)
+
+    assert result.state == (
+        WeatherCacheState.STALE if stale is not None else WeatherCacheState.UNAVAILABLE
+    )
+    assert result.payload == stale
+    assert not result.refresh_pending
+    assert weather.cache.get(key("job")) is None
+    assert key("lock") not in weather.locks.tokens
+
+
+def test_unexpected_enqueue_id_is_not_reported_as_pending(weather):
+    weather.jobs.enqueue.side_effect = None
+    weather.jobs.enqueue.return_value = "different-id"
+
+    result = weather.service.reserve_refresh(1, 2)
+
+    assert result.state == WeatherCacheState.UNAVAILABLE
+    assert weather.cache.get(key("job")) is None
+
+
+def test_enqueue_connection_error_preserves_a_confirmed_active_job(weather):
+    def enqueue_then_fail(_queue, *args, job_id):
+        weather.states[job_id] = JobState.QUEUED
+        raise QueueUnavailable()
+
+    weather.jobs.enqueue.side_effect = enqueue_then_fail
+
+    result = weather.service.reserve_refresh(1, 2)
+
+    assert result.state == WeatherCacheState.PENDING
+    assert result.refresh_pending
+    assert weather.cache.get(key("job")) == result.job_id.encode("ascii")
+    assert weather.service.reserve_refresh(1, 2) == result
+    assert weather.jobs.enqueue.call_count == 1
+
+
+def test_unknown_enqueue_outcome_preserves_pointer_without_claiming_pending(weather):
+    weather.cache.data[key("last_good")] = b"stale"
+    weather.jobs.enqueue.side_effect = QueueUnavailable()
+    weather.jobs.status.side_effect = QueueUnavailable()
+
+    result = weather.service.reserve_refresh(1, 2)
+
+    assert result.state == WeatherCacheState.STALE
+    assert result.payload == b"stale"
+    assert not result.refresh_pending
+    assert weather.cache.get(key("job")) is not None
+
+
+def test_status_failure_does_not_discard_stale_or_enqueue_another_job(weather):
+    weather.cache.data.update({key("last_good"): b"stale", key("job"): b"job-1"})
+    weather.jobs.status.side_effect = QueueUnavailable()
+
+    for result in (weather.service.snapshot(1, 2), weather.service.reserve_refresh(1, 2)):
+        assert result.state == WeatherCacheState.STALE
+        assert result.payload == b"stale"
+        assert not result.refresh_pending
+    assert weather.cache.get(key("job")) == b"job-1"
+    weather.jobs.enqueue.assert_not_called()
+
+
+def test_pointer_read_failure_preserves_already_read_stale(weather, monkeypatch):
+    weather.cache.data[key("last_good")] = b"stale"
+    read = weather.cache.get
+
+    def fail_pointer(cache_key):
+        if cache_key == key("job"):
+            raise CacheUnavailable()
+        return read(cache_key)
+
+    monkeypatch.setattr(weather.cache, "get", fail_pointer)
+    result = weather.service.snapshot(1, 2)
+    assert result.state == WeatherCacheState.STALE
+    assert result.payload == b"stale"
+
+
+def test_lock_contention_does_not_enqueue_or_release_another_owner(weather):
+    weather.cache.data[key("last_good")] = b"stale"
+    weather.locks.tokens[key("lock")] = "other-token"
+
+    result = weather.service.reserve_refresh(1, 2)
+
+    assert result.state == WeatherCacheState.STALE
+    assert not result.refresh_pending
+    assert weather.locks.tokens[key("lock")] == "other-token"
+    weather.jobs.enqueue.assert_not_called()
+
+
+def test_insufficient_redis_lease_time_prevents_reservation(weather):
+    weather.locks.remaining_ms = 4999
+
+    result = weather.service.reserve_refresh(1, 2)
+
+    assert result.state == WeatherCacheState.UNAVAILABLE
+    assert weather.cache.get(key("job")) is None
+    weather.jobs.enqueue.assert_not_called()
+
+
+def test_lost_lock_before_pointer_reservation_cannot_replace_new_pointer(weather):
+    def replace_lock():
+        weather.locks.tokens[key("lock")] = "other-token"
+        weather.cache.data[key("job")] = b"other-job"
+        weather.states["other-job"] = JobState.STARTED
+
+    weather.locks.before_reserve.side_effect = replace_lock
+    result = weather.service.reserve_refresh(1, 2)
+
+    assert result.job_id == "other-job"
+    assert weather.cache.get(key("job")) == b"other-job"
+    assert weather.locks.tokens[key("lock")] == "other-token"
+    weather.jobs.enqueue.assert_not_called()
+
+
+def test_lost_lock_after_reservation_is_rechecked_before_enqueue(weather):
+    def lose_lock_and_replace_pointer():
+        weather.locks.tokens[key("lock")] = "other-token"
+        weather.cache.data[key("job")] = b"other-job"
+        weather.states["other-job"] = JobState.QUEUED
+
+    weather.locks.after_reserve.side_effect = lose_lock_and_replace_pointer
+
+    result = weather.service.reserve_refresh(1, 2)
+
+    assert result.job_id == "other-job"
+    assert weather.cache.get(key("job")) == b"other-job"
+    assert weather.locks.tokens[key("lock")] == "other-token"
+    weather.jobs.enqueue.assert_not_called()
+
+
+@pytest.mark.parametrize("lost", [False, True])
+def test_exhausted_local_budget_never_enqueues_or_deletes_newer_pointer(
+    weather, monkeypatch, lost
+):
+    clock = [0.0]
+    monkeypatch.setattr(weather_cache_module, "monotonic", lambda: clock[0])
+
+    def slow_reservation():
+        clock[0] = 6.0
+        if lost:
+            weather.locks.tokens[key("lock")] = "other-token"
+            weather.cache.data[key("job")] = b"other-job"
+            weather.states["other-job"] = JobState.QUEUED
+
+    weather.locks.after_reserve.side_effect = slow_reservation
+    result = weather.service.reserve_refresh(1, 2)
+
+    weather.jobs.enqueue.assert_not_called()
+    if lost:
+        assert result.job_id == "other-job"
+        assert weather.cache.get(key("job")) == b"other-job"
+        assert weather.locks.tokens[key("lock")] == "other-token"
+    else:
+        assert result.state == WeatherCacheState.UNAVAILABLE
+        assert weather.cache.get(key("job")) is None
+        assert key("lock") not in weather.locks.tokens
+
+
+def test_enqueue_error_after_lock_loss_does_not_remove_newer_pointer(weather):
+    def fail_after_lock_loss(_queue, *args, job_id):
+        weather.locks.tokens[key("lock")] = "other-token"
+        weather.cache.data[key("job")] = b"other-job"
+        weather.states["other-job"] = JobState.QUEUED
+        raise QueueUnavailable()
+
+    weather.jobs.enqueue.side_effect = fail_after_lock_loss
+    result = weather.service.reserve_refresh(1, 2)
+
+    assert result.job_id == "other-job"
+    assert weather.cache.get(key("job")) == b"other-job"
+    assert weather.locks.tokens[key("lock")] == "other-token"
+
+
+def test_revision_and_location_keys_are_independent(weather):
+    assert weather.service.store_success(1, 2, b"fresh")
+    assert weather.service.snapshot(1, 2).state == WeatherCacheState.FRESH
+    assert weather.service.snapshot(1, 3).state == WeatherCacheState.UNAVAILABLE
+    assert weather.service.snapshot(2, 2).state == WeatherCacheState.UNAVAILABLE
+    weather.cache.data[key("job")] = b"job-1"
+    assert weather.service.is_current_job(1, 2, "job-1")
+    assert not weather.service.is_current_job(1, 3, "job-1")
+    assert not weather.service.is_current_job(2, 2, "job-1")
+    assert not weather.service.is_current_job(1, 2, "job-2")
+
+
+@pytest.mark.parametrize("location_id, revision", [(0, 1), (1, 0), (True, 1), (1, -1)])
+def test_rejects_invalid_location_or_revision(location_id, revision):
+    with pytest.raises(ValueError):
+        weather_key(location_id, revision, "fresh")
+
+
+def test_cache_unavailability_is_not_a_silent_hit():
+    cache = Mock()
+    cache.get.side_effect = CacheUnavailable()
+    cache.set.side_effect = CacheUnavailable()
+    service = WeatherCacheService(cache, Mock(), Mock())
+
+    assert service.snapshot(1, 2).state == WeatherCacheState.UNAVAILABLE
+    assert not service.store_success(1, 2, b"payload")
+    assert not service.mark_failure(1, 2)
+    assert not service.is_current_job(1, 2, "job-1")
+
+
+def test_redis_lock_adapter_uses_shared_namespace_and_atomic_operations():
+    client = Mock(spec=Redis)
+    lock = Mock(spec=Lock)
+    client.lock.return_value = lock
+    lock.acquire.return_value = True
+    client.eval.return_value = 1
+
+    lease = RedisWeatherLockStore(client).acquire(key("lock"), "token", 10)
+
+    client.lock.assert_called_once_with(redis_key(key("lock")), timeout=10, blocking=False)
+    lock.acquire.assert_called_once_with(blocking=False, token="token")
+    assert lease is not None
+    assert lease.reserve_job(
+        key("job"), key("fresh"), key("retry_after"), b"old", "new",
+        ttl_seconds=600, min_remaining_ms=5000,
+    )
+    assert client.eval.call_args.args[1:] == (
+        4, redis_key(key("lock")), redis_key(key("job")), redis_key(key("fresh")),
+        redis_key(key("retry_after")), "token", 5000, "1", b"old", "new", 600,
+    )
+    assert lease.can_enqueue(
+        key("job"), key("fresh"), key("retry_after"), "new", min_remaining_ms=5000,
+    )
+    assert client.eval.call_args.args[1:] == (
+        4, redis_key(key("lock")), redis_key(key("job")), redis_key(key("fresh")),
+        redis_key(key("retry_after")), "token", 5000, "new",
+    )
+    assert lease.discard_job(key("job"), "new")
+    assert client.eval.call_args.args[1:] == (
+        2, redis_key(key("lock")), redis_key(key("job")), "token", "new",
+    )
+    assert lease.release()
+    lock.release.assert_called_once_with()
+
+
+def test_redis_lock_adapter_reports_contention_and_expired_ownership():
+    client = Mock(spec=Redis)
+    lock = Mock(spec=Lock)
+    client.lock.return_value = lock
+    store = RedisWeatherLockStore(client)
+    lock.acquire.return_value = False
+    assert store.acquire(key("lock"), "token", 10) is None
+    lock.release.assert_not_called()
+
+    lock.acquire.return_value = True
+    lease = store.acquire(key("lock"), "new-token", 10)
+    lock.release.side_effect = LockNotOwnedError("Lock expired.")
+    assert lease is not None
+    assert not lease.release()
+
+
+def test_redis_lock_adapter_translates_redis_errors():
+    client = Mock(spec=Redis)
+    client.lock.side_effect = RedisConnectionError("private details")
+    store = RedisWeatherLockStore(client)
+
+    with pytest.raises(CacheUnavailable):
+        store.acquire(key("lock"), "token", 10)
