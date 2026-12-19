@@ -18,13 +18,15 @@ import { demoLocations } from './features/locations/demoLocations'
 import type { FishingLocation } from './features/locations/locationTypes'
 import LocationsAppContent from './features/locations/LocationsAppContent'
 import { RealtimeNotifications } from './features/notifications/RealtimeNotifications'
+import { AdminAuthorRequestsPage } from './features/admin/AdminAuthorRequestsPage'
 
-type Page = 'home' | 'browse' | 'create' | 'register' | 'login' | 'profile'
+type Page = 'home' | 'browse' | 'create' | 'register' | 'login' | 'profile' | 'admin'
 
-const knownPaths = ['/', '/lokacije', '/dodaj', '/dnevnik', '/prognoza', '/registracija', '/prijava', '/profil']
+const knownPaths = ['/', '/lokacije', '/dodaj', '/dnevnik', '/prognoza', '/registracija', '/prijava', '/profil', '/admin/zahtevi']
 const queryClient = new QueryClient()
 
 function pageFromPath(pathname: string): Page {
+  if (pathname === '/admin/zahtevi') return 'admin'
   if (pathname === '/profil') return 'profile'
   if (pathname === '/registracija') return 'register'
   if (pathname === '/prijava') return 'login'
@@ -62,7 +64,7 @@ function DemoPages({ page }: { page: Page }) {
           page={page === 'create' ? 'create' : 'browse'}
           locations={locations}
           setLocations={setLocations}
-          selectedLocation={page === 'register' || page === 'login' || page === 'profile' ? null : selectedLocation}
+          selectedLocation={page === 'register' || page === 'login' || page === 'profile' || page === 'admin' ? null : selectedLocation}
           setSelectedLocation={setSelectedLocation}
           favorites={favorites}
           toggleFavorite={toggleFavorite}
@@ -90,6 +92,7 @@ function AppRoutes() {
     {page === 'login' && <LoginPage />}
     {page === 'register' && <RegisterPage />}
     {page === 'profile' && <ProtectedRoute><ProfilePage key={sessionKey} /></ProtectedRoute>}
+    {page === 'admin' && <ProtectedRoute roles={['admin']}><AdminAuthorRequestsPage key={sessionKey} /></ProtectedRoute>}
     <DemoPages key={sessionKey} page={page} />
     <AuthNotice />
   </>

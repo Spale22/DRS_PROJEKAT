@@ -448,9 +448,9 @@ required after B's adapter/migration are delivered; KT1 item 8 stays open.
 ## Requesting author status
 
 Authenticated fishers can submit an author request from their private profile.
-Fishers and authors can read their own request history. Administration, decisions
-and decision emails are a subsequent feature; this implementation does not expose
-an approval/rejection endpoint or let a requester change their role.
+Fishers and authors can read their own request history. Administrators review
+requests and approve or reject them through the separate workflow below.
+Requesters cannot change their own role.
 
 The migration `author_requests` follows `user_identities` in the single Alembic
 chain. Apply `python -m alembic -c db/alembic.ini upgrade head` in the existing
@@ -477,19 +477,19 @@ SQL/auth dependency failures are `503`. All responses have `Cache-Control: no-st
 Creation locks the current user row in the write UoW and rechecks role and
 `auth_version` against current SQL data. It checks for an existing pending request
 under that lock and commits the new record before any side effects. Concurrent
-submissions for the same fisher have at most one successful creation. Future
-administrative decisions must lock the same user row before modifying a request.
+submissions for the same fisher have at most one successful creation.
+Administrative decisions lock the same user row before modifying a request.
 After rejection a fisher can submit another request, preserving previous history.
 Submission changes neither the user's role nor their password/session version.
 
 After commit, A publishes the existing D event `role_request.created` with only
 `request_id`. The existing admin WS client can display the notification and
-invalidate `['admin', 'requests']`; the actual admin list is not implemented yet.
+invalidate `['admin', 'requests']`, which refreshes the active admin list.
 Redis publish failure or no connected subscriber does not roll back SQL or turn
 the committed request into a failed creation. Delivery is best effort, logged
 when unconfirmed, and the UI confirms submission rather than notification delivery.
-No email is sent on submission; the future decision workflow will use D's email
-adapter after its own transaction commits.
+No email is sent on submission; the decision workflow uses D's email adapter
+after its own transaction commits.
 
 The profile displays status, dates, rejection reason and history pagination (10
 items per page), with loading/empty/error states and manual status refresh.
@@ -502,6 +502,67 @@ plain React text. Submission uses the shared CSRF/refresh client and aborts when
 the panel is unmounted. No network/503/unknown result is automatically replayed:
 the user must check status before another attempt. A confirmed creation remains
 confirmed even if the following history refresh fails.
+
+## Reviewing author requests
+
+Administrators open **Zahtevi za autora** in account navigation at
+`/admin/zahtevi`. The page defaults to pending requests and also shows approved
+and rejected history, with a status filter and pagination (10 per page).
+It shows the requester's name/email, submission time, status and decision
+details. Personal address, birth date, password and session data are not included.
+
+| Method / path under `/api/v1` | Contract |
+| --- | --- |
+| `GET /admin/author-requests?status=pending&page=1&page_size=20` | Admin only. Exact status `pending`, `approved` or `rejected`; pagination has the same bounds as private history. Returns `{items, page, page_size, total}`. |
+| `POST /admin/author-requests/{id}/decision` | Admin only; access CSRF, exact Origin and JSON. Send `{decision: "approved"}` or `{decision: "rejected", reason: "..."}`. Returns `200 {request, email_queued}` after commit. |
+
+Admin request items extend the private request DTO with `requester`
+(`id`, `first_name`, `last_name`, `email`, current `role`) and nullable string
+`decided_by`. A deleted administrator leaves a null decision-maker; the decision
+and time remain. IDs are decimal unsigned 64-bit strings. Reason is trimmed,
+required for rejection and limited to 1000 characters. Approval accepts only an
+omitted or null reason. Unknown JSON/query fields, repeated query fields,
+invalid status/decision/pagination and query parameters on a decision return
+`422`. Missing request or invalid request ID returns `404`; a previously decided
+request or requester who is no longer a fisher returns `409`. Existing
+authentication, role, dependency and `no-store` rules also apply.
+
+Decisions lock both the administrator and requester in ascending user ID order,
+then the request. Fresh SQL identity/version/admin role, requester role and pending
+state are checked under these locks, including previously loaded ORM instances.
+Approval changes the request status and `users.role` to `author` in one SQL
+transaction; rejection preserves `fisher`. Both persist decision-maker and UTC
+time. Concurrent decisions produce one success and one conflict. A failed
+commit rolls everything back and schedules no email.
+
+Approval preserves `auth_version`: the existing session's next protected request,
+refresh or `/me` reads the new SQL role. The user's manual profile status check
+also reloads `/me`; returning focus uses the existing auth check. Historical
+request status alone never grants permission. After approval, both ranking cache
+generations are invalidated through the existing `AUTHOR_PROFILE` change. No new
+WebSocket event is introduced: D's existing creation notification and reconnect
+invalidate the `['admin', 'requests']` prefix, including this page's user/session
+scoped query keys. Other administrators can also refresh explicitly or on focus;
+a stale decision is rejected by the server.
+
+D's `commit_and_enqueue_email` commits before enqueueing `role_decision` plus
+the request ID on the existing `emails` queue. Its worker reads the committed
+decision and current recipient from SQL and sends D's existing approved/rejected
+template. `email_queued: true` confirms enqueueing, not delivery. Queue failure
+after commit returns the saved decision with `email_queued: false` and logs the
+failure; no automatic decision replay, SQL outbox or delivery guarantee is added.
+The UI reports scheduling separately and preserves confirmed success if a
+subsequent list refresh fails. Configure the existing SMTP settings and worker
+for actual email delivery.
+
+The decision dialog requires explicit confirmation and validates rejection
+reason with React Hook Form/Zod. It uses the shared API/CSRF/refresh client,
+prevents duplicate submissions, renders reasons as text and aborts on identity
+change/unmount. A network/503/unknown response blocks further decisions until a
+successful explicit list check. A conflict also requires a list check; it never
+automatically resubmits. No new migration or dependency is needed beyond the
+existing `author_requests` migration. Images and administrative user deletion
+remain separate work.
 
 ## Local deployment
 

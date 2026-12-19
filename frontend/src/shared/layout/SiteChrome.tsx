@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { AuthNavigation } from '../../features/auth/AuthNavigation'
 import './angler.css'
 
-type Current = 'home' | 'locations' | 'create' | 'register' | 'login' | 'profile'
+type Current = 'home' | 'locations' | 'create' | 'register' | 'login' | 'profile' | 'admin'
 
 export function SiteHeader({ current, action }: { current: Current; action?: ReactNode }) {
   const navClass = (page: Current) => (current === page ? 'nav-current' : undefined)

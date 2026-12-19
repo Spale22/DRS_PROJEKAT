@@ -33,6 +33,9 @@ from backend.services.profile_images import ProfileImageService
 from backend.api.author_requests import author_request_blueprint
 from backend.infra.persistence.author_requests import SqlAlchemyAuthorRequestUnitOfWork
 from backend.services.author_requests import AuthorRequestService
+from backend.api.admin_author_requests import admin_author_request_blueprint
+from backend.infra.persistence.admin_author_requests import SqlAlchemyAdminAuthorRequestUnitOfWork
+from backend.services.admin_author_requests import AdminAuthorRequestService
 
 
 def configure_identity(api: Blueprint, database: Database, allowed_origins: tuple[str, ...]) -> None:
@@ -76,6 +79,11 @@ def configure_authentication(
     api.register_blueprint(profile_blueprint(profiles, allowed_origins))
     requests = AuthorRequestService(lambda: SqlAlchemyAuthorRequestUnitOfWork(database.sessions), publisher)
     api.register_blueprint(author_request_blueprint(requests, allowed_origins))
+    admin_requests = AdminAuthorRequestService(
+        lambda: SqlAlchemyAdminAuthorRequestUnitOfWork(database.sessions), app.extensions["job_queue"],
+        RankingCache(RedisCache(redis), RedisRankingGenerations(redis)).invalidate_after_commit,
+    )
+    api.register_blueprint(admin_author_request_blueprint(admin_requests, allowed_origins))
     # B's validation, shared ImageStorage and user_images migration are pending.
     # Unconfigured image operations fail explicitly; no replacement storage is used.
     api.register_blueprint(profile_image_blueprint(ProfileImageService(), allowed_origins))

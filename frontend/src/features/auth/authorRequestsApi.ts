@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { ApiError, type ApiClient } from '../../shared/api/client'
 
 const id = z.string().refine((value) => /^[1-9][0-9]{0,19}$/.test(value) && BigInt(value) <= 18446744073709551615n)
-const requestSchema = z.object({
+export const requestSchema = z.object({
   id, status: z.enum(['pending', 'approved', 'rejected']),
   rejection_reason: z.string().trim().min(1).max(1000).nullable(),
   created_at: z.string().datetime(), decided_at: z.string().datetime().nullable(),
