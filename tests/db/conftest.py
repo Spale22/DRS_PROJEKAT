@@ -17,7 +17,7 @@ def empty_mysql():
     value = os.environ.get("TEST_DATABASE_URL")
     if not value:
         pytest.skip("Set TEST_DATABASE_URL to an empty disposable MySQL database.")
-    engine = build_engine(database_url(value))
+    engine = build_engine(database_url(value), query_timeout=30)
     config = Config(str(Path(__file__).resolve().parents[2] / "db" / "alembic.ini"))
     try:
         if inspect(engine).get_table_names():
