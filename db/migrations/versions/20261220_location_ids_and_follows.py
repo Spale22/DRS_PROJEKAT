@@ -1,7 +1,7 @@
 """Align location identifiers and follows with BIGINT UNSIGNED schema.
 
 Revision ID: location_ids_and_follows
-Revises: author_requests
+Revises: user_images
 """
 
 from alembic import op
@@ -10,7 +10,7 @@ from sqlalchemy.dialects import mysql
 
 
 revision = "location_ids_and_follows"
-down_revision = "author_requests"
+down_revision = "user_images"
 branch_labels = None
 depends_on = None
 

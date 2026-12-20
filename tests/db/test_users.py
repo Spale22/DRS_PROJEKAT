@@ -35,6 +35,7 @@ def test_user_revision_preserves_existing_location_schema_and_can_be_reapplied(e
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == (
             "location_ids_and_follows"
         )
+        assert inspect(connection).has_table("user_images")
 
         def fk_signatures(table_name):
             return {
@@ -97,7 +98,7 @@ def test_location_migration_refuses_to_discard_legacy_follows(empty_mysql):
         ) == 101
         assert connection.scalar(
             text("SELECT version_num FROM alembic_version")
-        ) == "author_requests"
+        ) == "user_images"
 
 
 def test_user_defaults_profile_and_unsigned_id_are_persisted(user_database):

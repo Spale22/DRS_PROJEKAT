@@ -275,7 +275,9 @@ an allowlisted local return destination, offers retry when verification is
 unavailable and denies unmatched roles. The existing `/dodaj` route admits
 only `author`; admin has no implicit bypass. Public demo pages remain public.
 The guard controls navigation UX; server role and ownership checks remain
-authoritative. Profile images and admin pages are later steps.
+authoritative. The profile-image API/UI integration and admin pages remain later
+steps; shared database-backed image processing and storage are available for
+profile and catch images.
 
 ## Private user profile
 
