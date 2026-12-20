@@ -32,12 +32,72 @@ def test_user_revision_preserves_existing_location_schema_and_can_be_reapplied(e
         connection.execute(text("INSERT INTO fish_species (name) VALUES ('Existing species')"))
         command.upgrade(config, "head")
         assert inspect(connection).has_table("users")
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "user_identities"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == (
+            "location_ids_and_follows"
+        )
+
+        def fk_signatures(table_name):
+            return {
+                (
+                    fk["constrained_columns"][0],
+                    fk["referred_table"],
+                    fk["options"].get("ondelete"),
+                )
+                for fk in inspect(connection).get_foreign_keys(table_name)
+            }
+
+        location_fks = fk_signatures("locations")
+        assert ("author_id", "users", "SET NULL") in location_fks
+        assert fk_signatures("ratings") == {
+            ("location_id", "locations", "CASCADE"),
+            ("user_id", "users", "CASCADE"),
+        }
+        assert fk_signatures("favorites") == {
+            ("location_id", "locations", "CASCADE"),
+            ("user_id", "users", "CASCADE"),
+        }
+        assert fk_signatures("comments") == {
+            ("location_id", "locations", "CASCADE"),
+            ("user_id", "users", "SET NULL"),
+        }
+
+        follows = inspect(connection)
+        assert {
+            column["name"] for column in follows.get_columns("follows")
+        } == {"user_id", "location_id", "created_at"}
+        assert fk_signatures("follows") == {
+            ("user_id", "users", "CASCADE"),
+            ("location_id", "locations", "CASCADE"),
+        }
+
         command.downgrade(config, "b01_location_models")
         assert not inspect(connection).has_table("users")
         assert connection.scalar(text("SELECT name FROM fish_species")) == "Existing species"
         command.upgrade(config, "head")
         assert inspect(connection).has_table("users")
+
+
+def test_location_migration_refuses_to_discard_legacy_follows(empty_mysql):
+    database, config = empty_mysql
+    with database.engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "b01_location_models")
+        connection.execute(
+            text(
+                "INSERT INTO follows (follower_id, followed_id) "
+                "VALUES (101, 202)"
+            )
+        )
+
+        with pytest.raises(RuntimeError, match="Cannot change the follows relation"):
+            command.upgrade(config, "head")
+
+        assert connection.scalar(
+            text("SELECT follower_id FROM follows")
+        ) == 101
+        assert connection.scalar(
+            text("SELECT version_num FROM alembic_version")
+        ) == "author_requests"
 
 
 def test_user_defaults_profile_and_unsigned_id_are_persisted(user_database):
