@@ -30,7 +30,7 @@ def test_user_revision_preserves_existing_location_schema_and_can_be_reapplied(e
         config.attributes["connection"] = connection
         command.upgrade(config, "b01_location_models")
         connection.execute(text("INSERT INTO fish_species (name) VALUES ('Existing species')"))
-        command.upgrade(config, "head")
+        command.upgrade(config, "location_ids_and_follows")
         assert inspect(connection).has_table("users")
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == (
             "location_ids_and_follows"
@@ -74,7 +74,7 @@ def test_user_revision_preserves_existing_location_schema_and_can_be_reapplied(e
         command.downgrade(config, "b01_location_models")
         assert not inspect(connection).has_table("users")
         assert connection.scalar(text("SELECT name FROM fish_species")) == "Existing species"
-        command.upgrade(config, "head")
+        command.upgrade(config, "location_ids_and_follows")
         assert inspect(connection).has_table("users")
 
 
