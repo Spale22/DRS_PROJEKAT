@@ -20,6 +20,8 @@ LOCATION_TAG_CODES = frozenset(
         "permit_required",
     }
 )
+MAX_STORED_INTEGER = 2**31 - 1
+COORDINATE_PRECISION = Decimal("0.000001")
 
 
 class LocationValidationError(ValueError):
@@ -51,9 +53,9 @@ class LocationDetails:
         self._validate_coordinate(errors, "latitude", self.latitude, -90, 90)
         self._validate_coordinate(errors, "longitude", self.longitude, -180, 180)
         self._validate_text(errors, "water_type", self.water_type, 50)
-        self._validate_text(errors, "recommended_season", self.recommended_season)
+        self._validate_text(errors, "recommended_season", self.recommended_season, 100)
         self._validate_text(
-            errors, "recommended_time_of_day", self.recommended_time_of_day
+            errors, "recommended_time_of_day", self.recommended_time_of_day, 100
         )
         self._validate_text(errors, "equipment_bait", self.equipment_bait)
         self._validate_text(errors, "technique_steps", self.technique_steps)
@@ -73,9 +75,11 @@ class LocationDetails:
         if (
             isinstance(self.duration_minutes, bool)
             or not isinstance(self.duration_minutes, int)
-            or self.duration_minutes <= 0
+            or not 1 <= self.duration_minutes <= MAX_STORED_INTEGER
         ):
-            errors["duration_minutes"] = "Duration must be a positive whole number."
+            errors["duration_minutes"] = (
+                f"Duration must be a whole number between 1 and {MAX_STORED_INTEGER}."
+            )
 
         if not isinstance(self.difficulty, LocationDifficulty):
             errors["difficulty"] = "Choose a supported difficulty."
@@ -83,10 +87,10 @@ class LocationDetails:
         if (
             isinstance(self.recommended_fisher_count, bool)
             or not isinstance(self.recommended_fisher_count, int)
-            or self.recommended_fisher_count <= 0
+            or not 1 <= self.recommended_fisher_count <= MAX_STORED_INTEGER
         ):
             errors["recommended_fisher_count"] = (
-                "Recommended fisher count must be a positive whole number."
+                f"Recommended fisher count must be a whole number between 1 and {MAX_STORED_INTEGER}."
             )
 
         if not isinstance(self.tags, frozenset):
@@ -100,6 +104,10 @@ class LocationDetails:
 
         if errors:
             raise LocationValidationError(errors)
+
+        # Compare and store coordinates at the database scale after checking the original values.
+        object.__setattr__(self, "latitude", self.latitude.quantize(COORDINATE_PRECISION))
+        object.__setattr__(self, "longitude", self.longitude.quantize(COORDINATE_PRECISION))
 
     @staticmethod
     def _validate_text(

@@ -1,0 +1,367 @@
+import { ApiError, apiClient } from '../../shared/api/client'
+import { parseCoordinate, validationMessages } from './locationValidation'
+import type { LocationDifficulty, LocationTag } from './locationTypes'
+
+export interface LocationRecord {
+  id: string
+  author_id: string | null
+  author_name: string | null
+  name: string
+  latitude: number
+  longitude: number
+  water_type: string
+  target_species: { id: number; name: string }[]
+  recommended_season: string
+  recommended_time_of_day: string
+  duration_minutes: number
+  difficulty: LocationDifficulty
+  recommended_fisher_count: number
+  equipment_bait: string
+  technique_steps: string
+  tags: { id: number; code: LocationTag; name: string }[]
+  average_rating: number | null
+  rating_count: number
+  favorite_count: number
+  comment_count: number
+  my_rating: number | null
+  is_favorite: boolean
+  has_image: boolean
+  image_url: string | null
+  can_edit: boolean
+  can_delete: boolean
+  can_rate: boolean
+}
+
+export interface LocationCommentRecord {
+  id: string
+  user_id: string | null
+  author_name: string
+  title: string
+  body: string
+  created_at: string
+  has_image: boolean
+  image_url: string | null
+}
+
+export interface Page<T> {
+  items: T[]
+  page: number
+  page_size: number
+  total: number
+}
+
+export interface SpeciesOption {
+  id: number
+  name: string
+}
+
+function object(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new ApiError('Odgovor servera nije ispravan.', 502, 'invalid_response')
+  }
+  return value as Record<string, unknown>
+}
+
+function array<T>(value: unknown, parse: (item: unknown) => T): T[] {
+  if (!Array.isArray(value)) {
+    throw new ApiError('Odgovor servera nije ispravan.', 502, 'invalid_response')
+  }
+  return value.map(parse)
+}
+
+function text(value: unknown): string {
+  if (typeof value !== 'string') {
+    throw new ApiError('Odgovor servera nije ispravan.', 502, 'invalid_response')
+  }
+  return value
+}
+
+function number(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new ApiError('Odgovor servera nije ispravan.', 502, 'invalid_response')
+  }
+  return value
+}
+
+function catalogId(value: unknown): number {
+  const parsed = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value
+  return number(parsed)
+}
+
+function nullableText(value: unknown): string | null {
+  return value === null ? null : text(value)
+}
+
+function coordinate(value: string, field: 'latitude' | 'longitude'): number {
+  const parsed = parseCoordinate(value)
+  const limit = field === 'latitude' ? 90 : 180
+  if (parsed === null || parsed < -limit || parsed > limit) {
+    throw new ApiError('Koordinate nisu ispravne.', 422, 'validation_error', {
+      [field]: validationMessages[field],
+    })
+  }
+  return parsed
+}
+
+function locationRecord(value: unknown): LocationRecord {
+  const item = object(value)
+  const difficulty = text(item.difficulty)
+  if (!['beginner', 'intermediate', 'advanced'].includes(difficulty)) {
+    throw new ApiError('Odgovor servera nije ispravan.', 502, 'invalid_response')
+  }
+  return {
+    id: text(item.id),
+    author_id: nullableText(item.author_id),
+    author_name: nullableText(item.author_name),
+    name: text(item.name),
+    latitude: number(item.latitude),
+    longitude: number(item.longitude),
+    water_type: text(item.water_type),
+    target_species: array(item.target_species, (entry) => {
+      const species = object(entry)
+      return { id: catalogId(species.id), name: text(species.name) }
+    }),
+    recommended_season: text(item.recommended_season),
+    recommended_time_of_day: text(item.recommended_time_of_day),
+    duration_minutes: number(item.duration_minutes),
+    difficulty: difficulty as LocationDifficulty,
+    recommended_fisher_count: number(item.recommended_fisher_count),
+    equipment_bait: text(item.equipment_bait),
+    technique_steps: text(item.technique_steps),
+    tags: array(item.tags, (entry) => {
+      const tag = object(entry)
+      const code = text(tag.code)
+      if (!['night_fishing', 'free', 'child_friendly', 'permit_required'].includes(code)) {
+        throw new ApiError('Odgovor servera nije ispravan.', 502, 'invalid_response')
+      }
+      return { id: catalogId(tag.id), code: code as LocationTag, name: text(tag.name) }
+    }),
+    average_rating: item.average_rating === null ? null : number(item.average_rating),
+    rating_count: number(item.rating_count),
+    favorite_count: number(item.favorite_count),
+    comment_count: number(item.comment_count),
+    my_rating: item.my_rating === null ? null : number(item.my_rating),
+    is_favorite: item.is_favorite === true,
+    has_image: item.has_image === true,
+    image_url: nullableText(item.image_url),
+    can_edit: item.can_edit === true,
+    can_delete: item.can_delete === true,
+    can_rate: item.can_rate === true,
+  }
+}
+
+function commentRecord(value: unknown): LocationCommentRecord {
+  const item = object(value)
+  return {
+    id: text(item.id),
+    user_id: nullableText(item.user_id),
+    author_name: text(item.author_name),
+    title: text(item.title),
+    body: text(item.body),
+    created_at: text(item.created_at),
+    has_image: item.has_image === true,
+    image_url: nullableText(item.image_url),
+  }
+}
+
+function page<T>(value: unknown, parse: (item: unknown) => T): Page<T> {
+  const result = object(value)
+  return {
+    items: array(result.items, parse),
+    page: number(result.page),
+    page_size: number(result.page_size),
+    total: number(result.total),
+  }
+}
+
+export function toFishingLocation(item: LocationRecord) {
+  return {
+    id: item.id,
+    name: item.name,
+    latitude: item.latitude,
+    longitude: item.longitude,
+    waterType: item.water_type,
+    targetSpecies: item.target_species.map(({ name }) => name),
+    targetSpeciesIds: item.target_species.map(({ id }) => id),
+    recommendedSeason: item.recommended_season,
+    recommendedTimeOfDay: item.recommended_time_of_day,
+    durationMinutes: item.duration_minutes,
+    difficulty: item.difficulty,
+    recommendedFisherCount: item.recommended_fisher_count,
+    equipmentBait: item.equipment_bait,
+    techniqueSteps: item.technique_steps,
+    tags: item.tags.map(({ code }) => code),
+    author: item.author_name ?? 'Nepoznat autor',
+    imagePreviewUrl: item.image_url ?? undefined,
+    rating: item.average_rating ?? 0,
+    ratingCount: item.rating_count,
+    favoriteCount: item.favorite_count,
+    commentCount: item.comment_count,
+    isFavorite: item.is_favorite,
+    myRating: item.my_rating,
+    canEdit: item.can_edit,
+    canDelete: item.can_delete,
+    canRate: item.can_rate,
+  }
+}
+
+export async function fetchSpecies(signal?: AbortSignal): Promise<SpeciesOption[]> {
+  const response = object(await apiClient.request('/api/v1/fish-species', { signal }))
+  return array(response.items, (entry) => {
+    const item = object(entry)
+    return { id: catalogId(item.id), name: text(item.name) }
+  })
+}
+
+export async function fetchLocations(
+  search: string,
+  waterType: string,
+  pageNumber: number,
+  signal?: AbortSignal,
+  favoritesOnly = false,
+): Promise<Page<LocationRecord>> {
+  const params = new URLSearchParams({ page: String(pageNumber), page_size: '20' })
+  if (search.trim()) params.set('search', search.trim())
+  if (waterType) params.set('water_type', waterType)
+  const endpoint = favoritesOnly ? '/api/v1/me/favorites' : '/api/v1/locations'
+  const response = object(await apiClient.request(`${endpoint}?${params}`, { signal }))
+  return page(response, locationRecord)
+}
+
+export async function fetchComments(
+  locationId: string,
+  pageNumber: number,
+  signal?: AbortSignal,
+): Promise<Page<LocationCommentRecord>> {
+  const response = object(await apiClient.request(
+    `/api/v1/locations/${encodeURIComponent(locationId)}/comments?page=${pageNumber}&page_size=20`,
+    { signal },
+  ))
+  return page(response, commentRecord)
+}
+
+export async function createLocation(
+  values: {
+    name: string
+    latitude: string
+    longitude: string
+    waterType: string
+    targetSpeciesIds: number[]
+    recommendedSeason: string
+    recommendedTimeOfDay: string
+    durationMinutes: string
+    difficulty: LocationDifficulty
+    recommendedFisherCount: string
+    equipmentBait: string
+    techniqueSteps: string
+    tags: LocationTag[]
+    image: File
+  },
+): Promise<LocationRecord> {
+  const data = {
+    name: values.name.trim(),
+    latitude: coordinate(values.latitude, 'latitude'),
+    longitude: coordinate(values.longitude, 'longitude'),
+    water_type: values.waterType.trim(),
+    target_species_ids: values.targetSpeciesIds,
+    recommended_season: values.recommendedSeason.trim(),
+    recommended_time_of_day: values.recommendedTimeOfDay.trim(),
+    duration_minutes: Number(values.durationMinutes),
+    difficulty: values.difficulty,
+    recommended_fisher_count: Number(values.recommendedFisherCount),
+    equipment_bait: values.equipmentBait.trim(),
+    technique_steps: values.techniqueSteps.trim(),
+    tag_codes: values.tags,
+  }
+  const form = new FormData()
+  form.set('data', JSON.stringify(data))
+  form.set('image', values.image)
+  const response = object(await apiClient.request('/api/v1/locations', {
+    method: 'POST',
+    body: form,
+  }))
+  return locationRecord(response.location)
+}
+
+export async function updateLocation(
+  locationId: string,
+  values: Omit<Parameters<typeof createLocation>[0], 'image'> & { image: File | null },
+): Promise<LocationRecord> {
+  const data = {
+    name: values.name.trim(),
+    latitude: coordinate(values.latitude, 'latitude'),
+    longitude: coordinate(values.longitude, 'longitude'),
+    water_type: values.waterType.trim(),
+    target_species_ids: values.targetSpeciesIds,
+    recommended_season: values.recommendedSeason.trim(),
+    recommended_time_of_day: values.recommendedTimeOfDay.trim(),
+    duration_minutes: Number(values.durationMinutes),
+    difficulty: values.difficulty,
+    recommended_fisher_count: Number(values.recommendedFisherCount),
+    equipment_bait: values.equipmentBait.trim(),
+    technique_steps: values.techniqueSteps.trim(),
+    tag_codes: values.tags,
+  }
+  const options = values.image
+    ? (() => {
+        const form = new FormData()
+        form.set('data', JSON.stringify(data))
+        form.set('image', values.image)
+        return { method: 'PATCH', body: form }
+      })()
+    : {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      }
+  const response = object(await apiClient.request(
+    `/api/v1/locations/${encodeURIComponent(locationId)}`,
+    options,
+  ))
+  return locationRecord(response.location)
+}
+
+function locationMutation(response: unknown): LocationRecord {
+  return locationRecord(object(response).location)
+}
+
+export async function setFavorite(locationId: string, favorite: boolean): Promise<LocationRecord> {
+  return locationMutation(await apiClient.request(
+    `/api/v1/locations/${encodeURIComponent(locationId)}/favorite`,
+    { method: favorite ? 'PUT' : 'DELETE' },
+  ))
+}
+
+export async function rateLocation(locationId: string, score: number): Promise<LocationRecord> {
+  return locationMutation(await apiClient.request(
+    `/api/v1/locations/${encodeURIComponent(locationId)}/rating`,
+    { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ score }) },
+  ))
+}
+
+export async function deleteLocation(locationId: string): Promise<void> {
+  await apiClient.request(`/api/v1/locations/${encodeURIComponent(locationId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export async function createComment(locationId: string, title: string, body: string, image: File | null) {
+  const data = { title, body }
+  const form = image ? new FormData() : null
+  if (form && image) {
+    form.set('data', JSON.stringify(data))
+    form.set('image', image)
+  }
+  const response = object(await apiClient.request(
+    `/api/v1/locations/${encodeURIComponent(locationId)}/comments`,
+    form ? { method: 'POST', body: form } : {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    },
+  ))
+  if (typeof response.email_queued !== 'boolean') {
+    throw new ApiError('Odgovor servera nije ispravan.', 502, 'invalid_response')
+  }
+  return { comment: commentRecord(response.comment), emailQueued: response.email_queued }
+}

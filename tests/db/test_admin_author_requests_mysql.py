@@ -291,7 +291,7 @@ def test_simultaneous_creation_and_approval_share_requester_lock(review_app):
 
 
 def test_real_decision_endpoints_dispatch_both_emails_to_smtp(review_app, smtp_server, tmp_path, monkeypatch):
-    app, client, admin, _, _, redis = review_app
+    app, client, admin, _, database, redis = review_app
     jobs = []
     original_enqueue = app.extensions["job_queue"].enqueue
     def record_job(*args):
@@ -299,7 +299,7 @@ def test_real_decision_endpoints_dispatch_both_emails_to_smtp(review_app, smtp_s
         jobs.append(job_id)
         return job_id
     monkeypatch.setattr(app.extensions["job_queue"], "enqueue", record_job)
-    env = dict(os.environ, APP_ENV="test", LOG_LEVEL="INFO", DATABASE_URL=os.environ["TEST_DATABASE_URL"],
+    env = dict(os.environ, APP_ENV="test", LOG_LEVEL="INFO", DATABASE_URL=database.engine.url.render_as_string(hide_password=False),
                REDIS_URL=os.environ["TEST_REDIS_URL"], SMTP_HOST="127.0.0.1",
                SMTP_PORT=str(smtp_server.server_address[1]), SMTP_SECURITY="mailpit", SMTP_USERNAME="",
                SMTP_PASSWORD="", SMTP_FROM="sender@example.test")

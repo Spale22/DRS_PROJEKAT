@@ -8,15 +8,17 @@ import { author, expired, fisher, other, reply } from './authFixtures'
 
 vi.mock('../../src/features/home/HomeContent', async () => {
   const { SiteHeader } = await import('../../src/shared/layout/SiteChrome')
-  return { HomeContent: ({ favorites, onToggleFavorite }: { favorites: string[]; onToggleFavorite: (id: string) => void }) => <>
+  return { HomeContent: () => <>
     <SiteHeader current="home" />
-    <h1>Javna početna</h1><output data-testid="favorites">{favorites.length}</output>
-    <button onClick={() => onToggleFavorite('demo')}>Demo omiljena</button>
+    <h1>Javna početna</h1>
   </> }
 })
 vi.mock('../../src/features/locations/LocationsAppContent', () => ({
   default: ({ active, page }: { active: boolean; page: string }) => active
     ? <h1>{page === 'create' ? 'Forma lokacije' : 'Lista lokacija'}</h1> : null,
+}))
+vi.mock('../../src/shared/realtime/connectRealtime', () => ({
+  connectRealtime: () => () => undefined,
 }))
 
 afterEach(() => { window.history.replaceState(null, '', '/') })
@@ -77,6 +79,29 @@ it('returns an administrator to the requested admin page after signing in', asyn
   expect(window.location.pathname).toBe('/admin/zahtevi')
 })
 
+it('preserves the API order of authors with tied scores on the top authors route', async () => {
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) => {
+    if (String(path).endsWith('/authors/top')) return reply(200, { items: [
+      { id: '8', first_name: 'Zoran', last_name: 'Primer', average_rating: 4.5, rated_location_count: 2 },
+      { id: '3', first_name: 'Ana', last_name: 'Primer', average_rating: 4.5, rated_location_count: 1 },
+    ] })
+    return reply(200, { user: fisher })
+  }))
+  show('/top-autori')
+  await screen.findByRole('table', { name: 'Najbolje ocenjeni autori' })
+  const [, first, second] = screen.getAllByRole('row')
+  expect(first).toHaveTextContent('Zoran Primer')
+  expect(second).toHaveTextContent('Ana Primer')
+})
+
+it('blocks the admin statistics route for fishers without fetching the data', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () => reply(200, { user: fisher }))
+  vi.stubGlobal('fetch', fetch)
+  show('/admin/statistika')
+  expect(await screen.findByRole('heading', { name: 'Nemate pristup ovoj stranici' })).toBeVisible()
+  expect(fetch.mock.calls.some(([path]) => String(path).endsWith('/admin/statistics'))).toBe(false)
+})
+
 it('keeps the real login form mounted when the session boundary changes on failure', async () => {
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) => String(path).endsWith('/login')
     ? reply(401, { error: { message: 'Imejl adresa ili lozinka nisu ispravni.', code: 'invalid_credentials' } }) : expired()))
@@ -89,23 +114,19 @@ it('keeps the real login form mounted when the session boundary changes on failu
   expect(screen.getByLabelText(/^Lozinka/)).toHaveValue('wrong')
 })
 
-it('resets demo user state between logout and a different login in the real app tree', async () => {
+it('allows logout and a different login in the real app tree', async () => {
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) => {
     if (String(path).endsWith('/logout')) return reply(204)
     return reply(200, { user: String(path).endsWith('/login') ? other : fisher })
   }))
   show('/')
   await screen.findByRole('button', { name: 'Odjavi se' })
-  await userEvent.click(screen.getByRole('button', { name: 'Demo omiljena' }))
-  expect(screen.getByTestId('favorites')).toHaveTextContent('1')
   await userEvent.click(screen.getByRole('button', { name: 'Odjavi se' }))
   await screen.findByRole('link', { name: 'Prijava' })
-  expect(screen.getByTestId('favorites')).toHaveTextContent('0')
   await userEvent.click(screen.getByRole('link', { name: 'Prijava' }))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Prijavi se' })).toBeEnabled())
   fireEvent.change(screen.getByLabelText(/^Imejl/), { target: { value: other.email } })
   fireEvent.change(screen.getByLabelText(/^Lozinka/), { target: { value: 'password' } })
   await userEvent.click(screen.getByRole('button', { name: 'Prijavi se' }))
   expect(await screen.findByRole('heading', { name: 'Javna početna' })).toBeVisible()
-  expect(screen.getByTestId('favorites')).toHaveTextContent('0')
 })

@@ -10,9 +10,9 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
-    UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects import mysql
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -23,7 +23,7 @@ class Base(DeclarativeBase):
 class FishSpecies(Base):
     __tablename__ = "fish_species"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[int] = mapped_column(mysql.BIGINT(unsigned=True), primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
     locations: Mapped[list["Location"]] = relationship(
         secondary="location_target_species",
@@ -34,7 +34,7 @@ class FishSpecies(Base):
 class Tag(Base):
     __tablename__ = "tags"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[int] = mapped_column(mysql.BIGINT(unsigned=True), primary_key=True)
     code: Mapped[str] = mapped_column(String(50), unique=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
     locations: Mapped[list["Location"]] = relationship(
@@ -61,8 +61,9 @@ class Location(Base):
         Index("ix_locations_water_type", "water_type"),
     )
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[int] = mapped_column(mysql.BIGINT(unsigned=True), primary_key=True)
     author_id: Mapped[Optional[int]] = mapped_column(
+        mysql.BIGINT(unsigned=True),
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
@@ -101,11 +102,13 @@ class LocationTargetSpecies(Base):
     __tablename__ = "location_target_species"
 
     location_id: Mapped[int] = mapped_column(
+        mysql.BIGINT(unsigned=True),
         ForeignKey("locations.id", ondelete="CASCADE"),
         primary_key=True,
     )
     species_id: Mapped[int] = mapped_column(
-        ForeignKey("fish_species.id", ondelete="CASCADE"),
+        mysql.BIGINT(unsigned=True),
+        ForeignKey("fish_species.id", ondelete="RESTRICT"),
         primary_key=True,
     )
 
@@ -114,11 +117,13 @@ class LocationTag(Base):
     __tablename__ = "location_tags"
 
     location_id: Mapped[int] = mapped_column(
+        mysql.BIGINT(unsigned=True),
         ForeignKey("locations.id", ondelete="CASCADE"),
         primary_key=True,
     )
     tag_id: Mapped[int] = mapped_column(
-        ForeignKey("tags.id", ondelete="CASCADE"),
+        mysql.BIGINT(unsigned=True),
+        ForeignKey("tags.id", ondelete="RESTRICT"),
         primary_key=True,
     )
 
@@ -131,10 +136,12 @@ class Rating(Base):
     )
 
     location_id: Mapped[int] = mapped_column(
+        mysql.BIGINT(unsigned=True),
         ForeignKey("locations.id", ondelete="CASCADE"),
         primary_key=True,
     )
     user_id: Mapped[int] = mapped_column(
+        mysql.BIGINT(unsigned=True),
         ForeignKey("users.id", ondelete="CASCADE"),
         primary_key=True,
     )
@@ -157,10 +164,12 @@ class Favorite(Base):
     )
 
     user_id: Mapped[int] = mapped_column(
+        mysql.BIGINT(unsigned=True),
         ForeignKey("users.id", ondelete="CASCADE"),
         primary_key=True,
     )
     location_id: Mapped[int] = mapped_column(
+        mysql.BIGINT(unsigned=True),
         ForeignKey("locations.id", ondelete="CASCADE"),
         primary_key=True,
     )
@@ -173,17 +182,17 @@ class Favorite(Base):
 class Follow(Base):
     __tablename__ = "follows"
     __table_args__ = (
-        CheckConstraint("follower_id <> followed_id", name="ck_follows_not_self"),
-        UniqueConstraint("follower_id", "followed_id", name="uq_follows_pair"),
-        Index("ix_follows_followed_id", "followed_id"),
+        Index("ix_follows_location_id", "location_id"),
     )
 
-    follower_id: Mapped[int] = mapped_column(
+    user_id: Mapped[int] = mapped_column(
+        mysql.BIGINT(unsigned=True),
         ForeignKey("users.id", ondelete="CASCADE"),
         primary_key=True,
     )
-    followed_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"),
+    location_id: Mapped[int] = mapped_column(
+        mysql.BIGINT(unsigned=True),
+        ForeignKey("locations.id", ondelete="CASCADE"),
         primary_key=True,
     )
     created_at: Mapped[datetime] = mapped_column(
@@ -197,15 +206,17 @@ class Comment(Base):
     __table_args__ = (
         CheckConstraint("CHAR_LENGTH(title) <= 150", name="ck_comments_title"),
         CheckConstraint("CHAR_LENGTH(body) <= 5000", name="ck_comments_body"),
-        Index("ix_comments_location_id", "location_id"),
+        Index("ix_comments_location_created_id", "location_id", "created_at", "id"),
         Index("ix_comments_user_id", "user_id"),
     )
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[int] = mapped_column(mysql.BIGINT(unsigned=True), primary_key=True)
     location_id: Mapped[int] = mapped_column(
+        mysql.BIGINT(unsigned=True),
         ForeignKey("locations.id", ondelete="CASCADE"),
     )
     user_id: Mapped[Optional[int]] = mapped_column(
+        mysql.BIGINT(unsigned=True),
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
@@ -220,3 +231,9 @@ class Comment(Base):
 # Import model modules here as they are added so Alembic sees the complete metadata.
 from backend.infra.persistence.models.users import User as User
 from backend.infra.persistence.models.author_requests import RoleRequest as RoleRequest
+from backend.infra.persistence.models.user_images import UserImage as UserImage
+from backend.infra.persistence.models.catches import Catch as Catch, CatchImage as CatchImage
+from backend.infra.persistence.models.location_media import (
+    CommentImage as CommentImage,
+    LocationImage as LocationImage,
+)

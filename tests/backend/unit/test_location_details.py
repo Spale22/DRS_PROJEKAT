@@ -91,6 +91,31 @@ class LocationDetailsTests(unittest.TestCase):
         self.assertIn("name", caught.exception.fields)
         self.assertIn("water_type", caught.exception.fields)
 
+    def test_season_time_and_positive_integer_storage_boundaries(self):
+        valid_details(
+            recommended_season="s" * 100,
+            recommended_time_of_day="t" * 100,
+            duration_minutes=2**31 - 1,
+            recommended_fisher_count=2**31 - 1,
+        )
+
+        with self.assertRaises(LocationValidationError) as caught:
+            valid_details(
+                recommended_season="s" * 101,
+                recommended_time_of_day="t" * 101,
+                duration_minutes=2**31,
+                recommended_fisher_count=2**31,
+            )
+        self.assertEqual(
+            set(caught.exception.fields),
+            {
+                "recommended_season",
+                "recommended_time_of_day",
+                "duration_minutes",
+                "recommended_fisher_count",
+            },
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,13 +1,17 @@
-FROM node:24-alpine AS build
+FROM node:24-alpine AS dependencies
 
 WORKDIR /app
 
 COPY package.json package-lock.json ./
 RUN npm ci
 
+FROM dependencies AS build
+
 COPY . .
 ARG RUN_LINT=false
+ARG RUN_TESTS=false
 RUN if [ "$RUN_LINT" = "true" ]; then npm run lint; fi
+RUN if [ "$RUN_TESTS" = "true" ]; then npm test; fi
 RUN npm run build
 
 FROM nginx:stable-alpine

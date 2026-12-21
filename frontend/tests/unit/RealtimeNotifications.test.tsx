@@ -44,10 +44,18 @@ async function tick(ms: number) {
 function show(user: SessionUser | null = admin, client = new ApiClient()) {
   const cache = new QueryClient()
   const loadRequests = vi.fn(async () => ['new request'])
+  const loadCatches = vi.fn(async () => ['new catch'])
+  const loadRecord = vi.fn(async () => 'new record')
 
   function RequestList() {
     useQuery({ queryKey: ['admin', 'requests', { page: 1 }], queryFn: loadRequests,
       initialData: ['initial request'], staleTime: Infinity })
+    return null
+  }
+
+  function CatchViews() {
+    useQuery({ queryKey: ['catches', '7'], queryFn: loadCatches, initialData: [], staleTime: Infinity })
+    useQuery({ queryKey: ['record', '7'], queryFn: loadRecord, initialData: 'old record', staleTime: Infinity })
     return null
   }
 
@@ -57,12 +65,14 @@ function show(user: SessionUser | null = admin, client = new ApiClient()) {
       changePassword: vi.fn(), reload: vi.fn(), dismissLogoutError: vi.fn() }
     return <StrictMode><QueryClientProvider client={cache}><AuthContext.Provider value={auth}>
       {current?.role === 'admin' && <RequestList />}
+      {current?.role === 'fisher' && <CatchViews />}
       <RealtimeNotifications />
     </AuthContext.Provider></QueryClientProvider></StrictMode>
   }
 
   const result = render(view(user, 0))
-  return { ...result, loadRequests, changeSession: (next: SessionUser | null) => result.rerender(view(next, 1)) }
+  return { ...result, loadRequests, loadCatches, loadRecord,
+    changeSession: (next: SessionUser | null) => result.rerender(view(next, 1)) }
 }
 
 it('uses one same-origin socket and refetches the active admin list on valid role requests', async () => {
@@ -138,13 +148,23 @@ it('stops after a rejected refresh instead of retrying the socket', async () => 
   expect(TestSocket.sockets).toHaveLength(1)
 })
 
-it('does not connect for a fisher and clears listeners and pending work on logout', async () => {
-  const { changeSession } = show(fisher)
+it('uses the same socket for catch notifications and cleans up on logout', async () => {
+  const { changeSession, loadCatches, loadRecord } = show(fisher)
   await tick(0)
-  expect(TestSocket.sockets).toHaveLength(0)
-  changeSession(admin)
-  await tick(0)
+  expect(TestSocket.sockets).toHaveLength(1)
   const [socket] = TestSocket.sockets
+  await act(async () => {
+    socket.onmessage?.({ data: JSON.stringify({ type: 'role_request.created', data: { request_id: '42' } }) })
+    socket.onmessage?.({ data: JSON.stringify({ type: 'catch.created', data: { location_id: '8', catch_id: '15' } }) })
+  })
+  expect(loadCatches).not.toHaveBeenCalled()
+  expect(loadRecord).not.toHaveBeenCalled()
+  expect(screen.queryByText('Novi zahtev za ulogu autora.')).not.toBeInTheDocument()
+  await act(async () => {
+    socket.onmessage?.({ data: JSON.stringify({ type: 'catch.created', data: { location_id: '7', catch_id: '16' } }) })
+  })
+  expect(loadCatches).toHaveBeenCalledTimes(1)
+  expect(loadRecord).toHaveBeenCalledTimes(1)
   changeSession(null)
   expect(socket.close).toHaveBeenCalledTimes(1)
   expect(socket.onclose).toBeNull()

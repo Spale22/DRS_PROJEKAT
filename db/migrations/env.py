@@ -1,7 +1,9 @@
+from dataclasses import replace
+
 from alembic import context
 from sqlalchemy.engine import Connection
 
-from backend.bootstrap.config import database_url
+from backend.bootstrap.config import DatabaseSettings, database_url
 from backend.infra.persistence.database import build_engine
 from backend.infra.persistence.models import Base
 
@@ -26,7 +28,9 @@ else:
     if connection is not None:
         run_online(connection)
     else:
-        engine = build_engine(database_url(), query_timeout=None)
+        url = database_url()
+        settings = replace(DatabaseSettings.from_env(), read_timeout=None, write_timeout=None)
+        engine = build_engine(url, settings=settings)
         try:
             with engine.connect() as connection:
                 run_online(connection)

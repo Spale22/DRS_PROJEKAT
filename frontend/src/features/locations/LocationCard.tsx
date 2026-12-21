@@ -16,12 +16,14 @@ export function LocationCard({
   selected,
   onSelect,
   onToggleFavorite,
+  canInteract = true,
 }: {
   location: FishingLocation
   favorite: boolean
   selected: boolean
   onSelect: () => void
   onToggleFavorite: () => void
+  canInteract?: boolean
 }) {
   return (
     <Card
@@ -171,6 +173,7 @@ export function LocationCard({
 
         <Button
           aria-pressed={favorite}
+          disabled={!canInteract}
           onClick={onToggleFavorite}
           size="small"
           sx={{

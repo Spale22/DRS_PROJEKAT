@@ -1,14 +1,13 @@
 import logging
-from typing import Callable
+from typing import Callable, Optional
 
 from redis import Redis
 from rq import get_current_job
 from rq.job import Job
 
-from backend.bootstrap.config import RedisSettings
+from backend.bootstrap.config import RQ_CHILD_CLEANUP_MARGIN, JobSettings, RedisSettings
 from backend.bootstrap.jobs import JOB_HANDLERS, job_resources
 from backend.bootstrap.redis import build_redis
-from backend.infra.redis.jobs import QUEUE_POLICIES
 from backend.services.job_queue import JobArgument, QueueName
 from backend.worker.runner import ChildFailed, run_child
 
@@ -16,8 +15,10 @@ from backend.worker.runner import ChildFailed, run_child
 LOGGER = logging.getLogger(__name__)
 
 
-def _execute_in_child(job_id: str, run: Callable[..., None], *args: JobArgument) -> None:
-    with job_resources(job_id) as resources:
+def _execute_in_child(
+    job_id: str, run: Callable[..., None], result_ttl: Optional[int], *args: JobArgument
+) -> None:
+    with job_resources(job_id, result_ttl) as resources:
         run(resources, *args)
 
 
@@ -29,9 +30,13 @@ def execute_job(*args: JobArgument) -> dict[str, int]:
     handler = JOB_HANDLERS.get(queue)
     if handler is None:
         raise ChildFailed("Background job handler is unavailable.")
-    pid = run_child(
-        _execute_in_child, job.id, (handler.run, *args), timeout=QUEUE_POLICIES[queue].child_timeout
-    )
+    policy = JobSettings.from_env().policy(queue)
+    # A pending job can retain a shorter outer timeout from an earlier deployment.
+    execution_timeout = job.timeout or policy.execution_timeout
+    timeout = min(policy.child_timeout, execution_timeout - RQ_CHILD_CLEANUP_MARGIN)
+    if timeout <= 0:
+        raise ChildFailed("Background job has insufficient time for child cleanup.")
+    pid = run_child(_execute_in_child, job.id, (handler.run, job.result_ttl, *args), timeout=timeout)
     return {"child_pid": pid}
 
 

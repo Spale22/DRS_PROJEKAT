@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import {
   BrowserRouter,
   Navigate,
@@ -14,15 +14,18 @@ import { ProtectedRoute } from './features/auth/ProtectedRoute'
 import { HomeContent } from './features/home/HomeContent'
 import { RegisterPage } from './features/auth/RegisterPage'
 import { ProfilePage } from './features/auth/ProfilePage'
-import { demoLocations } from './features/locations/demoLocations'
-import type { FishingLocation } from './features/locations/locationTypes'
 import LocationsAppContent from './features/locations/LocationsAppContent'
 import { RealtimeNotifications } from './features/notifications/RealtimeNotifications'
 import { AdminAuthorRequestsPage } from './features/admin/AdminAuthorRequestsPage'
+import { AdminStatisticsPage } from './features/reports/AdminStatisticsPage'
+import { TopAuthorsPage } from './features/reports/TopAuthorsPage'
 
-type Page = 'home' | 'browse' | 'create' | 'register' | 'login' | 'profile' | 'admin'
+type Page = 'home' | 'browse' | 'create' | 'register' | 'login' | 'profile' | 'admin' | 'top-authors' | 'admin-statistics'
 
-const knownPaths = ['/', '/lokacije', '/dodaj', '/dnevnik', '/prognoza', '/registracija', '/prijava', '/profil', '/admin/zahtevi']
+const knownPaths = [
+  '/', '/lokacije', '/dodaj', '/dnevnik', '/prognoza', '/registracija', '/prijava', '/profil',
+  '/top-autori', '/admin/statistika', '/admin/zahtevi',
+]
 const queryClient = new QueryClient()
 
 function pageFromPath(pathname: string): Page {
@@ -32,42 +35,22 @@ function pageFromPath(pathname: string): Page {
   if (pathname === '/prijava') return 'login'
   if (pathname === '/lokacije') return 'browse'
   if (pathname === '/dodaj') return 'create'
+  if (pathname === '/top-autori') return 'top-authors'
+  if (pathname === '/admin/statistika') return 'admin-statistics'
   return 'home'
 }
 
-function DemoPages({ page }: { page: Page }) {
-  const [locations, setLocations] = useState(demoLocations)
-  const [selectedLocation, setSelectedLocation] = useState<FishingLocation | null>(null)
-  const [favorites, setFavorites] = useState<string[]>([])
-
-  const toggleFavorite = (id: string) =>
-    setFavorites((current) =>
-      current.includes(id)
-        ? current.filter((favoriteId) => favoriteId !== id)
-        : [...current, id],
-    )
-
+function LocationPages({ page }: { page: Page }) {
   return (
     <>
-      {page === 'home' && (
-        <HomeContent
-          locations={locations}
-          favorites={favorites}
-          onToggleFavorite={toggleFavorite}
-          onOpenDetails={setSelectedLocation}
-        />
-      )}
-      {/* Ostaje montiran da se demo podaci ne izgube pri promeni stranice. */}
-      <ProtectedRoute enabled={page === 'create'} roles={['author']}>
+      {page === 'home' && <HomeContent />}
+      <ProtectedRoute
+        enabled={page === 'browse' || page === 'create'}
+        roles={page === 'create' ? ['author'] : ['fisher', 'author', 'admin']}
+      >
         <LocationsAppContent
           active={page === 'browse' || page === 'create'}
           page={page === 'create' ? 'create' : 'browse'}
-          locations={locations}
-          setLocations={setLocations}
-          selectedLocation={page === 'register' || page === 'login' || page === 'profile' || page === 'admin' ? null : selectedLocation}
-          setSelectedLocation={setSelectedLocation}
-          favorites={favorites}
-          toggleFavorite={toggleFavorite}
         />
       </ProtectedRoute>
     </>
@@ -93,7 +76,11 @@ function AppRoutes() {
     {page === 'register' && <RegisterPage />}
     {page === 'profile' && <ProtectedRoute><ProfilePage key={sessionKey} /></ProtectedRoute>}
     {page === 'admin' && <ProtectedRoute roles={['admin']}><AdminAuthorRequestsPage key={sessionKey} /></ProtectedRoute>}
-    <DemoPages key={sessionKey} page={page} />
+    {page === 'top-authors' && <ProtectedRoute><TopAuthorsPage key={sessionKey} /></ProtectedRoute>}
+    {page === 'admin-statistics' && <ProtectedRoute roles={['admin']}>
+      <AdminStatisticsPage key={sessionKey} />
+    </ProtectedRoute>}
+    <LocationPages key={sessionKey} page={page} />
     <AuthNotice />
   </>
 }

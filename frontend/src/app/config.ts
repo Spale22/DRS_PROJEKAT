@@ -1,5 +1,20 @@
 export const appConfig = {
   name: 'Kraj Vode',
+  images: {
+    // Mirror the server's fixed upload limit in backend/services/media.py.
+    maxMiB: 5,
+  },
+  map: {
+    tiles: {
+      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    },
+  },
+  reports: {
+    pollIntervalMs: 3000,
+    pollDeadlineMs: 390000,
+  },
   realtime: {
     path: '/ws',
     authRequiredCode: 4401,

@@ -5,7 +5,14 @@ import sys
 import time
 from typing import Dict
 
-from backend.bootstrap.config import GUNICORN_THREADS
+from backend.bootstrap.config import (
+    ENGINE_FINAL_WAIT_TIMEOUT,
+    ENGINE_POLL_INTERVAL,
+    ENGINE_SHUTDOWN_TIMEOUT,
+    GUNICORN_GRACEFUL_TIMEOUT,
+    engine_port,
+    gunicorn_threads,
+)
 
 
 def signal_group(pid: int, signum: int) -> bool:
@@ -22,19 +29,19 @@ def stop_processes(processes: Dict[str, subprocess.Popen], signum: int) -> None:
         for process in processes.values()
         if signal_group(process.pid, signum)
     }
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + ENGINE_SHUTDOWN_TIMEOUT
     while active_groups and time.monotonic() < deadline:
         for process in processes.values():
             process.poll()
         active_groups = {pid for pid in active_groups if signal_group(pid, 0)}
         if active_groups:
-            time.sleep(0.1)
+            time.sleep(ENGINE_POLL_INTERVAL)
 
     for pid in active_groups:
         print(f"Process group {pid} exceeded shutdown deadline. Sending SIGKILL.", file=sys.stderr)
         signal_group(pid, signal.SIGKILL)
     for process in processes.values():
-        process.wait(timeout=2)
+        process.wait(timeout=ENGINE_FINAL_WAIT_TIMEOUT)
 
 
 def main() -> int:
@@ -53,15 +60,16 @@ def main() -> int:
     signal.signal(signal.SIGTERM, request_shutdown)
     signal.signal(signal.SIGINT, request_shutdown)
 
-    port = int(os.environ.get("ENGINE_PORT", "8000"))
+    threads = gunicorn_threads()
+    port = engine_port()
     commands = {
         "Gunicorn": [
             "gunicorn",
             "--bind", f"0.0.0.0:{port}",
             "--worker-class", "backend.bootstrap.ws_worker.WebSocketWorker",
             "--workers", "1",
-            "--threads", str(GUNICORN_THREADS),
-            "--graceful-timeout", "8",
+            "--threads", str(threads),
+            "--graceful-timeout", str(GUNICORN_GRACEFUL_TIMEOUT),
             app,
         ],
         "RQ dispatcher": [sys.executable, "-m", worker_module],
@@ -84,7 +92,7 @@ def main() -> int:
                 if status is not None and shutdown_signal is None:
                     print(f"{name} exited unexpectedly (status {status}).", file=sys.stderr)
                     return 1
-            time.sleep(0.1)
+            time.sleep(ENGINE_POLL_INTERVAL)
         return 0
     finally:
         stop_processes(processes, shutdown_signal or signal.SIGTERM)

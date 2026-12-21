@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { appConfig } from '../../app/config'
 import type { FishingLocation } from '../../features/locations/locationTypes'
 
 const serbia: L.LatLngBoundsExpression = [[42.2, 18.8], [46.2, 23.0]]
@@ -21,10 +22,8 @@ export function LocationsMap({ locations, selectedId, onSelect }: {
 
   useEffect(() => {
     const map = L.map(containerRef.current!, { scrollWheelZoom: false }).fitBounds(serbia)
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map)
+    const { url, maxZoom, attribution } = appConfig.map.tiles
+    L.tileLayer(url, { maxZoom, attribution }).addTo(map)
     mapRef.current = map
     return () => {
       map.remove()

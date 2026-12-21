@@ -1,14 +1,31 @@
-import { useState, type Dispatch, type SetStateAction } from 'react'
-import { createTheme, ThemeProvider } from '@mui/material/styles'
+import { useDeferredValue, useState } from 'react'
+import Alert from '@mui/material/Alert'
+import Button from '@mui/material/Button'
 import Snackbar from '@mui/material/Snackbar'
+import { createTheme, ThemeProvider } from '@mui/material/styles'
 import { useNavigate } from 'react-router-dom'
 import { AuthorAction } from '../auth/AuthNavigation'
+import { useAuth } from '../auth/authContext'
 import { SiteFooter, SiteHeader } from '../../shared/layout/SiteChrome'
+import { ApiError } from '../../shared/api/client'
 import { theme } from '../../shared/theme/theme'
 import { LocationDetailsDialog } from './LocationDetailsDialog'
 import { LocationExplorer } from './LocationExplorer'
 import { LocationForm } from './LocationForm'
-import { useLocationFilters } from './useLocationFilters'
+import {
+  toFishingLocation,
+} from './locationsApi'
+import {
+  useCreateComment,
+  useCreateLocation,
+  useDeleteLocation,
+  useLocationComments,
+  useLocations,
+  useRateLocation,
+  useSetFavorite,
+  useSpecies,
+  useUpdateLocation,
+} from './useLocationsApi'
 import type { FishingLocation, LocationFormValues } from './locationTypes'
 
 const serif = "Georgia, 'Times New Roman', serif"
@@ -29,113 +46,177 @@ const locationsTheme = createTheme(theme, {
 type Props = {
   page: 'browse' | 'create'
   active: boolean
-  locations: FishingLocation[]
-  setLocations: Dispatch<SetStateAction<FishingLocation[]>>
-  selectedLocation: FishingLocation | null
-  setSelectedLocation: (location: FishingLocation | null) => void
-  favorites: string[]
-  toggleFavorite: (id: string) => void
 }
 
-export default function LocationsAppContent({
-  page,
-  active,
-  locations,
-  setLocations,
-  selectedLocation,
-  setSelectedLocation,
-  favorites,
-  toggleFavorite: toggle,
-}: Props) {
+function errorMessage(error: unknown) {
+  return error instanceof ApiError
+    ? error.message
+    : 'Radnja nije uspela. Pokušajte ponovo.'
+}
+
+export default function LocationsAppContent({ page, active }: Props) {
   const navigate = useNavigate()
-  const [userRatings, setUserRatings] = useState<Record<string, number>>({})
-  const [commentText, setCommentText] = useState('')
-  const [comments, setComments] = useState<Record<string, string[]>>({})
+  const auth = useAuth()
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [editingLocation, setEditingLocation] = useState<FishingLocation | null>(null)
+  const [mapSelectedId, setMapSelectedId] = useState<string | undefined>()
+  const [commentPage, setCommentPage] = useState(1)
   const [notice, setNotice] = useState('')
-  const [mapSelectedId, setMapSelectedId] = useState<string | undefined>(
-    selectedLocation?.id ?? locations[0]?.id,
-  )
-  const {
-    search,
-    setSearch,
-    waterFilter,
-    setWaterFilter,
-    filteredLocations,
-  } = useLocationFilters(locations)
+  const [pageNumber, setPageNumber] = useState(1)
+  const [search, setSearch] = useState('')
+  const [waterFilter, setWaterFilter] = useState('Sve vode')
+  const [favoritesOnly, setFavoritesOnly] = useState(false)
+  const canInteract = auth.user?.role === 'fisher' || auth.user?.role === 'author'
+  const enabled = active && auth.status === 'authenticated'
+  const speciesQuery = useSpecies(enabled && (page === 'create' || editingLocation !== null))
+  const deferredSearch = useDeferredValue(search)
+  const locationsQuery = useLocations(deferredSearch, waterFilter === 'Sve vode' ? '' : waterFilter, pageNumber, enabled && page === 'browse', favoritesOnly)
+  const commentsQuery = useLocationComments(selectedId, commentPage, enabled && page === 'browse')
+  const createMutation = useCreateLocation()
+  const updateMutation = useUpdateLocation()
+  const favoriteMutation = useSetFavorite()
+  const ratingMutation = useRateLocation()
+  const commentMutation = useCreateComment()
+  const deleteMutation = useDeleteLocation()
 
-  function toggleFavorite(locationId: string) {
-    toggle(locationId)
-    setNotice('Omiljene lokacije rade samo lokalno u ovom demo prikazu.')
-  }
+  const locations = (locationsQuery.data?.items ?? []).map(toFishingLocation)
+  const selectedLocation: FishingLocation | null =
+    locations.find((location) => location.id === selectedId) ?? null
+  const favoriteIds = locations.filter((location) => location.isFavorite).map((location) => location.id)
 
-  function addLocation(values: LocationFormValues) {
-    const location: FishingLocation = {
-      id: `local-${Date.now()}`,
-      name: values.name.trim(),
-      latitude: Number(values.latitude),
-      longitude: Number(values.longitude),
-      waterType: values.waterType.trim(),
-      targetSpecies: values.targetSpecies
-        .split(',')
-        .map((species) => species.trim())
-        .filter(Boolean),
-      recommendedSeason: values.recommendedSeason.trim(),
-      recommendedTimeOfDay: values.recommendedTimeOfDay.trim(),
-      durationMinutes: Number(values.durationMinutes),
-      difficulty: values.difficulty,
-      recommendedFisherCount: Number(values.recommendedFisherCount),
-      equipmentBait: values.equipmentBait.trim(),
-      techniqueSteps: values.techniqueSteps.trim(),
-      tags: values.tags,
-      author: 'Ti (lokalni demo)',
-      imagePreviewUrl: values.image ? URL.createObjectURL(values.image) : undefined,
-      rating: 0,
-      ratingCount: 0,
-      favoriteCount: 0,
-      commentCount: 0,
+  async function addLocation(values: LocationFormValues) {
+    if (!values.image) return false
+    try {
+      await createMutation.mutateAsync({
+        ...values,
+        image: values.image,
+      })
+      setSearch('')
+      setWaterFilter('Sve vode')
+      setFavoritesOnly(false)
+      setPageNumber(1)
+      setNotice('Lokacija je uspešno objavljena.')
+      navigate('/lokacije')
+      return true
+    } catch (error) {
+      setNotice(errorMessage(error))
+      return false
     }
-    setLocations((current) => [location, ...current])
-    setSearch('')
-    setWaterFilter('Sve vode')
-    navigate('/lokacije')
-    setNotice('Lokacija je dodata samo u trenutno otvorenoj sesiji.')
   }
 
-  function addComment() {
-    if (!selectedLocation || !commentText.trim()) return
-    setComments((current) => ({
-      ...current,
-      [selectedLocation.id]: [
-        ...(current[selectedLocation.id] ?? []),
-        commentText.trim(),
-      ],
-    }))
-    setCommentText('')
-    setNotice('Komentar je dodat samo u trenutno otvorenoj sesiji.')
+  async function toggleFavorite(locationId: string) {
+    const location = locations.find((item) => item.id === locationId)
+    if (!location) return
+    try {
+      await favoriteMutation.mutateAsync({
+        locationId,
+        favorite: !location.isFavorite,
+      })
+    } catch (error) {
+      setNotice(errorMessage(error))
+    }
   }
 
-  function updateRating(locationId: string, value: number | null) {
+  async function saveLocationChanges(values: LocationFormValues) {
+    if (!editingLocation) return false
+    try {
+      await updateMutation.mutateAsync({
+        locationId: editingLocation.id,
+        values,
+      })
+      setEditingLocation(null)
+      setNotice('Izmene lokacije su sačuvane.')
+      return true
+    } catch (error) {
+      setNotice(errorMessage(error))
+      return false
+    }
+  }
+
+  async function updateRating(locationId: string, value: number | null) {
     if (value === null) return
-    setUserRatings((current) => ({ ...current, [locationId]: value }))
-    setNotice('Ocena je sačuvana samo lokalno u ovom demo prikazu.')
+    try {
+      await ratingMutation.mutateAsync({ locationId, score: value })
+      setNotice('Ocena je sačuvana.')
+    } catch (error) {
+      setNotice(errorMessage(error))
+    }
   }
+
+  async function addComment(title: string, body: string, image: File | null) {
+    if (!selectedId) return false
+    try {
+      const result = await commentMutation.mutateAsync({
+        locationId: selectedId,
+        title, body, image,
+      })
+      setCommentPage(1)
+      setNotice(result.emailQueued ? 'Komentar je objavljen.' : 'Komentar je objavljen, ali obaveštenje autoru nije zakazano.')
+      return true
+    } catch (error) {
+      setNotice(errorMessage(error))
+      return false
+    }
+  }
+
+  async function deleteSelectedLocation() {
+    if (!selectedId) return
+    try {
+      await deleteMutation.mutateAsync(selectedId)
+      setSelectedId(null)
+      setNotice('Lokacija je obrisana.')
+    } catch (error) {
+      setNotice(errorMessage(error))
+    }
+  }
+
+  const currentPage = locationsQuery.data?.page ?? pageNumber
+  const total = locationsQuery.data?.total ?? 0
+  const pageSize = locationsQuery.data?.page_size ?? 20
 
   return (
     <ThemeProvider theme={locationsTheme}>
       <div className="angler-page" hidden={!active}>
         <SiteHeader
           current={page === 'browse' ? 'locations' : 'create'}
-          action={
-            <AuthorAction />
-          }
+          action={<AuthorAction />}
         />
         <div className="notice-strip">
-          <span className="notice-dot" /> Demo prikaz lokacija: izmene su privremene
-          i nisu povezane sa API-jem lokacija.
+          <span className="notice-dot" />
+          Istraži mesta za ribolov.
         </div>
 
         <main className="locations-main" id={active ? 'main' : undefined}>
-          {page === 'browse' ? (
+          {page === 'browse' && editingLocation ? (
+            speciesQuery.isError ? (
+              <Alert severity="error">{errorMessage(speciesQuery.error)}</Alert>
+            ) : (
+              <LocationForm
+                key={editingLocation.id}
+                initialValues={{
+                  name: editingLocation.name,
+                  latitude: String(editingLocation.latitude),
+                  longitude: String(editingLocation.longitude),
+                  waterType: editingLocation.waterType,
+                  targetSpeciesIds: editingLocation.targetSpeciesIds ?? [],
+                  recommendedSeason: editingLocation.recommendedSeason,
+                  recommendedTimeOfDay: editingLocation.recommendedTimeOfDay,
+                  durationMinutes: String(editingLocation.durationMinutes),
+                  difficulty: editingLocation.difficulty,
+                  recommendedFisherCount: String(editingLocation.recommendedFisherCount),
+                  equipmentBait: editingLocation.equipmentBait,
+                  techniqueSteps: editingLocation.techniqueSteps,
+                  tags: editingLocation.tags,
+                  image: null,
+                }}
+                onCancel={() => setEditingLocation(null)}
+                onSubmit={saveLocationChanges}
+                requireImage={false}
+                speciesOptions={speciesQuery.data ?? []}
+                submitting={updateMutation.isPending || speciesQuery.isPending}
+              />
+            )
+          ) : page === 'browse' ? (
             <>
               <div className="section-heading">
                 <div>
@@ -151,37 +232,89 @@ export default function LocationsAppContent({
                   </p>
                 </div>
               </div>
-              <LocationExplorer
-                favorites={favorites}
-                filteredLocations={filteredLocations}
-                onOpenDetails={setSelectedLocation}
-                onSelectMapLocation={setMapSelectedId}
-                onToggleFavorite={toggleFavorite}
-                search={search}
-                setSearch={setSearch}
-                selectedId={mapSelectedId}
-                setWaterFilter={setWaterFilter}
-                waterFilter={waterFilter}
-              />
+              {canInteract && (
+                <div className="filter-row" aria-label="Izbor liste lokacija">
+                  <button className={`filter-pill ${!favoritesOnly ? 'active' : ''}`} onClick={() => { setFavoritesOnly(false); setPageNumber(1) }}>Sve lokacije</button>
+                  <button className={`filter-pill ${favoritesOnly ? 'active' : ''}`} onClick={() => { setFavoritesOnly(true); setPageNumber(1) }}>Moje omiljene</button>
+                </div>
+              )}
+              {locationsQuery.isError ? (
+                <Alert
+                  action={<Button onClick={() => void locationsQuery.refetch()}>Pokušaj ponovo</Button>}
+                  severity="error"
+                >
+                  {errorMessage(locationsQuery.error)}
+                </Alert>
+              ) : (
+                <LocationExplorer
+                  canInteract={canInteract}
+                  canGoBack={currentPage > 1}
+                  canGoForward={currentPage * pageSize < total}
+                  filteredLocations={locations}
+                  favorites={favoriteIds}
+                  loading={locationsQuery.isPending || locationsQuery.isFetching}
+                  onChangePage={setPageNumber}
+                  onOpenDetails={(location) => {
+                    setSelectedId(location.id)
+                    setCommentPage(1)
+                  }}
+                  onSelectMapLocation={setMapSelectedId}
+                  onToggleFavorite={(id) => void toggleFavorite(id)}
+                  page={currentPage}
+                  search={search}
+                  selectedId={mapSelectedId}
+                  setSearch={(value) => {
+                    setSearch(value)
+                    setPageNumber(1)
+                  }}
+                  setWaterFilter={(value) => {
+                    setWaterFilter(value)
+                    setPageNumber(1)
+                  }}
+                  total={total}
+                  waterFilter={waterFilter}
+                />
+              )}
             </>
+          ) : speciesQuery.isError ? (
+            <Alert severity="error">{errorMessage(speciesQuery.error)}</Alert>
           ) : (
-            <LocationForm onSubmit={addLocation} />
+            <LocationForm
+              onSubmit={addLocation}
+              speciesOptions={speciesQuery.data ?? []}
+              submitting={createMutation.isPending || speciesQuery.isPending}
+            />
           )}
         </main>
         <SiteFooter />
       </div>
 
       <LocationDetailsDialog
+        key={selectedLocation?.id ?? 'no-location'}
         addComment={addComment}
-        commentText={commentText}
-        comments={comments}
-        favorites={favorites}
+        canInteract={canInteract}
+        commentError={commentsQuery.isError ? errorMessage(commentsQuery.error) : null}
+        commentSubmitting={commentMutation.isPending}
+        commentPage={commentPage}
+        commentPageSize={commentsQuery.data?.page_size ?? 20}
+        commentTotal={commentsQuery.data?.total ?? 0}
+        comments={commentsQuery.data?.items ?? []}
+        commentsLoading={commentsQuery.isPending}
+        deleteSubmitting={deleteMutation.isPending}
+        favorites={favoriteIds}
+        onDelete={() => void deleteSelectedLocation()}
+        onEdit={() => {
+          if (selectedLocation) {
+            setEditingLocation(selectedLocation)
+            setSelectedId(null)
+          }
+        }}
+        ratingSubmitting={ratingMutation.isPending}
         selectedLocation={selectedLocation}
-        setCommentText={setCommentText}
-        setSelectedLocation={setSelectedLocation}
-        toggleFavorite={toggleFavorite}
-        updateRating={updateRating}
-        userRatings={userRatings}
+        setCommentPage={setCommentPage}
+        setSelectedLocation={(location) => setSelectedId(location?.id ?? null)}
+        toggleFavorite={(id) => void toggleFavorite(id)}
+        updateRating={(id, value) => void updateRating(id, value)}
       />
       <Snackbar
         autoHideDuration={3500}

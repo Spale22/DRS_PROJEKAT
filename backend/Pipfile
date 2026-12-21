@@ -5,6 +5,7 @@ name = "pypi"
 
 [packages]
 flask = "*"
+Pillow = "==13.0.0"
 alembic = "==1.16.5"
 flask-jwt-extended = "==4.7.1"
 flask-sock = "==0.7.0"

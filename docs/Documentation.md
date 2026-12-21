@@ -1,8 +1,7 @@
-# Frontend demo
+# Frontend
 
-The React/Vite client currently provides a demo landing page, location browsing,
-a location map, a location details dialog, and a location submission form. Start
-the frontend from the repository root with:
+The React/Vite client provides a landing page and the persistent location
+browser and submission flow. Start the frontend from the repository root with:
 
 ```sh
 npm --prefix frontend ci
@@ -10,12 +9,50 @@ npm --prefix frontend run dev
 ```
 
 The `/`, `/lokacije`, `/dodaj`, `/dnevnik` and `/prognoza` routes are client-side
-routes. Location data and interactions currently use in-memory demo state:
-submissions, ratings, favorites and comments are not persisted, and the selected
-location image is only previewed in the current browser session. Login and
-session management use the real Engine API; location interactions are still
-local demo behavior. `/dodaj` requires an authenticated `author` in the UI.
-Do not treat these interactions as completed server-side location features.
+routes. For authenticated users, the home page shows the first page of actual
+locations. Catch journal and forecast are not yet connected. The `/lokacije`
+page reads persistent locations from the Engine API and supports server-side
+search and water-type filtering, pagination, details, ratings, favorites (including
+the current user's list) and
+comments with a title and optional image. `/lokacije`
+requires an authenticated fisher, author or administrator; interaction controls
+are available to fishers and authors. `/dodaj` requires an authenticated author
+and submits a location with a required JPEG, PNG or WebP image.
+Coordinates accept either a decimal point or comma; the database stores six
+decimal places. The map and details display decimals with a comma, omit trailing
+zeros, and separate latitude from longitude with `/`. Existing saved coordinates
+are not automatically changed.
+
+The location API is mounted under `/api/v1` and requires an authenticated
+session:
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/fish-species`, `/tags` | Read form catalogs |
+| GET | `/locations?page=&page_size=&search=&water_type=` | Search and paginate locations |
+| GET | `/locations/popular`, `/me/favorites` | Read ranked locations and the current user's favorites |
+| GET | `/locations/{id}`, `/locations/{id}/image` | Read location details and image |
+| POST | `/locations` | Create a location using multipart `data` (JSON) and required `image` |
+| PATCH / DELETE | `/locations/{id}` | Update an owned location or delete one when permitted |
+| PUT / DELETE | `/locations/{id}/favorite` | Add or remove a favorite |
+| PUT | `/locations/{id}/rating` | Create or replace a rating |
+| GET / POST | `/locations/{id}/comments` | Read comments or create a comment with optional image |
+| GET | `/comments/{id}/image` | Read a comment image |
+
+Location creation JSON uses `target_species_ids` and `tag_codes`; ratings use
+`{"score": 1..5}` and comments use `{"title": "...", "body": "..."}`. Image
+uploads are decoded and re-encoded by the server, which validates their actual
+format and size. The season and time-of-day fields accept up to 100 characters
+after trimming; duration and recommended fisher count must be positive
+32-bit signed integers. Pagination uses pages from 1 through 92233720368547759
+and page sizes from 1 through 100. Location and interaction mutations commit
+through the application unit of work; ranking caches are invalidated only after
+a successful database commit.
+
+Apply migrations and run `python -m db.seed` before testing the location form.
+The default seed provides the initial administrator and the species and tag
+catalogs. Use the [demo dataset](#demo-dataset) for example locations and author
+accounts. An account with the author role can add locations via `/dodaj`.
 
 Validate the frontend with:
 
@@ -27,7 +64,6 @@ npm --prefix frontend run build
 # Deployment configuration
 
 The separate `/registracija` page submits real registrations to the Engine.
-Location browsing and interactions described above remain a client-side demo.
 
 Copy the root `.env.example` to a private `.env` on each computer. Docker Compose
 resolves the `DERIVED` section when it reads the file, including proxy addresses,
@@ -36,12 +72,17 @@ the browser origin and connection URLs for MySQL and Redis.
 
 ## Initial administrator and user schema
 
-The application migrations now include user identities and private profile fields.
+The current MySQL schema is defined by the Alembic migration chain. Its head is
+`catalog_integrity`. The [schema reference](../db/schema.sql) describes the current
+tables. Initialize or upgrade the database with Alembic.
+
 New users default to the `fisher` role and authentication version `1`. Email
 identities are normalized by trimming surrounding whitespace and converting to
-lowercase, with a database unique constraint. The user primary key is an unsigned
-BIGINT. Existing location tables are preserved by the new migration; user foreign
-keys skipped by the original location migration are not added by this change.
+lowercase, with a database unique constraint. User, location and catalog IDs
+use unsigned BIGINT. Follows link users to locations. Deleting a location
+cascades to its dependent rows, and referenced species and tags are protected
+from deletion. The comments index supports pagination by location, creation time
+and ID.
 Registration and cookie-based authentication are connected through the endpoints
 below and the frontend login screen. Registration does not sign users in; its
 confirmation links to `/prijava`.
@@ -57,13 +98,12 @@ The initial administrator has a synthetic technical profile (`System Administrat
 birth date `1970-01-01`, unspecified gender and `N/A` address fields). These are not
 personal details read from the environment.
 
-User schema and administrator seed checks are in `tests/db`. Run them only with
-`TEST_DATABASE_URL` pointing to an empty disposable MySQL database. They refuse a
-nonempty schema and clean up their own migrations afterward. From the repository
-root, using the backend Pipenv environment:
+Run the full local suite from the repository root. The runner creates disposable
+MySQL and Redis services and removes them afterward. It uses separate schemas
+for migration tests and for ordinary MySQL cases.
 
 ```sh
-python -m pytest -p no:cacheprovider tests/backend/unit/test_user_identity.py tests/backend/unit/test_registration.py tests/db
+bash scripts/test.sh
 ```
 
 ## Registration
@@ -275,7 +315,9 @@ an allowlisted local return destination, offers retry when verification is
 unavailable and denies unmatched roles. The existing `/dodaj` route admits
 only `author`; admin has no implicit bypass. Public demo pages remain public.
 The guard controls navigation UX; server role and ownership checks remain
-authoritative. Profile images and admin pages are later steps.
+authoritative. The profile-image API/UI integration and admin pages remain later
+steps; shared database-backed image processing and storage are available for
+profile and catch images.
 
 ## Private user profile
 
@@ -384,7 +426,8 @@ Run `npm --prefix frontend test`, `npm --prefix frontend run lint` and
 
 This is a partially prepared KT1 feature, not completed media integration. The
 shared image decoder/storage adapter and the `user_images` migration owned by B
-are not present. The default application deliberately returns `503 unavailable`
+are present, but are not yet composed into the profile-image service. The default
+application deliberately returns `503 unavailable`
 for authenticated image operations instead of claiming that an image was saved,
 returning an empty image, or using local files/in-memory production storage.
 The rest of the private profile remains available.
@@ -408,18 +451,18 @@ Binary responses and errors use `Cache-Control: private, no-store` and
 `X-Content-Type-Options: nosniff`.
 
 `ProfileImageService` coordinates authorization and commit. Its narrow
-`ProfileImages` consumption port is not a claim that B's shared `ImageStorage`
-signature has been agreed or implemented. To finish integration, B/A must agree
-the adaptation and compose both dependencies together:
+`ProfileImages` consumption port is separate from B's shared `ImageStorage`.
+To finish integration, compose the available media processing and user-image
+adapter into this service:
 
 - A validator `prepare(bytes) -> ProfileImage`, using B's real media processing.
 - A UoW factory, e.g. `SqlAlchemyProfileImageUnitOfWork(sessions, images_factory)`.
   The factory receives the active SQLAlchemy session and adapts B's shared
   storage to `read(user_id)`, `store(user_id, image)`, `delete(user_id) -> bool`.
   It must not commit independently or start a separate transaction.
-- B's `user_images` migration after `user_identities`, owner ID matching
+- B's existing `user_images` migration after `author_requests`, owner ID matching
   `users.id` (`BIGINT UNSIGNED`), PK/FK owner with `ON DELETE CASCADE` and the
-  agreed BLOB/metadata columns. No migration is supplied in this preparation.
+  agreed BLOB/metadata columns. This integration preparation adds no migration.
 - Pass these dependencies and the existing ranking invalidator when composing
   `ProfileImageService` in `backend/bootstrap/identity.py`.
 
@@ -443,7 +486,7 @@ Current tests cover A's use cases and transport through isolated image ports,
 real SQL/session/CSRF failure and identity checks, and mocked frontend responses.
 They do **not** demonstrate real image decoding, SQL BLOB persistence, rollback
 of image bytes, cascade removal or survival across restart. Those checks remain
-required after B's adapter/migration are delivered; KT1 item 8 stays open.
+required for the profile-image composition; KT1 item 8 stays open.
 
 ## Requesting author status
 
@@ -458,8 +501,8 @@ backend environment before using the feature. It adds `role_requests` with
 unsigned IDs, a requester FK with `ON DELETE CASCADE`, a nullable decision-maker
 FK with `ON DELETE SET NULL`, timestamps, status/reason checks, and the agreed
 status/time and user/status indexes. The application creates only `pending`
-records with no decision fields. The existing location/interaction user FKs
-remain a separate migration task; this change does not repair those older tables.
+records with no decision fields. The subsequent `location_ids_and_follows`
+migration aligns the location/interaction user FKs in the same migration chain.
 
 | Method / path under `/api/v1` | Access and response |
 | --- | --- |
@@ -580,17 +623,12 @@ In local mode, `CLIENT_PORT` is the browser-facing host port. `ENGINE_PORT`,
 the derived addresses, service listeners and health checks all use the new
 values.
 
-Start the current runtime from the repository root.
-
-```sh
-docker compose up -d --build --wait
-```
-
-For a new database with the application migrations and seed available, run
-the initialization commands explicitly before starting Engine.
+From the repository root, initialize or upgrade the database before starting
+Engine. If Engine is already running, stop it before applying migrations.
 
 ```sh
 docker compose up -d --wait db redis
+docker compose stop engine
 docker compose build engine
 docker compose run --rm --no-deps --entrypoint python engine -m alembic -c db/alembic.ini upgrade head
 docker compose run --rm --no-deps --entrypoint python engine -m db.seed
@@ -599,6 +637,74 @@ docker compose up -d --build --wait --remove-orphans
 
 Open `http://127.0.0.1:8080` with the template settings. For subsequent starts
 after initialization, run `docker compose up -d --wait`.
+
+## Demo dataset
+
+Use a dedicated demo database and enable the scenarios in the Engine's private
+`.env` before running the migration and seed commands above.
+
+```dotenv
+APP_ENV=demo
+DEMO_SEED_ENABLED=true
+DEMO_EMAIL_INBOX=drs.project.mail@gmail.com
+```
+
+Set a distinct login email and password for each account. These are app
+credentials. With the shared inbox configured, the login addresses do not need
+mailboxes. Prefer the reserved example addresses in the template. Sign in as
+administrator using the separate `ADMIN_EMAIL` and `ADMIN_PASSWORD` settings.
+
+| Account and role | Email variable and template login | Password variable and template value |
+| --- | --- | --- |
+| Ana Jovanović, author of Zemun and Ada | `DEMO_AUTHOR1_EMAIL` · `author1@demo.example.test` | `DEMO_AUTHOR1_PASSWORD` · `DemoFishingAuthor1!` |
+| Milan Petrović, author of Srebrno jezero | `DEMO_AUTHOR2_EMAIL` · `author2@demo.example.test` | `DEMO_AUTHOR2_PASSWORD` · `DemoFishingAuthor2!` |
+| Jelena Nikolić, author of Drina | `DEMO_AUTHOR3_EMAIL` · `author3@demo.example.test` | `DEMO_AUTHOR3_PASSWORD` · `DemoFishingAuthor3!` |
+| Nikola Stojanović, fisher with a pending request | `DEMO_FISHER1_EMAIL` · `fisher1@demo.example.test` | `DEMO_FISHER1_PASSWORD` · `DemoFishingFisher1!` |
+| Ivana Marković, fisher with a rejected request | `DEMO_FISHER2_EMAIL` · `fisher2@demo.example.test` | `DEMO_FISHER2_PASSWORD` · `DemoFishingFisher2!` |
+
+Configure the SMTP sender separately under [Credentials and SMTP](#credentials-and-smtp).
+With demo seeding enabled and `APP_ENV` set to `demo`, `development` or `test`,
+the SMTP envelope routes mail for those five exact login addresses to
+`DEMO_EMAIL_INBOX`. The message keeps the original sender, **To** address,
+subject and body. Other recipients and production deployments use direct SMTP
+delivery. To use Mailpit locally, set `APP_ENV=development` and leave
+`DEMO_EMAIL_INBOX` empty to see deliveries under their individual demo addresses.
+
+The demo includes four locations with illustrations, three author accounts, two
+fishers, ratings, favorites, follows, comments with images, catch records with
+optional images, and author-request history. It uses synthetic names, addresses
+and fishing records. The illustrations are placeholders.
+
+1. Sign in as Nikola. Browse `/lokacije`, filter by water type, open Zemun, and
+   inspect its ratings, favorites and comments. Post a new comment to Zemun to
+   send a notification to Ana when SMTP is configured. For local delivery,
+   use Mailpit and open its inbox.
+2. Sign in as Ana in a separate browser profile or private window. Edit an
+   owned location or create one through `/dodaj`. View the top authors ranking
+   from the application navigation.
+3. Sign in as administrator. Open statistics and generate a PDF. The seeded
+   dataset starts with 3 authors, 2 fishers, 4 locations and 6 catches,
+   including 3 carp. Values change as you exercise the demo.
+
+The seed adds rows in one transaction. Repeating it preserves ratings and
+matching fixture rows. If you change a demo password in `.env`, rerun the seed
+to apply it and invalidate the account's existing sessions. Changing a login
+email creates a new demo identity. To reuse users from a previous demo setup,
+set each email variable to that user's existing login address. To change where
+notifications arrive, update `DEMO_EMAIL_INBOX` and recreate Engine so it loads
+the new environment. This leaves the database credentials untouched.
+
+To update the scenario, edit [demo_data.py](../db/seed/demo_data.py). Its fixture
+keys connect users, locations and interactions without fixed database IDs.
+When a migration adds a required field or changes how rows are written, update
+[demo.py](../db/seed/demo.py) and run `bash scripts/test.sh` to check the seed.
+
+The current UI can show location, rating, favorite, comment, ranking and report
+flows. Catch and author-request fixtures support the existing persistence and
+reporting paths. In this checkout, the catch journal, forecast page, follow
+management, author-request decisions, account deletion, and profile-image
+upload are not wired end to end. Loading fixtures does not enqueue email or
+publish WebSocket events.
 
 ## Three-computer LAN deployment
 
@@ -635,10 +741,10 @@ REDIS_HOST=${DB_HOST}
 ```
 
 After the Data host is ready, run the same explicit initialization steps on
-Engine from the repository root when the application migrations and seed are
-available.
+Engine from the repository root.
 
 ```sh
+docker compose -f compose.app.yaml stop engine
 docker compose -f compose.app.yaml build engine
 docker compose -f compose.app.yaml run --rm --no-deps --entrypoint python engine -m alembic -c db/alembic.ini upgrade head
 docker compose -f compose.app.yaml run --rm --no-deps --entrypoint python engine -m db.seed
@@ -697,7 +803,7 @@ SMTP_FROM=dev@example.test
 From the repository root, validate the template without starting containers.
 
 ```sh
-docker compose --env-file .env.example config --quiet
+docker compose --env-file .env config --quiet
 ```
 
 On each LAN computer, validate its private `.env` with the Compose file used on

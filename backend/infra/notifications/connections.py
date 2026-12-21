@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from queue import Empty, Full, Queue
 from threading import BoundedSemaphore, Lock
-from typing import Optional
+from typing import Callable, Optional
 
 from backend.services.realtime import AUTH_REQUIRED, GOING_AWAY, TRY_AGAIN, WebSocketIdentity
 
@@ -67,10 +67,16 @@ class Connections:
                     connection.close_code = GOING_AWAY if self._stopping else TRY_AGAIN
 
     def send_to_role(self, role: str, message: str) -> None:
+        self._send(message, lambda identity: identity.role == role)
+
+    def send_to_users(self, user_ids: set[str], message: str) -> None:
+        self._send(message, lambda identity: identity.user_id in user_ids)
+
+    def _send(self, message: str, matches: Callable[[WebSocketIdentity], bool]) -> None:
         with self._lock:
             for connection in self._connections:
                 identity = connection.identity
-                if connection.close_code is not None or identity is None or identity.role != role:
+                if connection.close_code is not None or identity is None or not matches(identity):
                     continue
                 try:
                     connection._messages.put_nowait(message)

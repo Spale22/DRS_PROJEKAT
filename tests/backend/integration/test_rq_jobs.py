@@ -19,7 +19,7 @@ from backend.bootstrap.config import RedisSettings
 from backend.bootstrap.engine_health import dispatcher_is_ready
 from backend.bootstrap.jobs import JOB_HANDLERS, JobHandler
 from backend.bootstrap.redis import build_redis
-from backend.infra.redis.jobs import QUEUE_POLICIES, QueuePolicy, RqJobQueue, rq_queue
+from backend.infra.redis.jobs import RqJobQueue, rq_queue
 from backend.infra.redis.keys import redis_key
 from backend.services.job_queue import JobState, QueueName
 from backend.worker.__main__ import build_dispatcher
@@ -45,7 +45,7 @@ def _record_failure(redis, job_id, key, _behavior):
 def _dispatch_for_test():
     for name in QueueName:
         JOB_HANDLERS[name] = JobHandler(_probe_job, _record_failure)
-    QUEUE_POLICIES[QueueName.REPORTS] = QueuePolicy(300, 2, 60)
+    os.environ["RQ_REPORTS_CHILD_TIMEOUT"] = "2"
     with build_redis(RedisSettings.from_env()) as connection:
         build_dispatcher(connection).work(burst=True, dequeue_strategy=DequeueStrategy.ROUND_ROBIN)
 

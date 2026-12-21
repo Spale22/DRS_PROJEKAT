@@ -28,19 +28,22 @@ def test_full_private_profile_and_partial_patch_preserve_other_fields(session_ap
         assert user.street == "Nova ulica" and user.auth_version == 1
 
 
-@pytest.mark.parametrize("payload,status", [
-    ({}, 422), ({"role": "admin"}, 422), ({"id": "2"}, 422), ({"auth_version": 9}, 422),
-    ({"password": "secret"}, 422), ({"email": None}, 422), ({"first_name": " "}, 422),
-    ({"birth_date": "2001-02-29"}, 422), ({"birth_date": "3000-01-01"}, 422),
-    ({"birth_date": "2000-1-1"}, 422), ({"street_number": 12}, 422),
-])
-def test_profile_rejects_invalid_fields_without_partial_write(session_app, payload, status):
+def test_profile_rejects_invalid_fields_without_partial_write(session_app):
     _, client, _, _ = session_app
-    login(client)
+    assert login(client).status_code == 200
     before = client.get("/api/v1/me").json
-    response = client.patch("/api/v1/me", json={"street": "Must rollback", **payload} if payload else {}, headers=access_headers(client))
-    assert response.status_code == status
-    assert client.get("/api/v1/me").json == before
+    for payload in (
+        {}, {"role": "admin"}, {"id": "2"}, {"auth_version": 9}, {"password": "secret"},
+        {"email": None}, {"first_name": " "}, {"birth_date": "2001-02-29"},
+        {"birth_date": "3000-01-01"}, {"birth_date": "2000-1-1"}, {"street_number": 12},
+    ):
+        response = client.patch(
+            "/api/v1/me",
+            json={"street": "Must rollback", **payload} if payload else {},
+            headers=access_headers(client),
+        )
+        assert response.status_code == 422, payload
+        assert client.get("/api/v1/me").json == before, payload
 
 
 def test_profile_email_normalizes_and_conflict_rolls_back_all_changes(session_app):

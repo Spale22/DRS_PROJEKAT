@@ -35,7 +35,7 @@
 .explorer{padding-block:56px;background:#eef6f3}
 .section-heading{display:flex;justify-content:space-between;align-items:end;margin-bottom:24px}
 .sample-label{font-size:.65rem;letter-spacing:.14em;border-bottom:1px solid;padding-bottom:4px}
-.explorer-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:24px}
+.explorer-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 .search-box{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);padding:12px}
 .search-box input{flex:1;min-width:0;border:0;font:inherit;background:none}
 .filter-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
@@ -70,7 +70,8 @@
 .catch-stat{margin:auto 0;padding:24px 0;display:grid}.catch-stat strong{font:4.5rem var(--serif)}
 .catch-footer{display:flex;justify-content:space-between;border-top:1px solid;padding-top:10px;font-size:.72rem}
 .angler-footer{background:var(--ink);color:#fff;font-size:.7rem}
-@media(max-width:900px){.explorer-grid,.field-notes{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.field-notes{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:899.95px){.explorer-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.field-cards{grid-template-columns:1fr}.angler-header nav{order:3;width:100%;gap:18px}}
 .locations-main{padding:48px max(20px,calc((100% - 1240px)/2)) 64px;min-height:60vh}
 .locations-main .filter-row{margin:0}
@@ -80,7 +81,11 @@
 .location-art{background:center/cover url(https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=800),var(--mui-palette-primary-main)}
 .location-art-river{background-image:url(https://images.unsplash.com/photo-1518837695005-2083093ee35b?w=800)}
 .real-map{flex:1;min-height:420px;isolation:isolate}
-.spot-list{max-height:560px;overflow-y:auto}
+.explorer-grid>.map-panel{align-self:start;aspect-ratio:1/1}
+.explorer-grid>.map-panel .real-map{height:auto!important;min-height:0}
+@media(min-width:900px){
+  .explorer-grid>.map-panel{position:sticky;top:88px;max-height:calc(100vh - 112px)}
+}
 .spot-card,.map-panel,.forecast-card,.catch-card,.empty-spots{border-radius:18px}
 .map-panel,.spot-card{overflow:hidden}
 .spot-image,.location-art{border-radius:12px}

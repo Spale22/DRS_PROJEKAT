@@ -4,9 +4,10 @@ import os
 from multiprocessing.connection import Connection
 from typing import Callable
 
+from backend.bootstrap.config import RQ_CHILD_CLEANUP_WAIT
+
 
 LOGGER = logging.getLogger(__name__)
-CLEANUP_WAIT = 0.5
 
 
 class ChildFailed(RuntimeError):
@@ -63,10 +64,10 @@ def run_child(
         finally:
             if process.pid is not None and process.is_alive():
                 process.terminate()
-                process.join(CLEANUP_WAIT)
+                process.join(RQ_CHILD_CLEANUP_WAIT)
                 if process.is_alive():
                     process.kill()
-                    process.join(CLEANUP_WAIT)
+                    process.join(RQ_CHILD_CLEANUP_WAIT)
             if process.pid is not None:
                 if process.exitcode is None:
                     LOGGER.error("Could not reap job %s child_pid=%d", job_id, process.pid)

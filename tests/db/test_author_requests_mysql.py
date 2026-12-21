@@ -40,7 +40,8 @@ def reject_for_test(database, request_id, reason="Dopunite profil."):
 
 def test_migration_preserves_existing_users_and_data_and_has_one_head(empty_mysql):
     database, config = empty_mysql
-    assert ScriptDirectory.from_config(config).get_heads() == ["author_requests"]
+    heads = ScriptDirectory.from_config(config).get_heads()
+    assert len(heads) == 1
     with database.engine.begin() as connection:
         config.attributes["connection"] = connection
         command.upgrade(config, "user_identities")
@@ -52,6 +53,7 @@ def test_migration_preserves_existing_users_and_data_and_has_one_head(empty_mysq
         config.attributes["connection"] = connection
         connection.execute(text("INSERT INTO fish_species(name) VALUES ('Preserved species')"))
         command.upgrade(config, "head")
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == heads[0]
         assert connection.scalar(text("SELECT email FROM users WHERE id=:id"), {"id": user_id}) == "nikola@example.test"
         assert connection.scalar(text("SELECT name FROM fish_species")) == "Preserved species"
         assert connection.scalar(text("SELECT COUNT(*) FROM role_requests")) == 0
@@ -66,6 +68,7 @@ def test_migration_preserves_existing_users_and_data_and_has_one_head(empty_mysq
         assert not inspect(connection).has_table("role_requests")
         assert connection.scalar(text("SELECT COUNT(*) FROM users")) == 1
         command.upgrade(config, "head")
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == heads[0]
         assert inspect(connection).has_table("role_requests")
 
 

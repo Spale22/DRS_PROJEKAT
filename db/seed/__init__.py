@@ -1,8 +1,7 @@
 from sqlalchemy import select
 from sqlalchemy.dialects.mysql import insert
+from sqlalchemy.orm import Session
 
-from backend.bootstrap.config import Settings
-from backend.infra.persistence.database import Database, build_engine
 from backend.infra.persistence.models import FishSpecies, Tag
 
 
@@ -24,26 +23,11 @@ TAGS = (
 )
 
 
-def seed() -> None:
-    settings = Settings.from_env()
-    database = Database(build_engine(settings.database_url))
+def seed_catalogs(session: Session) -> None:
+    for name in FISH_SPECIES:
+        if session.scalar(select(FishSpecies.id).where(FishSpecies.name == name)) is None:
+            session.execute(insert(FishSpecies).values(name=name))
 
-    try:
-        with database.sessions.begin() as session:
-            for name in FISH_SPECIES:
-                existing = session.scalar(
-                    select(FishSpecies.id).where(FishSpecies.name == name)
-                )
-                if existing is None:
-                    session.execute(insert(FishSpecies).values(name=name))
-
-            for code, name in TAGS:
-                existing = session.scalar(select(Tag.id).where(Tag.code == code))
-                if existing is None:
-                    session.execute(insert(Tag).values(code=code, name=name))
-    finally:
-        database.engine.dispose()
-
-
-if __name__ == "__main__":
-    seed()
+    for code, name in TAGS:
+        if session.scalar(select(Tag.id).where(Tag.code == code)) is None:
+            session.execute(insert(Tag).values(code=code, name=name))

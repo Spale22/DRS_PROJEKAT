@@ -5,9 +5,10 @@ from rq import SimpleWorker
 from rq.serializers import JSONSerializer
 from rq.worker import DequeueStrategy
 
-from backend.bootstrap.config import Settings
+from backend.bootstrap.config import RQ_DEQUEUE_TIMEOUT, RQ_WORKER_TTL, Settings
 from backend.bootstrap.redis import build_redis
-from backend.infra.redis.jobs import QUEUE_POLICIES, rq_queue
+from backend.infra.redis.jobs import rq_queue
+from backend.services.job_queue import QueueName
 
 
 class Dispatcher(SimpleWorker):
@@ -15,15 +16,15 @@ class Dispatcher(SimpleWorker):
     def dequeue_timeout(self) -> int:
         # RQ increases the socket timeout of this dedicated connection to
         # dequeue_timeout + 10 seconds. Keep idle blocking waits short.
-        return 2
+        return RQ_DEQUEUE_TIMEOUT
 
 
 def build_dispatcher(connection: Redis) -> Dispatcher:
     return Dispatcher(
-        [rq_queue(name, connection) for name in QUEUE_POLICIES],
+        [rq_queue(name, connection) for name in QueueName],
         connection=connection,
         serializer=JSONSerializer,
-        worker_ttl=120,
+        worker_ttl=RQ_WORKER_TTL,
         log_job_description=False,
     )
 

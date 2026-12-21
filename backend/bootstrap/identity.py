@@ -1,6 +1,7 @@
 """Compose registration, credential checking and cookie sessions."""
 
 from datetime import timedelta
+from typing import Callable
 
 from flask import Blueprint, Flask
 from flask_jwt_extended import JWTManager
@@ -21,10 +22,8 @@ from backend.services.authentication import ACCESS_SECONDS, REFRESH_SECONDS, Ses
 from backend.services.realtime import EventPublisher
 from backend.api.profile import profile_blueprint
 from backend.infra.persistence.profile import SqlAlchemyProfileUnitOfWork
-from backend.infra.redis.cache import RedisCache
-from backend.infra.redis.ranking_generations import RedisRankingGenerations
 from backend.services.profile import ProfileService
-from backend.services.ranking_cache import RankingCache
+from backend.services.ranking_cache import RankingChange
 from backend.api.passwords import password_blueprint
 from backend.infra.persistence.passwords import SqlAlchemyPasswordUnitOfWork
 from backend.services.passwords import PasswordService
@@ -56,6 +55,7 @@ def build_login_service(database: Database, redis: Redis, *, hmac_secret: bytes)
 def configure_authentication(
     app: Flask, api: Blueprint, database: Database, redis: Redis, settings: AuthSettings,
     allowed_origins: tuple[str, ...], publisher: EventPublisher,
+    invalidate_ranking: Callable[[RankingChange], bool],
 ) -> None:
     app.config.update(
         JWT_SECRET_KEY=settings.secret_key, JWT_ALGORITHM="HS256", JWT_DECODE_ALGORITHMS=["HS256"],
@@ -75,16 +75,16 @@ def configure_authentication(
     app.extensions["authentication"] = authentication
     app.extensions["ws_auth"] = authentication
     profiles = ProfileService(lambda: SqlAlchemyProfileUnitOfWork(database.sessions),
-                              RankingCache(RedisCache(redis), RedisRankingGenerations(redis)).invalidate_after_commit)
+                              invalidate_ranking)
     api.register_blueprint(profile_blueprint(profiles, allowed_origins))
     requests = AuthorRequestService(lambda: SqlAlchemyAuthorRequestUnitOfWork(database.sessions), publisher)
     api.register_blueprint(author_request_blueprint(requests, allowed_origins))
     admin_requests = AdminAuthorRequestService(
         lambda: SqlAlchemyAdminAuthorRequestUnitOfWork(database.sessions), app.extensions["job_queue"],
-        RankingCache(RedisCache(redis), RedisRankingGenerations(redis)).invalidate_after_commit,
+        invalidate_ranking,
     )
     api.register_blueprint(admin_author_request_blueprint(admin_requests, allowed_origins))
-    # B's validation, shared ImageStorage and user_images migration are pending.
+    # B's media adapters are available; profile-image composition remains KT1 item 8.
     # Unconfigured image operations fail explicitly; no replacement storage is used.
     api.register_blueprint(profile_image_blueprint(ProfileImageService(), allowed_origins))
     passwords = PasswordService(lambda: SqlAlchemyPasswordUnitOfWork(database.sessions),

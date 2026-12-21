@@ -1,18 +1,19 @@
-"""Real auth/SQL checks for A's preparation; B's media storage is not integrated."""
+"""Real auth/SQL checks while profile-image storage is not yet composed."""
 
 from io import BytesIO
 from unittest.mock import MagicMock
 
 import pytest
-from sqlalchemy import inspect
+from sqlalchemy import func, inspect, select
 
 from backend.infra.persistence.profile_images import SqlAlchemyProfileImageUnitOfWork
+from backend.infra.persistence.models import UserImage
 from backend.services.authentication import CurrentUser, Unauthenticated
 from backend.services.errors import NotFound
 from test_auth_sessions_mysql import access_headers, change_user, login, session_app  # noqa: F401
 
 
-def test_missing_b_storage_fails_honestly_after_real_authentication(session_app):
+def test_unconfigured_profile_storage_fails_honestly_after_real_authentication(session_app):
     app, client, database, _ = session_app
     path = f"/api/v1/users/{app.config['TEST_USER_ID']}/image"
     assert client.get(path).status_code == 401
@@ -26,7 +27,9 @@ def test_missing_b_storage_fails_honestly_after_real_authentication(session_app)
         assert response.status_code == 503
         assert response.json["error"]["code"] == "unavailable"
         assert response.headers["Cache-Control"] == "private, no-store"
-    assert "user_images" not in inspect(database.engine).get_table_names()
+    assert "user_images" in inspect(database.engine).get_table_names()
+    with database.sessions() as session:
+        assert session.scalar(select(func.count()).select_from(UserImage)) == 0
     assert client.get("/api/v1/me").status_code == 200
     assert database.engine.pool.checkedout() == 0
 

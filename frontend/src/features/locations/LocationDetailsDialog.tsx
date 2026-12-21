@@ -1,3 +1,5 @@
+import { useState, type FormEvent } from 'react'
+import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
@@ -10,33 +12,72 @@ import Rating from '@mui/material/Rating'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import { appConfig } from '../../app/config'
+import { validationMessages } from './locationValidation'
+import type { LocationCommentRecord } from './locationsApi'
 import { LocationArtwork } from './LocationArtwork'
+import { formatCoordinates } from './locationCoordinates'
 import { difficultyLabels, tagOptions } from './locationOptions'
 import type { FishingLocation } from './locationTypes'
 
 export function LocationDetailsDialog({
   selectedLocation,
   setSelectedLocation,
-  userRatings,
   updateRating,
   favorites,
   toggleFavorite,
   comments,
-  commentText,
-  setCommentText,
+  commentsLoading,
+  commentError,
   addComment,
+  commentPage,
+  commentTotal,
+  commentPageSize,
+  setCommentPage,
+  commentSubmitting,
+  ratingSubmitting,
+  onDelete,
+  onEdit,
+  deleteSubmitting,
+  canInteract,
 }: {
   selectedLocation: FishingLocation | null
   setSelectedLocation: (location: FishingLocation | null) => void
-  userRatings: Record<string, number>
   updateRating: (locationId: string, value: number | null) => void
   favorites: string[]
   toggleFavorite: (locationId: string) => void
-  comments: Record<string, string[]>
-  commentText: string
-  setCommentText: (comment: string) => void
-  addComment: () => void
+  comments: LocationCommentRecord[]
+  commentsLoading: boolean
+  commentError: string | null
+  addComment: (title: string, body: string, image: File | null) => Promise<boolean>
+  commentPage: number
+  commentTotal: number
+  commentPageSize: number
+  setCommentPage: (page: number) => void
+  commentSubmitting: boolean
+  ratingSubmitting: boolean
+  onDelete: () => void
+  onEdit: () => void
+  deleteSubmitting: boolean
+  canInteract: boolean
 }) {
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [title, setTitle] = useState('')
+  const [body, setBody] = useState('')
+  const [image, setImage] = useState<File | null>(null)
+  const [imageInputKey, setImageInputKey] = useState(0)
+  const [imageError, setImageError] = useState('')
+
+  async function submitComment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!title.trim() || !body.trim() || imageError || commentSubmitting) return
+    if (await addComment(title.trim(), body.trim(), image)) {
+      setTitle('')
+      setBody('')
+      setImage(null)
+      setImageInputKey((key) => key + 1)
+    }
+  }
   return (
     <Dialog
       fullWidth
@@ -142,8 +183,7 @@ export function LocationDetailsDialog({
                   sx={{ mt: 2 }}
                   variant="caption"
                 >
-                  Koordinate: {selectedLocation.latitude.toFixed(3)},{' '}
-                  {selectedLocation.longitude.toFixed(3)}
+                  Koordinate: {formatCoordinates(selectedLocation.latitude, selectedLocation.longitude)}
                 </Typography>
               </Grid>
               <Grid size={{ xs: 12, md: 5 }}>
@@ -165,13 +205,15 @@ export function LocationDetailsDialog({
                       onChange={(_, value) =>
                         updateRating(selectedLocation.id, value)
                       }
-                      value={userRatings[selectedLocation.id] ?? 0}
+                      disabled={!selectedLocation.canRate || ratingSubmitting}
+                      value={selectedLocation.myRating ?? 0}
                     />
                     <Typography variant="caption">
                       {selectedLocation.ratingCount} ocena
                     </Typography>
                   </Stack>
                   <Button
+                    disabled={!canInteract || deleteSubmitting}
                     onClick={() => toggleFavorite(selectedLocation.id)}
                     sx={{ mt: 1 }}
                   >
@@ -179,42 +221,102 @@ export function LocationDetailsDialog({
                       ? '♥ U omiljenim'
                       : '♡ Dodaj u omiljene'}
                   </Button>
+                  {selectedLocation.canEdit && (
+                    <Button onClick={onEdit} sx={{ mt: 1 }}>
+                      Izmeni lokaciju
+                    </Button>
+                  )}
+                  {selectedLocation.canDelete && (
+                    <Button
+                      color="error"
+                      disabled={deleteSubmitting}
+                      onClick={() => {
+                        if (confirmDelete) {
+                          onDelete()
+                          setConfirmDelete(false)
+                        } else {
+                          setConfirmDelete(true)
+                        }
+                      }}
+                      sx={{ mt: 1 }}
+                    >
+                      {deleteSubmitting
+                        ? 'Brisanje…'
+                        : confirmDelete
+                          ? 'Potvrdi brisanje'
+                          : 'Obriši lokaciju'}
+                    </Button>
+                  )}
                 </Box>
                 <Divider sx={{ my: 2 }} />
                 <Typography sx={{ fontWeight: 750, mb: 1 }}>
                   Komentari
                 </Typography>
-                {(comments[selectedLocation.id] ?? []).map(
-                  (comment, index) => (
-                    <Typography
-                      key={`${selectedLocation.id}-${index}`}
-                      sx={{
-                        bgcolor: 'background.paper',
-                        borderRadius: 1.5,
-                        mb: 1,
-                        p: 1.25,
-                      }}
-                      variant="body2"
-                    >
-                      {comment}
+                {commentError && <Alert severity="error">{commentError}</Alert>}
+                {commentsLoading && <Typography role="status">Učitavanje komentara…</Typography>}
+                {comments.map((comment) => (
+                  <Box key={comment.id} sx={{ bgcolor: 'background.paper', borderRadius: 1.5, mb: 1, p: 1.25 }}>
+                    <Typography variant="body2">
+                      <strong>{comment.author_name}: {comment.title}</strong>
+                      <br />
+                      {comment.body}
                     </Typography>
-                  ),
+                    {comment.has_image && comment.image_url && (
+                      <Box
+                        alt={`Slika komentara korisnika ${comment.author_name}`}
+                        component="img"
+                        src={comment.image_url}
+                        sx={{ borderRadius: 1, display: 'block', mt: 1, maxHeight: 180, maxWidth: '100%' }}
+                      />
+                    )}
+                  </Box>
+                ))}
+                {commentTotal > commentPageSize && (
+                  <Stack sx={{ alignItems: 'center', flexDirection: 'row', gap: 1 }}>
+                    <Button disabled={commentPage <= 1 || commentsLoading} onClick={() => setCommentPage(commentPage - 1)}>Prethodni</Button>
+                    <Typography variant="caption">Stranica {commentPage}</Typography>
+                    <Button disabled={commentPage * commentPageSize >= commentTotal || commentsLoading} onClick={() => setCommentPage(commentPage + 1)}>Sledeći</Button>
+                  </Stack>
                 )}
-                <TextField
-                  fullWidth
-                  label="Napiši komentar"
-                  onChange={(event) => setCommentText(event.target.value)}
-                  size="small"
-                  value={commentText}
-                />
-                <Button
-                  disabled={!commentText.trim()}
-                  onClick={addComment}
-                  sx={{ mt: 1 }}
-                  variant="outlined"
-                >
-                  Dodaj komentar
-                </Button>
+                {canInteract && (
+                  <Box component="form" onSubmit={(event: FormEvent<HTMLFormElement>) => void submitComment(event)}>
+                    <TextField
+                      fullWidth required label="Naslov komentara" value={title}
+                      onChange={(event) => setTitle(event.target.value)}
+                      size="small" slotProps={{ htmlInput: { maxLength: 150 } }} sx={{ mt: 1 }}
+                    />
+                    <TextField
+                      fullWidth required multiline minRows={2} label="Tekst komentara" value={body}
+                      onChange={(event) => setBody(event.target.value)}
+                      size="small" slotProps={{ htmlInput: { maxLength: 5000 } }} sx={{ mt: 1 }}
+                    />
+                    <Button component="label" disabled={commentSubmitting} sx={{ mt: 1 }}>
+                      Izaberi sliku (opciono)
+                      <input
+                        key={imageInputKey} type="file" hidden accept="image/jpeg,image/png,image/webp"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0] ?? null
+                          setImage(file)
+                          setImageError(file && !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
+                            ? 'Dozvoljene su JPEG, PNG i WebP slike.'
+                            : file && file.size > appConfig.images.maxMiB * 1024 * 1024 ? validationMessages.imageSize : '')
+                        }}
+                      />
+                    </Button>
+                    {(image || imageError) && (
+                      <Typography color={imageError ? 'error' : 'text.secondary'} variant="caption" sx={{ display: 'block' }}>
+                        {imageError || image?.name}
+                        {image && <Button size="small" onClick={() => { setImage(null); setImageError(''); setImageInputKey((key) => key + 1) }}>Ukloni</Button>}
+                      </Typography>
+                    )}
+                    <Button
+                      disabled={!title.trim() || !body.trim() || Boolean(imageError) || commentSubmitting}
+                      sx={{ mt: 1 }} type="submit" variant="outlined"
+                    >
+                      {commentSubmitting ? 'Slanje…' : 'Dodaj komentar'}
+                    </Button>
+                  </Box>
+                )}
               </Grid>
             </Grid>
           </DialogContent>

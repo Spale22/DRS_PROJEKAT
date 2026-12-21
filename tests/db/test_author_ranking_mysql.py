@@ -1,3 +1,4 @@
+from backend.bootstrap.config import RANKING_TTL_SECONDS
 from backend.infra.persistence.author_ranking import SqlAlchemyAuthorRankings
 from backend.infra.persistence.models import Location, Rating, User
 from backend.infra.redis.keys import redis_key
@@ -68,7 +69,7 @@ def test_top_route_caches_twenty_and_report_reads_the_same_order_fresh(session_a
         for author_id in author_ids:
             add_location(session, author_id, [rater], 4)
 
-    cache = RankingCache(app.extensions["cache"], RedisRankingGenerations(redis))
+    cache = RankingCache(app.extensions["cache"], RedisRankingGenerations(redis), RANKING_TTL_SECONDS)
     ranking = AuthorRanking(SqlAlchemyAuthorRankings(database.sessions).top, cache)
     try:
         response = client.get("/api/v1/authors/top")

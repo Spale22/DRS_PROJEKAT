@@ -42,9 +42,14 @@ class CircuitOpen(Unavailable):
 
 
 class WeatherCircuitBreaker:
-    def __init__(self, store: BreakerStore, clock: Callable[[], float] = time) -> None:
+    def __init__(
+        self, store: BreakerStore, clock: Callable[[], float] = time, *,
+        failure_threshold: int = FAILURE_THRESHOLD, open_seconds: int = OPEN_SECONDS,
+    ) -> None:
         self._store = store
         self._clock = clock
+        self._failure_threshold = failure_threshold
+        self._open_seconds = open_seconds
 
     def call(self, operation: Callable[[], T]) -> T:
         """Run one validated provider call; only WeatherProviderError counts as failure."""
@@ -61,8 +66,10 @@ class WeatherCircuitBreaker:
             result = operation()
         except WeatherProviderError:
             failures = snapshot.failures + 1
-            if snapshot.state == BreakerState.HALF_OPEN or failures >= FAILURE_THRESHOLD:
-                self._store.write(BreakerSnapshot(BreakerState.OPEN, failures, self._clock() + OPEN_SECONDS))
+            if snapshot.state == BreakerState.HALF_OPEN or failures >= self._failure_threshold:
+                self._store.write(BreakerSnapshot(
+                    BreakerState.OPEN, failures, self._clock() + self._open_seconds,
+                ))
             else:
                 self._store.write(BreakerSnapshot(BreakerState.CLOSED, failures))
             raise

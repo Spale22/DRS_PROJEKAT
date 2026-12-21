@@ -1,3 +1,4 @@
+import { appConfig } from '../../app/config'
 import type {
   LocationFormErrors,
   LocationFormValues,
@@ -18,16 +19,24 @@ export const validationMessages = {
   waterTypeTooLong: 'Tip vode može imati najviše 50 karaktera.',
   latitude: 'Unesi geografsku širinu od −90 do 90.',
   longitude: 'Unesi geografsku dužinu od −180 do 180.',
-  targetSpecies: 'Unesi bar jednu ciljnu vrstu ribe.',
+  targetSpecies: 'Izaberi bar jednu ciljnu vrstu ribe.',
   durationMinutes: 'Trajanje mora biti pozitivan broj minuta.',
   recommendedFisherCount: 'Broj ribolovaca mora biti pozitivan ceo broj.',
   imageRequired: 'Slika lokacije je obavezna.',
   imageFormat: 'Dozvoljene su slike JPEG, PNG ili WebP formata.',
-  imageSize: 'Slika može imati najviše 5 MiB.',
+  imageSize: `Slika može imati najviše ${appConfig.images.maxMiB} MiB.`,
 } as const
+
+export function parseCoordinate(value: string): number | null {
+  const trimmed = value.trim()
+  if (!/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(trimmed)) return null
+  const parsed = Number(trimmed.replace(',', '.'))
+  return Number.isFinite(parsed) ? parsed : null
+}
 
 export function validateLocationForm(
   values: LocationFormValues,
+  requireImage = true,
 ): LocationFormErrors {
   const errors: LocationFormErrors = {}
 
@@ -45,32 +54,26 @@ export function validateLocationForm(
     errors.waterType = validationMessages.waterTypeTooLong
   }
 
-  const latitude = Number(values.latitude)
+  const latitude = parseCoordinate(values.latitude)
   if (
-    !values.latitude.trim() ||
-    !Number.isFinite(latitude) ||
+    latitude === null ||
     latitude < -90 ||
     latitude > 90
   ) {
     errors.latitude = validationMessages.latitude
   }
 
-  const longitude = Number(values.longitude)
+  const longitude = parseCoordinate(values.longitude)
   if (
-    !values.longitude.trim() ||
-    !Number.isFinite(longitude) ||
+    longitude === null ||
     longitude < -180 ||
     longitude > 180
   ) {
     errors.longitude = validationMessages.longitude
   }
 
-  if (
-    !values.targetSpecies
-      .split(',')
-      .some((species) => species.trim().length > 0)
-  ) {
-    errors.targetSpecies = validationMessages.targetSpecies
+  if (values.targetSpeciesIds.length === 0) {
+    errors.targetSpeciesIds = validationMessages.targetSpecies
   }
 
   const durationMinutes = Number(values.durationMinutes)
@@ -86,11 +89,11 @@ export function validateLocationForm(
     errors.recommendedFisherCount = validationMessages.recommendedFisherCount
   }
 
-  if (!values.image) {
+  if (requireImage && !values.image) {
     errors.image = validationMessages.imageRequired
-  } else if (!['image/jpeg', 'image/png', 'image/webp'].includes(values.image.type)) {
+  } else if (values.image && !['image/jpeg', 'image/png', 'image/webp'].includes(values.image.type)) {
     errors.image = validationMessages.imageFormat
-  } else if (values.image.size > 5 * 1024 * 1024) {
+  } else if (values.image && values.image.size > appConfig.images.maxMiB * 1024 * 1024) {
     errors.image = validationMessages.imageSize
   }
 

@@ -16,21 +16,31 @@ it('reads binary bytes with same-origin credentials', async () => {
   expect(fetch.mock.calls[0]).toEqual([path, expect.objectContaining({ credentials: 'same-origin', redirect: 'error' })])
 })
 
-it('shares one refresh between simultaneous JSON and binary reads', async () => {
+it('shares one refresh between simultaneous JSON, profile image and PDF reads', async () => {
   const refresh = deferred<Response>()
   let attempts = 0
   const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (url) => {
     if (String(url).endsWith('/refresh')) return refresh.promise
-    if (++attempts <= 2) return expired()
+    if (++attempts <= 3) return expired()
+    if (String(url).endsWith('/pdf')) return new Response('%PDF-1.7', { headers: { 'Content-Type': 'application/pdf' } })
     return url === path ? binary() : reply(200, { value: 1 })
   })
   vi.stubGlobal('fetch', fetch)
   const client = new ApiClient()
   const image = client.requestBlob(path), json = client.request('/api/v1/example')
+  const pdf = client.downloadPdf('/api/v1/admin/reports/1/pdf')
   await vi.waitFor(() => expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/refresh'))).toHaveLength(1))
   refresh.resolve(reply(200, { user: fisher }))
   expect((await image).size).toBe(3)
   expect(await json).toEqual({ value: 1 })
+  expect((await pdf).type).toBe('application/pdf')
+})
+
+it('rejects a non-PDF success response through the PDF-specific reader', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => binary()))
+  await expect(new ApiClient().downloadPdf('/api/v1/admin/reports/1/pdf')).rejects.toMatchObject({
+    status: 502, code: 'invalid_response',
+  })
 })
 
 it.each([403, 404, 503])('preserves structured binary HTTP errors without refreshing (%s)', async (status) => {
