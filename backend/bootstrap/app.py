@@ -10,6 +10,7 @@ from backend.api.health import health_blueprint
 from backend.api.websocket import register_websocket
 from backend.bootstrap.config import AuthSettings, Settings
 from backend.bootstrap.identity import configure_authentication, configure_identity
+from backend.bootstrap.locations import configure_locations
 from backend.bootstrap.redis import build_redis, redis_is_ready
 from backend.infra.notifications.connections import Connections
 from backend.infra.persistence.author_ranking import SqlAlchemyAuthorRankings
@@ -74,6 +75,13 @@ def create_app(
             SqlAlchemyAuthorRankings(database.sessions).top,
             RankingCache(cache, RedisRankingGenerations(redis)),
         )))
+        configure_locations(
+            api,
+            database,
+            cache,
+            app.extensions["job_queue"],
+            RedisRankingGenerations(redis),
+        )
         if configure_api is not None:
             configure_api(app, api, database)
         app.register_blueprint(api)
