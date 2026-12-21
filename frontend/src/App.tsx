@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import {
   BrowserRouter,
   Navigate,
@@ -14,8 +14,6 @@ import { ProtectedRoute } from './features/auth/ProtectedRoute'
 import { HomeContent } from './features/home/HomeContent'
 import { RegisterPage } from './features/auth/RegisterPage'
 import { ProfilePage } from './features/auth/ProfilePage'
-import { demoLocations } from './features/locations/demoLocations'
-import type { FishingLocation } from './features/locations/locationTypes'
 import LocationsAppContent from './features/locations/LocationsAppContent'
 import { RealtimeNotifications } from './features/notifications/RealtimeNotifications'
 
@@ -33,39 +31,17 @@ function pageFromPath(pathname: string): Page {
   return 'home'
 }
 
-function DemoPages({ page }: { page: Page }) {
-  const [locations, setLocations] = useState(demoLocations)
-  const [selectedLocation, setSelectedLocation] = useState<FishingLocation | null>(null)
-  const [favorites, setFavorites] = useState<string[]>([])
-
-  const toggleFavorite = (id: string) =>
-    setFavorites((current) =>
-      current.includes(id)
-        ? current.filter((favoriteId) => favoriteId !== id)
-        : [...current, id],
-    )
-
+function LocationPages({ page }: { page: Page }) {
   return (
     <>
-      {page === 'home' && (
-        <HomeContent
-          locations={locations}
-          favorites={favorites}
-          onToggleFavorite={toggleFavorite}
-          onOpenDetails={setSelectedLocation}
-        />
-      )}
-      {/* Ostaje montiran da se demo podaci ne izgube pri promeni stranice. */}
-      <ProtectedRoute enabled={page === 'create'} roles={['author']}>
+      {page === 'home' && <HomeContent />}
+      <ProtectedRoute
+        enabled={page === 'browse' || page === 'create'}
+        roles={page === 'create' ? ['author'] : ['fisher', 'author', 'admin']}
+      >
         <LocationsAppContent
           active={page === 'browse' || page === 'create'}
           page={page === 'create' ? 'create' : 'browse'}
-          locations={locations}
-          setLocations={setLocations}
-          selectedLocation={page === 'register' || page === 'login' || page === 'profile' ? null : selectedLocation}
-          setSelectedLocation={setSelectedLocation}
-          favorites={favorites}
-          toggleFavorite={toggleFavorite}
         />
       </ProtectedRoute>
     </>
@@ -90,7 +66,7 @@ function AppRoutes() {
     {page === 'login' && <LoginPage />}
     {page === 'register' && <RegisterPage />}
     {page === 'profile' && <ProtectedRoute><ProfilePage key={sessionKey} /></ProtectedRoute>}
-    <DemoPages key={sessionKey} page={page} />
+    <LocationPages key={sessionKey} page={page} />
     <AuthNotice />
   </>
 }

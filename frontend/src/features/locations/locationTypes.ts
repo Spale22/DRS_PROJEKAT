@@ -13,6 +13,7 @@ export interface FishingLocation {
   longitude: number
   waterType: string
   targetSpecies: string[]
+  targetSpeciesIds?: number[]
   recommendedSeason: string
   recommendedTimeOfDay: string
   durationMinutes: number
@@ -27,6 +28,11 @@ export interface FishingLocation {
   ratingCount: number
   favoriteCount: number
   commentCount: number
+  isFavorite?: boolean
+  myRating?: number | null
+  canEdit?: boolean
+  canDelete?: boolean
+  canRate?: boolean
 }
 
 export interface LocationFormValues {
@@ -34,7 +40,7 @@ export interface LocationFormValues {
   latitude: string
   longitude: string
   waterType: string
-  targetSpecies: string
+  targetSpeciesIds: number[]
   recommendedSeason: string
   recommendedTimeOfDay: string
   durationMinutes: string

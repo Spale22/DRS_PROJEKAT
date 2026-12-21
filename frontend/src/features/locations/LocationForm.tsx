@@ -2,9 +2,13 @@ import { useState, type ChangeEvent, type FormEvent } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
+import FormControl from '@mui/material/FormControl'
 import FormControlLabel from '@mui/material/FormControlLabel'
+import FormHelperText from '@mui/material/FormHelperText'
 import Grid from '@mui/material/Grid'
+import InputLabel from '@mui/material/InputLabel'
 import MenuItem from '@mui/material/MenuItem'
+import Select from '@mui/material/Select'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
@@ -15,13 +19,14 @@ import type {
   LocationFormErrors,
   LocationFormValues,
 } from './locationTypes'
+import type { SpeciesOption } from './locationsApi'
 
 const initialForm: LocationFormValues = {
   name: '',
   latitude: '',
   longitude: '',
   waterType: '',
-  targetSpecies: '',
+  targetSpeciesIds: [],
   recommendedSeason: '',
   recommendedTimeOfDay: '',
   durationMinutes: '',
@@ -35,10 +40,20 @@ const initialForm: LocationFormValues = {
 
 export function LocationForm({
   onSubmit,
+  speciesOptions,
+  submitting = false,
+  initialValues,
+  requireImage = true,
+  onCancel,
 }: {
-  onSubmit: (values: LocationFormValues) => void
+  onSubmit: (values: LocationFormValues) => Promise<boolean>
+  speciesOptions: SpeciesOption[]
+  submitting?: boolean
+  initialValues?: LocationFormValues
+  requireImage?: boolean
+  onCancel?: () => void
 }) {
-  const [values, setValues] = useState(initialForm)
+  const [values, setValues] = useState(() => initialValues ?? initialForm)
   const [errors, setErrors] = useState<LocationFormErrors>({})
 
   function update<K extends keyof LocationFormValues>(
@@ -53,14 +68,13 @@ export function LocationForm({
     update('image', event.target.files?.[0] ?? null)
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const nextErrors = validateLocationForm(values)
+    const nextErrors = validateLocationForm(values, requireImage)
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
 
-    onSubmit(values)
-    setValues(initialForm)
+    if (await onSubmit(values)) setValues(initialValues ?? initialForm)
   }
 
   return (
@@ -102,35 +116,59 @@ export function LocationForm({
           <TextField
             fullWidth
             error={Boolean(errors.latitude)}
-            helperText={errors.latitude ?? 'Od −90 do 90'}
+            helperText={errors.latitude ?? 'Od −90 do 90, npr. 44,812 ili 44.812'}
             label="Geografska širina"
             onChange={(event) => update('latitude', event.target.value)}
-            type="number"
+            type="text"
             value={values.latitude}
-            slotProps={{ htmlInput: { max: 90, min: -90, step: 'any' } }}
+            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
           />
         </Grid>
         <Grid size={{ xs: 12, md: 6 }}>
           <TextField
             fullWidth
             error={Boolean(errors.longitude)}
-            helperText={errors.longitude ?? 'Od −180 do 180'}
+            helperText={errors.longitude ?? 'Od −180 do 180, npr. 20,456 ili 20.456'}
             label="Geografska dužina"
             onChange={(event) => update('longitude', event.target.value)}
-            type="number"
+            type="text"
             value={values.longitude}
-            slotProps={{ htmlInput: { max: 180, min: -180, step: 'any' } }}
+            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
           />
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <TextField
-            fullWidth
-            error={Boolean(errors.targetSpecies)}
-            helperText={errors.targetSpecies ?? 'Odvoji vrste zarezom.'}
-            label="Ciljne vrste riba"
-            onChange={(event) => update('targetSpecies', event.target.value)}
-            value={values.targetSpecies}
-          />
+          <FormControl error={Boolean(errors.targetSpeciesIds)} fullWidth>
+            <InputLabel id="target-species-label">Ciljne vrste riba</InputLabel>
+            <Select
+              label="Ciljne vrste riba"
+              labelId="target-species-label"
+              multiple
+              onChange={(event) => {
+                const selected = event.target.value
+                update(
+                  'targetSpeciesIds',
+                  (typeof selected === 'string' ? selected.split(',') : selected).map(Number),
+                )
+              }}
+              renderValue={(selected) =>
+                speciesOptions
+                  .filter((species) => selected.includes(species.id))
+                  .map((species) => species.name)
+                  .join(', ')
+              }
+              value={values.targetSpeciesIds}
+            >
+              {speciesOptions.map((species) => (
+                <MenuItem key={species.id} value={species.id}>
+                  <Checkbox checked={values.targetSpeciesIds.includes(species.id)} />
+                  {species.name}
+                </MenuItem>
+              ))}
+            </Select>
+            <FormHelperText>
+              {errors.targetSpeciesIds ?? 'Izaberi jednu ili više vrsta.'}
+            </FormHelperText>
+          </FormControl>
         </Grid>
         <Grid size={{ xs: 12, md: 6 }}>
           <TextField
@@ -262,7 +300,9 @@ export function LocationForm({
             {errors.image ??
               (values.image
                 ? `${values.image.name} · ${(values.image.size / 1024).toFixed(0)} KB`
-                : 'JPEG, PNG ili WebP; najviše 5 MiB')}
+                : requireImage
+                  ? 'JPEG, PNG ili WebP; najviše 5 MiB'
+                  : 'Opciono: zamenite sliku (JPEG, PNG ili WebP; najviše 5 MiB)')}
           </Typography>
         </Grid>
       </Grid>
@@ -274,8 +314,13 @@ export function LocationForm({
           mt: 3,
         }}
       >
-        <Button size="large" type="submit" variant="contained">
-          Dodaj lokaciju u demo
+        {onCancel && (
+          <Button disabled={submitting} onClick={onCancel} size="large">
+            Otkaži
+          </Button>
+        )}
+        <Button disabled={submitting || speciesOptions.length === 0} size="large" type="submit" variant="contained">
+          {submitting ? 'Čuvanje…' : requireImage ? 'Objavi lokaciju' : 'Sačuvaj izmene'}
         </Button>
       </Stack>
     </Box>

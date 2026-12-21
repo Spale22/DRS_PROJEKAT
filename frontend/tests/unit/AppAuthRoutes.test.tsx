@@ -8,10 +8,9 @@ import { author, expired, fisher, other, reply } from './authFixtures'
 
 vi.mock('../../src/features/home/HomeContent', async () => {
   const { SiteHeader } = await import('../../src/shared/layout/SiteChrome')
-  return { HomeContent: ({ favorites, onToggleFavorite }: { favorites: string[]; onToggleFavorite: (id: string) => void }) => <>
+  return { HomeContent: () => <>
     <SiteHeader current="home" />
-    <h1>Javna početna</h1><output data-testid="favorites">{favorites.length}</output>
-    <button onClick={() => onToggleFavorite('demo')}>Demo omiljena</button>
+    <h1>Javna početna</h1>
   </> }
 })
 vi.mock('../../src/features/locations/LocationsAppContent', () => ({
@@ -52,23 +51,19 @@ it('keeps the real login form mounted when the session boundary changes on failu
   expect(screen.getByLabelText(/^Lozinka/)).toHaveValue('wrong')
 })
 
-it('resets demo user state between logout and a different login in the real app tree', async () => {
+it('allows logout and a different login in the real app tree', async () => {
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) => {
     if (String(path).endsWith('/logout')) return reply(204)
     return reply(200, { user: String(path).endsWith('/login') ? other : fisher })
   }))
   show('/')
   await screen.findByRole('button', { name: 'Odjavi se' })
-  await userEvent.click(screen.getByRole('button', { name: 'Demo omiljena' }))
-  expect(screen.getByTestId('favorites')).toHaveTextContent('1')
   await userEvent.click(screen.getByRole('button', { name: 'Odjavi se' }))
   await screen.findByRole('link', { name: 'Prijava' })
-  expect(screen.getByTestId('favorites')).toHaveTextContent('0')
   await userEvent.click(screen.getByRole('link', { name: 'Prijava' }))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Prijavi se' })).toBeEnabled())
   fireEvent.change(screen.getByLabelText(/^Imejl/), { target: { value: other.email } })
   fireEvent.change(screen.getByLabelText(/^Lozinka/), { target: { value: 'password' } })
   await userEvent.click(screen.getByRole('button', { name: 'Prijavi se' }))
   expect(await screen.findByRole('heading', { name: 'Javna početna' })).toBeVisible()
-  expect(screen.getByTestId('favorites')).toHaveTextContent('0')
 })

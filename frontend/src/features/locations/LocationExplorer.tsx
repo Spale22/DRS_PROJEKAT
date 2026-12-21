@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import Grid from '@mui/material/Grid'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { ArrowRight, Compass, Search, Waves } from 'lucide-react'
 import { LocationsMap } from '../../shared/map/LocationsMap'
 import { LocationCard } from './LocationCard'
+import { formatCoordinates } from './locationCoordinates'
 import { useFlipAnimation } from './useFlipAnimation'
 import type { FishingLocation } from './locationTypes'
 
@@ -28,6 +30,13 @@ export function LocationExplorer({
   setSearch,
   waterFilter,
   setWaterFilter,
+  total,
+  page,
+  canGoBack,
+  canGoForward,
+  onChangePage,
+  loading,
+  canInteract,
 }: {
   filteredLocations: FishingLocation[]
   favorites: string[]
@@ -39,6 +48,13 @@ export function LocationExplorer({
   setSearch: (value: string) => void
   waterFilter: string
   setWaterFilter: (value: string) => void
+  total: number
+  page: number
+  canGoBack: boolean
+  canGoForward: boolean
+  onChangePage: (page: number) => void
+  loading: boolean
+  canInteract: boolean
 }) {
   const activeLocation =
     filteredLocations.find((location) => location.id === selectedId) ??
@@ -107,11 +123,13 @@ export function LocationExplorer({
           Lokacije za istraživanje
         </Typography>
         <Typography color="text.secondary" variant="body2">
-          {filteredLocations.length} lokacija
+          {total} lokacija
         </Typography>
       </Stack>
 
-      {filteredLocations.length === 0 ? (
+      {loading ? (
+        <Alert severity="info" role="status">Učitavanje lokacija…</Alert>
+      ) : filteredLocations.length === 0 ? (
         <Alert severity="info">
           Nema lokacija koje odgovaraju pretrazi. Pokušaj sa drugim pojmom ili
           ukloni filter.
@@ -120,7 +138,7 @@ export function LocationExplorer({
         <Grid container spacing={2.5}>
           <Grid size={{ xs: 12, md: 6 }}>
             <Grid container spacing={2}>
-              {orderedLocations.slice(0, 4).map((location) => (
+              {orderedLocations.map((location) => (
                 <Grid
                   key={location.id}
                   ref={(element: HTMLDivElement | null) => {
@@ -131,6 +149,7 @@ export function LocationExplorer({
                   sx={{ willChange: 'transform' }}
                 >
                   <LocationCard
+                    canInteract={canInteract}
                     favorite={favorites.includes(location.id)}
                     location={location}
                     onSelect={() => selectCard(location)}
@@ -149,25 +168,12 @@ export function LocationExplorer({
                 position: { xs: 'relative', md: 'sticky' },
                 top: { md: 88 },
                 aspectRatio: '1 / 1',
+                maxHeight: { md: 'calc(100vh - 112px)' },
                 overflow: 'hidden',
                 '& .real-map': {
-                  position: 'absolute',
-                  inset: 0,
-                  height: '100% !important',
+                  height: 'auto !important',
                   minHeight: '0 !important',
                   width: '100%',
-                },
-                '& .map-topline': {
-                  position: 'absolute',
-                  inset: '0 0 auto',
-                  zIndex: 1000,
-                  backgroundColor: 'rgba(251,250,245,.94)',
-                },
-                '& .map-selected': {
-                  position: 'absolute',
-                  inset: 'auto 0 0',
-                  zIndex: 1000,
-                  backgroundColor: 'rgba(251,250,245,.94)',
                 },
               }}
             >
@@ -189,8 +195,7 @@ export function LocationExplorer({
                     <small>IZABRANO MESTO</small>
                     <strong>{activeLocation.name}</strong>
                     <span>
-                      {activeLocation.latitude.toFixed(3)},{' '}
-                      {activeLocation.longitude.toFixed(3)}
+                      {formatCoordinates(activeLocation.latitude, activeLocation.longitude)}
                     </span>
                   </div>
                   <button
@@ -203,33 +208,20 @@ export function LocationExplorer({
               )}
             </Box>
           </Grid>
-
-          {orderedLocations.length > 4 && (
-            <Grid size={12}>
-              <Grid container spacing={2}>
-                {orderedLocations.slice(4).map((location) => (
-                  <Grid
-                    key={location.id}
-                    ref={(element: HTMLDivElement | null) => {
-                      if (element) cardElements.current.set(location.id, element)
-                      else cardElements.current.delete(location.id)
-                    }}
-                    size={{ xs: 6, sm: 4, lg: 3 }}
-                    sx={{ willChange: 'transform' }}
-                  >
-                    <LocationCard
-                      favorite={favorites.includes(location.id)}
-                      location={location}
-                      onSelect={() => selectCard(location)}
-                      onToggleFavorite={() => onToggleFavorite(location.id)}
-                      selected={activeLocation?.id === location.id}
-                    />
-                  </Grid>
-                ))}
-              </Grid>
-            </Grid>
-          )}
         </Grid>
+      )}
+      {!loading && (total > 0 || canGoBack) && (
+        <Stack sx={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 2, mt: 3 }}>
+          <Button disabled={!canGoBack} onClick={() => onChangePage(page - 1)}>
+            Prethodna
+          </Button>
+          <Typography aria-live="polite" variant="body2">
+            Stranica {page} · {total} lokacija
+          </Typography>
+          <Button disabled={!canGoForward} onClick={() => onChangePage(page + 1)}>
+            Sledeća
+          </Button>
+        </Stack>
       )}
     </>
   )
