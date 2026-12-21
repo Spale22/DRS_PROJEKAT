@@ -422,19 +422,16 @@ self-deadlock. Changed-identity retries and stale responses are rejected; 422,
 Run `npm --prefix frontend test`, `npm --prefix frontend run lint` and
 `npm --prefix frontend run build` for the frontend checks.
 
-## Profile images — A's integration preparation
+## Profile images
 
-This is a partially prepared KT1 feature, not completed media integration. The
-shared image decoder/storage adapter and the `user_images` migration owned by B
-are present, but are not yet composed into the profile-image service. The default
-application deliberately returns `503 unavailable`
-for authenticated image operations instead of claiming that an image was saved,
-returning an empty image, or using local files/in-memory production storage.
-The rest of the private profile remains available.
+The default application composes the profile-image service with B's Pillow
+processing, session-bound `SqlAlchemyUserImages` / `ImageStorage`, the existing
+`user_images` table, and the shared ranking invalidator. Images are stored in
+MySQL as BLOBs and read independently of a browser's local preview or query cache.
 
-The prepared routes under `/api/v1` are:
+The routes under `/api/v1` are:
 
-| Method / path | Contract once B's dependencies are connected |
+| Method / path | Contract |
 | --- | --- |
 | `PUT /me/image` | Fisher/author only. Exactly one multipart `image` part, no extra fields. Confirmed commit returns `200` with `image_url: /api/v1/users/{id}/image`. |
 | `DELETE /me/image` | Fisher/author only, empty body. Idempotent removal returns `200` with `image_url: null`. |
@@ -445,26 +442,26 @@ is derived from the session. Unknown multipart fields, duplicate image parts,
 unsupported advertised image types and empty uploads are rejected. Input is
 bounded to 5 MiB, with the application's existing 6 MiB HTTP request ceiling.
 Actual format validation, decoding, re-encoding, metadata removal, and enforcing
-the 4096 × 4096 pixel limit belong to B; MIME/filename checks do not substitute for
-them. A's validated-image DTO also bounds the output type, size and dimensions.
+the 4096 × 4096 pixel limit use B's `process_image_as(content, ProfileImage)`;
+MIME/filename checks do not substitute for decoding. A's validated-image DTO also
+bounds the output type, size and dimensions.
 Binary responses and errors use `Cache-Control: private, no-store` and
 `X-Content-Type-Options: nosniff`.
 
 `ProfileImageService` coordinates authorization and commit. Its narrow
 `ProfileImages` consumption port is separate from B's shared `ImageStorage`.
-To finish integration, compose the available media processing and user-image
-adapter into this service:
+The composition in `backend/bootstrap/identity.py` supplies:
 
-- A validator `prepare(bytes) -> ProfileImage`, using B's real media processing.
-- A UoW factory, e.g. `SqlAlchemyProfileImageUnitOfWork(sessions, images_factory)`.
-  The factory receives the active SQLAlchemy session and adapts B's shared
+- `prepare(bytes) -> ProfileImage`, using B's real media processing.
+- `SqlAlchemyProfileImageUnitOfWork(sessions, images_factory)`.
+  The factory receives the active SQLAlchemy session and constructs B's
+  `SqlAlchemyUserImages(session, ProfileImage)`, adapting the shared
   storage to `read(user_id)`, `store(user_id, image)`, `delete(user_id) -> bool`.
-  It must not commit independently or start a separate transaction.
+  The adapter does not commit independently or start a separate transaction.
 - B's existing `user_images` migration after `author_requests`, owner ID matching
   `users.id` (`BIGINT UNSIGNED`), PK/FK owner with `ON DELETE CASCADE` and the
-  agreed BLOB/metadata columns. This integration preparation adds no migration.
-- Pass these dependencies and the existing ranking invalidator when composing
-  `ProfileImageService` in `backend/bootstrap/identity.py`.
+  agreed BLOB/metadata columns. This integration adds no migration.
+- The existing ranking invalidator, called after a successful author image change.
 
 Image decoding happens before the short write transaction. The SQL identity,
 role and `auth_version` are checked again with the user row locked before image
@@ -473,20 +470,25 @@ generations only after commit; a delete of an already absent image does not
 invalidate them. A failed commit must roll back B's image write too.
 
 The profile includes image loading, selection/preview, upload, removal, manual
-reload and failure states. Unavailable image reads disable edits and never show
-"no image" as a substitute for an infrastructure failure. Image bytes use the
-shared API client's new binary reader with the same refresh flight, cancellation
+reload and failure states. A selected replacement can be changed or discarded
+before saving; discarding it preserves the stored image. Unavailable reads disable
+edits and never show "no image" as a substitute for an infrastructure failure. Image bytes use the
+shared API client's binary reader with the same refresh flight, cancellation
 and session checks as JSON. Multipart boundary headers are supplied by the
 browser. A preview is explicitly unsaved; only the server's expected confirmation
 can produce a success message. The confirmed stored image is read back from the
 server, since B may transform its bytes. Preview object URLs are revoked; image
 cache keys include user and session and pending mutations abort on unmount.
 
-Current tests cover A's use cases and transport through isolated image ports,
-real SQL/session/CSRF failure and identity checks, and mocked frontend responses.
-They do **not** demonstrate real image decoding, SQL BLOB persistence, rollback
-of image bytes, cascade removal or survival across restart. Those checks remain
-required for the profile-image composition; KT1 item 8 stays open.
+Integration checks in `tests/db/test_profile_images_mysql.py` exercise the default
+application with real Pillow, MySQL, and Redis: PNG/JPEG/WebP content detection,
+metadata removal, BLOB/metadata persistence, replacement and reading through a new
+application instance, idempotent removal, invalid upload rejection, rollback after
+a flushed replacement/deletion, owner deletion cascade, current identity/role
+checks, and ranking invalidation after commit. Frontend tests cover selection,
+discarding, confirmed save/removal, and reloading from a fresh query cache with
+mocked HTTP responses. These are automated integration/component checks; the
+shared browser demonstration and deployment acceptance remain separate KT1 tasks.
 
 ## Requesting author status
 

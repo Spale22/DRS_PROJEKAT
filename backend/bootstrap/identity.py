@@ -28,7 +28,10 @@ from backend.api.passwords import password_blueprint
 from backend.infra.persistence.passwords import SqlAlchemyPasswordUnitOfWork
 from backend.services.passwords import PasswordService
 from backend.api.profile_images import profile_image_blueprint
-from backend.services.profile_images import ProfileImageService
+from backend.infra.media.images import process_image_as
+from backend.infra.persistence.profile_images import SqlAlchemyProfileImageUnitOfWork
+from backend.infra.persistence.user_images import SqlAlchemyUserImages
+from backend.services.profile_images import ProfileImage, ProfileImageService
 from backend.api.author_requests import author_request_blueprint
 from backend.infra.persistence.author_requests import SqlAlchemyAuthorRequestUnitOfWork
 from backend.services.author_requests import AuthorRequestService
@@ -84,9 +87,14 @@ def configure_authentication(
         invalidate_ranking,
     )
     api.register_blueprint(admin_author_request_blueprint(admin_requests, allowed_origins))
-    # B's media adapters are available; profile-image composition remains KT1 item 8.
-    # Unconfigured image operations fail explicitly; no replacement storage is used.
-    api.register_blueprint(profile_image_blueprint(ProfileImageService(), allowed_origins))
+    images = ProfileImageService(
+        lambda: SqlAlchemyProfileImageUnitOfWork(
+            database.sessions, lambda session: SqlAlchemyUserImages(session, ProfileImage),
+        ),
+        lambda content: process_image_as(content, ProfileImage),
+        invalidate_ranking,
+    )
+    api.register_blueprint(profile_image_blueprint(images, allowed_origins))
     passwords = PasswordService(lambda: SqlAlchemyPasswordUnitOfWork(database.sessions),
                                 PasswordVerifier().verify, hash_password, RedisSessionStore(redis), publisher)
     api.register_blueprint(password_blueprint(passwords, allowed_origins))

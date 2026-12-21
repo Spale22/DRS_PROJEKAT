@@ -92,6 +92,45 @@ it('deletes the image only after a confirmed null response', async () => {
   expect(options?.body).toBeUndefined()
 })
 
+it('can replace or discard an unsaved selection while retaining the stored image', async () => {
+  const fetch = vi.fn(async () => binary())
+  vi.stubGlobal('fetch', fetch)
+  const view = show()
+  await screen.findByRole('img', { name: 'Sačuvana profilna slika' })
+  select(new File([bytes], 'first.png', { type: 'image/png' }))
+  expect(screen.getByText('first.png — pregled pre čuvanja')).toBeVisible()
+  select(new File([bytes], 'replacement.png', { type: 'image/png' }))
+  expect(screen.queryByText('first.png — pregled pre čuvanja')).toBeNull()
+  expect(screen.getByText('replacement.png — pregled pre čuvanja')).toBeVisible()
+  expect(screen.getByRole('img', { name: 'Sačuvana profilna slika' })).toBeVisible()
+  expect(URL.revokeObjectURL).toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button', { name: 'Odustani od izbora' }))
+  expect(screen.queryByRole('img', { name: 'Pregled izabrane slike' })).toBeNull()
+  expect(screen.getByRole('img', { name: 'Sačuvana profilna slika' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Sačuvaj sliku' })).toBeDisabled()
+  expect(fetch).toHaveBeenCalledTimes(1)
+  view.unmount()
+})
+
+it('loads the persisted server image after remounting with an empty query cache', async () => {
+  let stored = false
+  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_path, options) => {
+    if (options?.method === 'PUT') { stored = true; return reply(200, { image_url: IMAGE_PATH }) }
+    return stored ? binary() : reply(404)
+  })
+  vi.stubGlobal('fetch', fetch)
+  const first = show()
+  await screen.findByText('Nemate profilnu sliku.')
+  select()
+  await userEvent.click(screen.getByRole('button', { name: 'Sačuvaj sliku' }))
+  await screen.findByRole('img', { name: 'Sačuvana profilna slika' })
+  first.unmount(); first.cache.clear()
+  show()
+  expect(await screen.findByRole('img', { name: 'Sačuvana profilna slika' })).toBeVisible()
+  expect(screen.queryByRole('img', { name: 'Pregled izabrane slike' })).toBeNull()
+  expect(fetch.mock.calls.filter(([, options]) => options?.method === 'PUT')).toHaveLength(1)
+})
+
 it.each([
   new File([bytes], 'x.svg', { type: 'image/svg+xml' }),
   new File([], 'empty.png', { type: 'image/png' }),
