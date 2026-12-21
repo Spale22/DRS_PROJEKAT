@@ -8,15 +8,19 @@ from typing import Callable, Protocol, TypeVar
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from backend.services.errors import ValidationError
+from backend.services.media import (
+    IMAGE_MIME_TYPES as SUPPORTED_IMAGE_MIME_TYPES,
+    MAX_IMAGE_BYTES,
+    MAX_IMAGE_DIMENSION,
+)
 
 
-MAX_IMAGE_BYTES = 5 * 1024 * 1024
-MAX_IMAGE_DIMENSION = 4096
-IMAGE_MIME_TYPES = {
+IMAGE_FORMAT_MIME_TYPES = {
     "JPEG": "image/jpeg",
     "PNG": "image/png",
     "WEBP": "image/webp",
 }
+IMAGE_MIME_TYPES = IMAGE_FORMAT_MIME_TYPES
 ImageT = TypeVar("ImageT")
 
 
@@ -74,7 +78,7 @@ def validate_image_input(image: ImageInput) -> None:
         )
     if len(image.content) > MAX_IMAGE_BYTES:
         raise ImageTooLargeError()
-    if image.mime_type not in IMAGE_MIME_TYPES.values():
+    if image.mime_type not in SUPPORTED_IMAGE_MIME_TYPES:
         raise ImageValidationError(
             "Slika nije ispravna.",
             {"image": "Dozvoljeni su JPEG, PNG i WebP."},
@@ -92,7 +96,7 @@ def _decode_image(content: bytes) -> tuple[Image.Image, str]:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             with Image.open(BytesIO(content)) as decoded:
-                mime_type = IMAGE_MIME_TYPES.get(decoded.format or "")
+                mime_type = IMAGE_FORMAT_MIME_TYPES.get(decoded.format or "")
                 if mime_type is None or getattr(decoded, "n_frames", 1) != 1:
                     raise ImageValidationError(
                         "Slika nije ispravna.",
