@@ -12,6 +12,12 @@ from dotenv import load_dotenv
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
 
+from backend.infra.weather.open_meteo import (
+    CONNECT_TIMEOUT, FORECAST_URL, READ_TIMEOUT, RESPONSE_BUDGET_SECONDS,
+)
+from backend.services.weather_breaker import FAILURE_THRESHOLD, OPEN_SECONDS
+from backend.services.weather_cache import WEATHER_FRESH_TTL_SECONDS, WEATHER_LAST_GOOD_TTL_SECONDS
+
 
 GUNICORN_THREADS = 24
 DEFAULT_REPORT_FONT_PATH = (
@@ -95,6 +101,45 @@ class WebSocketSettings:
 
 
 @dataclass(frozen=True)
+class WeatherSettings:
+    connect_timeout: float = CONNECT_TIMEOUT
+    read_timeout: float = READ_TIMEOUT
+    fresh_ttl_seconds: int = WEATHER_FRESH_TTL_SECONDS
+    last_good_ttl_seconds: int = WEATHER_LAST_GOOD_TTL_SECONDS
+    failure_threshold: int = FAILURE_THRESHOLD
+    open_seconds: int = OPEN_SECONDS
+
+    def __post_init__(self) -> None:
+        for name, timeout in (
+            ("WEATHER_CONNECT_TIMEOUT", self.connect_timeout),
+            ("WEATHER_READ_TIMEOUT", self.read_timeout),
+        ):
+            if not 0 < timeout <= RESPONSE_BUDGET_SECONDS:
+                raise ValueError(f"{name} must be between 0 and {RESPONSE_BUDGET_SECONDS} seconds, excluding 0.")
+        if not 0 < self.fresh_ttl_seconds < self.last_good_ttl_seconds <= 2**31 - 1:
+            raise ValueError("Weather TTLs must satisfy 0 < WEATHER_FRESH_TTL < WEATHER_STALE_TTL <= 2147483647.")
+        if not 0 < self.failure_threshold <= 2**31 - 1 or not 0 < self.open_seconds <= 2**31 - 1:
+            raise ValueError("BREAKER_FAILURE_THRESHOLD and BREAKER_OPEN_SECONDS must be positive 32-bit integers.")
+
+    @classmethod
+    def from_env(cls) -> "WeatherSettings":
+        if os.environ.get("WEATHER_API_URL", FORECAST_URL) != FORECAST_URL:
+            raise ValueError("WEATHER_API_URL must be the fixed Open-Meteo forecast URL.")
+        try:
+            values = (
+                float(os.environ.get("WEATHER_CONNECT_TIMEOUT", CONNECT_TIMEOUT)),
+                float(os.environ.get("WEATHER_READ_TIMEOUT", READ_TIMEOUT)),
+                int(os.environ.get("WEATHER_FRESH_TTL", WEATHER_FRESH_TTL_SECONDS)),
+                int(os.environ.get("WEATHER_STALE_TTL", WEATHER_LAST_GOOD_TTL_SECONDS)),
+                int(os.environ.get("BREAKER_FAILURE_THRESHOLD", FAILURE_THRESHOLD)),
+                int(os.environ.get("BREAKER_OPEN_SECONDS", OPEN_SECONDS)),
+            )
+        except ValueError:
+            raise ValueError("Weather timeouts, TTLs and breaker settings must be numeric.") from None
+        return cls(*values)
+
+
+@dataclass(frozen=True)
 class AuthSettings:
     secret_key: str = field(repr=False)
     cookie_secure: bool = False
@@ -134,6 +179,7 @@ class Settings:
     websocket: WebSocketSettings = field(default_factory=WebSocketSettings)
     auth: Optional[AuthSettings] = None
     report_font_path: Path = DEFAULT_REPORT_FONT_PATH
+    weather: WeatherSettings = field(default_factory=WeatherSettings)
 
     def __post_init__(self) -> None:
         if not 1 <= self.ws_max_connections < GUNICORN_THREADS:
@@ -171,4 +217,5 @@ class Settings:
         return cls(
             url, RedisSettings.from_env(), log_level, origins, ws_max_connections,
             report_font_path=Path(os.environ.get("REPORT_FONT_PATH") or DEFAULT_REPORT_FONT_PATH),
+            weather=WeatherSettings.from_env(),
         )

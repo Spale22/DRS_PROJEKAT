@@ -21,6 +21,7 @@ LOCATION_TAG_CODES = frozenset(
     }
 )
 MAX_STORED_INTEGER = 2**31 - 1
+COORDINATE_PRECISION = Decimal("0.000001")
 
 
 class LocationValidationError(ValueError):
@@ -103,6 +104,10 @@ class LocationDetails:
 
         if errors:
             raise LocationValidationError(errors)
+
+        # Compare and store coordinates at the database scale after checking the original values.
+        object.__setattr__(self, "latitude", self.latitude.quantize(COORDINATE_PRECISION))
+        object.__setattr__(self, "longitude", self.longitude.quantize(COORDINATE_PRECISION))
 
     @staticmethod
     def _validate_text(

@@ -137,6 +137,13 @@ def test_location_api_persistence_authorization_filters_and_image_cascades(user_
     identity.user = CurrentUser(str(author_id), "author", "session", 1)
     assert client.patch(f"/api/v1/locations/{location_id}", json={"name": "Changed"}).status_code == 200
     assert client.get(f"/api/v1/locations/{location_id}").get_json()["location"]["name"] == "Changed"
+    rejected = client.patch(f"/api/v1/locations/{location_id}", json={
+        "latitude": "90.0000004", "longitude": "-180.0000004",
+    })
+    assert rejected.status_code == 422
+    unchanged = client.patch(f"/api/v1/locations/{location_id}", json={"latitude": "44.8123454"})
+    assert unchanged.status_code == 200
+    assert unchanged.get_json()["location"]["latitude"] == 44.812345
     with user_database.sessions() as session:
         assert session.get(Location, int(location_id)).weather_revision == 1
     response = client.patch(f"/api/v1/locations/{location_id}", json={"latitude": 44.912345})

@@ -17,6 +17,7 @@ from backend.infra.notifications.connections import Connections
 from backend.infra.persistence.author_ranking import SqlAlchemyAuthorRankings
 from backend.infra.persistence.catch_queries import SqlAlchemyCatchQueries
 from backend.infra.persistence.database import Database, build_engine
+from backend.infra.persistence.followers import SqlAlchemyFollowers
 from backend.infra.persistence.report_statistics import SqlAlchemySiteStatistics
 from backend.infra.redis.cache import RedisCache
 from backend.infra.redis.jobs import RqJobQueue
@@ -60,6 +61,8 @@ def create_app(
         job_queue = RqJobQueue(redis, logger=app.logger)
         app.extensions["job_queue"] = job_queue
         connections = Connections(settings.ws_max_connections, ws.queue_size)
+        if list_follower_ids is None:
+            list_follower_ids = SqlAlchemyFollowers(database.sessions).list_follower_ids
         app.extensions["ws_listener"] = RedisEventListener(
             redis, connections, app.logger, ws, list_follower_ids=list_follower_ids,
         )

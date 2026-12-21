@@ -130,11 +130,16 @@ class WeatherCacheService:
         locks: WeatherLockStore,
         jobs: JobQueue,
         writer: WeatherForecastWriter,
+        *,
+        fresh_ttl_seconds: int = WEATHER_FRESH_TTL_SECONDS,
+        last_good_ttl_seconds: int = WEATHER_LAST_GOOD_TTL_SECONDS,
     ) -> None:
         self._cache = cache
         self._locks = locks
         self._jobs = jobs
         self._writer = writer
+        self._fresh_ttl_seconds = fresh_ttl_seconds
+        self._last_good_ttl_seconds = last_good_ttl_seconds
 
     def snapshot(self, location_id: int, revision: int) -> WeatherCacheSnapshot:
         return self._read_snapshot(location_id, revision)
@@ -171,8 +176,8 @@ class WeatherCacheService:
                 weather_key(location_id, revision, "fresh"),
                 weather_key(location_id, revision, "last_good"),
                 payload,
-                fresh_ttl_seconds=WEATHER_FRESH_TTL_SECONDS,
-                last_good_ttl_seconds=WEATHER_LAST_GOOD_TTL_SECONDS,
+                fresh_ttl_seconds=self._fresh_ttl_seconds,
+                last_good_ttl_seconds=self._last_good_ttl_seconds,
             )
             return True
         except CacheUnavailable:

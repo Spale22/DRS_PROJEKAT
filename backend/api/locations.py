@@ -30,8 +30,8 @@ class LocationSchema(Schema):
         unknown = RAISE
 
     name = fields.String(required=True)
-    latitude = fields.Decimal(required=True, as_string=True, places=6)
-    longitude = fields.Decimal(required=True, as_string=True, places=6)
+    latitude = fields.Decimal(required=True, as_string=True)
+    longitude = fields.Decimal(required=True, as_string=True)
     water_type = fields.String(required=True)
     target_species_ids = fields.List(fields.Integer(strict=True), required=True)
     recommended_season = fields.String(required=True)
