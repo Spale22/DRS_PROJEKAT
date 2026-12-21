@@ -12,12 +12,12 @@ from rq.results import Result
 from rq.serializers import JSONSerializer
 from rq.worker import DequeueStrategy
 
-from backend.bootstrap.config import RedisSettings, WeatherSettings
+from backend.bootstrap.config import JobSettings, RedisSettings, WeatherSettings
 from backend.bootstrap.jobs import JOB_HANDLERS, JobHandler
 from backend.bootstrap.redis import build_redis
 from backend.bootstrap.weather_jobs import build_weather_cache
 from backend.infra.persistence.models import Location
-from backend.infra.redis.jobs import QUEUE_POLICIES, QueuePolicy, RqJobQueue, rq_queue
+from backend.infra.redis.jobs import RqJobQueue, rq_queue
 from backend.infra.redis.keys import redis_key
 from backend.infra.redis.weather_breaker import RedisBreakerStore
 from backend.services.job_queue import JobState, QueueName
@@ -67,7 +67,7 @@ def _run_with_controlled_provider(resources, location_id, revision, reserved_id)
 def _dispatch_weather_probe():
     production_handler = JOB_HANDLERS[QueueName.WEATHER]
     JOB_HANDLERS[QueueName.WEATHER] = JobHandler(_run_with_controlled_provider, production_handler.on_failure)
-    QUEUE_POLICIES[QueueName.WEATHER] = QueuePolicy(120, 5, 30)
+    os.environ["RQ_WEATHER_CHILD_TIMEOUT"] = "5"
     with build_redis(RedisSettings.from_env()) as redis:
         build_dispatcher(redis).work(burst=True, dequeue_strategy=DequeueStrategy.ROUND_ROBIN)
 
@@ -80,7 +80,6 @@ def rq_redis(user_database, monkeypatch):
     for name, value in {
         "REDIS_URL": redis_url,
         "DATABASE_URL": user_database.engine.url.render_as_string(hide_password=False),
-        "WEATHER_API_URL": "https://api.open-meteo.com/v1/forecast",
         "WEATHER_CONNECT_TIMEOUT": "1.5",
         "WEATHER_READ_TIMEOUT": "4",
         "WEATHER_FRESH_TTL": "120",
@@ -98,7 +97,7 @@ def rq_redis(user_database, monkeypatch):
 
 def test_weather_cache_and_job_service_through_dispatcher(user_database, rq_redis):
     breaker_key = redis_key("weather:breaker")
-    cache = build_weather_cache(rq_redis, WeatherSettings.from_env())
+    cache = build_weather_cache(rq_redis, WeatherSettings.from_env(), JobSettings.from_env())
     queue = rq_queue(QueueName.WEATHER, rq_redis)
     cases = (
         ("success", b"success", JobState.FINISHED),

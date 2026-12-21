@@ -6,9 +6,7 @@ from backend.api.locations import locations_blueprint
 from backend.infra.media.images import process_image
 from backend.infra.persistence.database import Database
 from backend.infra.persistence.locations import SqlAlchemyLocationsUnitOfWork
-from backend.infra.redis.cache import RedisCache
 from backend.infra.redis.jobs import RqJobQueue
-from backend.infra.redis.ranking_generations import RedisRankingGenerations
 from backend.services.email_queue import commit_and_enqueue_email
 from backend.services.locations import LocationService
 from backend.services.mail import EmailKind
@@ -18,11 +16,9 @@ from backend.services.ranking_cache import RankingCache
 def configure_locations(
     api: Blueprint,
     database: Database,
-    cache: RedisCache,
     queue: RqJobQueue,
-    generations: RedisRankingGenerations,
+    ranking_cache: RankingCache,
 ) -> LocationService:
-    ranking_cache = RankingCache(cache, generations)
     service = LocationService(
         lambda: SqlAlchemyLocationsUnitOfWork(database.sessions),
         process_image=process_image,

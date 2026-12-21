@@ -2,7 +2,7 @@
 
 import os
 
-from backend.bootstrap.config import database_url
+from backend.bootstrap.config import DatabaseSettings, database_url
 from backend.infra.persistence.database import Database, build_engine
 from db.seed import seed as seed_catalogs
 from db.seed.users import AdminCredentials, seed_admin
@@ -12,7 +12,7 @@ def main() -> None:
     # database_url loads the existing local .env convention before reading credentials.
     url = database_url()
     credentials = AdminCredentials.from_env(os.environ)
-    engine = build_engine(url)
+    engine = build_engine(url, settings=DatabaseSettings.from_env())
     try:
         with Database(engine).sessions.begin() as session:
             seed_admin(session, credentials)

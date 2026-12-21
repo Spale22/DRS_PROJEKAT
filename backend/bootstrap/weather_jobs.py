@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from redis import Redis
 
-from backend.bootstrap.config import WeatherSettings
+from backend.bootstrap.config import JobSettings, WeatherSettings
 from backend.infra.persistence.weather_locations import SqlAlchemyWeatherLocations
 from backend.infra.redis.cache import RedisCache
 from backend.infra.redis.jobs import RqJobQueue
@@ -20,19 +20,20 @@ if TYPE_CHECKING:
     from backend.bootstrap.jobs import JobResources
 
 
-def build_weather_cache(redis: Redis, settings: WeatherSettings) -> WeatherCacheService:
+def build_weather_cache(
+    redis: Redis, settings: WeatherSettings, jobs: JobSettings,
+) -> WeatherCacheService:
     return WeatherCacheService(
-        RedisCache(redis), RedisWeatherLockStore(redis), RqJobQueue(redis),
+        RedisCache(redis), RedisWeatherLockStore(redis), RqJobQueue(redis, settings=jobs),
         RedisWeatherForecastWriter(redis),
-        fresh_ttl_seconds=settings.fresh_ttl_seconds,
-        last_good_ttl_seconds=settings.last_good_ttl_seconds,
+        settings.cache,
     )
 
 
 def run_weather_job(resources: JobResources, location_id: int, revision: int, reserved_id: str) -> None:
     if reserved_id != resources.job_id:
         raise ValueError("Weather reservation does not match the RQ job ID.")
-    settings = resources.weather
+    settings = resources.settings.weather
     forecast = FishingForecastService(
         OpenMeteoWeatherProvider(
             connect_timeout=settings.connect_timeout, read_timeout=settings.read_timeout,
@@ -46,11 +47,11 @@ def run_weather_job(resources: JobResources, location_id: int, revision: int, re
     WeatherJobService(
         SqlAlchemyWeatherLocations(resources.database.sessions),
         forecast,
-        build_weather_cache(resources.redis, settings),
+        build_weather_cache(resources.redis, settings, resources.settings.jobs),
     ).run(location_id, revision, resources.job_id)
 
 
 def handle_weather_failure(redis: Redis, job_id: str, location_id: int, revision: int, reserved_id: str) -> None:
     if reserved_id == job_id:
-        cache = build_weather_cache(redis, WeatherSettings.from_env())
+        cache = build_weather_cache(redis, WeatherSettings.from_env(), JobSettings.from_env())
         record_weather_failure(cache, location_id, revision, job_id)

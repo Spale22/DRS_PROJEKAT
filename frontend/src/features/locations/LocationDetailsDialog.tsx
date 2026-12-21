@@ -12,6 +12,8 @@ import Rating from '@mui/material/Rating'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import { appConfig } from '../../app/config'
+import { validationMessages } from './locationValidation'
 import type { LocationCommentRecord } from './locationsApi'
 import { LocationArtwork } from './LocationArtwork'
 import { formatCoordinates } from './locationCoordinates'
@@ -297,7 +299,7 @@ export function LocationDetailsDialog({
                           setImage(file)
                           setImageError(file && !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
                             ? 'Dozvoljene su JPEG, PNG i WebP slike.'
-                            : file && file.size > 5 * 1024 * 1024 ? 'Slika može imati najviše 5 MiB.' : '')
+                            : file && file.size > appConfig.images.maxMiB * 1024 * 1024 ? validationMessages.imageSize : '')
                         }}
                       />
                     </Button>

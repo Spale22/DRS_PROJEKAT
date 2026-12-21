@@ -8,7 +8,9 @@ from sqlalchemy import delete
 
 from backend.infra.persistence.catch_queries import SqlAlchemyCatchQueries
 from backend.infra.persistence.models import Catch, CatchImage, FishSpecies, Location, Rating, User
+from backend.infra.persistence.report_statistics import SqlAlchemySiteStatistics
 from backend.services.catch_queries import LocationCatchCount, SpeciesCatchCount
+from backend.services.report_statistics import SiteStatistics, read_catch_statistics
 from test_catches_mysql import TEST_IMAGE
 from test_users import profile
 
@@ -185,6 +187,10 @@ def test_records_and_counts_reflect_committed_updates_deletion_and_rollback(
 
 def test_empty_database_returns_empty_aggregates_and_no_records(user_database):
     queries = SqlAlchemyCatchQueries(user_database.sessions)
+    assert SqlAlchemySiteStatistics(user_database.sessions).read() == SiteStatistics(0, 0, 0)
+    catches = read_catch_statistics(queries)
+    assert catches.total_catches == 0
+    assert catches.most_common_species is None
     assert queries.get_record(1) is None
     assert queries.get_author_location_record(1) is None
     assert queries.count() == 0

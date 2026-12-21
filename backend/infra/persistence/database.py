@@ -1,21 +1,22 @@
-from typing import Optional
-
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine, URL
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 
-def build_engine(url: URL, *, query_timeout: Optional[int] = 5) -> Engine:
+from backend.bootstrap.config import DatabaseSettings
+
+
+def build_engine(url: URL, *, settings: DatabaseSettings = DatabaseSettings()) -> Engine:
     return create_engine(
         url,
         isolation_level="READ COMMITTED",
         pool_pre_ping=True,
-        pool_timeout=1,
+        pool_timeout=settings.pool_timeout,
         connect_args={
-            "connection_timeout": 1,
-            "read_timeout": query_timeout,
-            "write_timeout": query_timeout,
+            "connection_timeout": settings.connect_timeout,
+            "read_timeout": settings.read_timeout,
+            "write_timeout": settings.write_timeout,
         },
         hide_parameters=True,
     )

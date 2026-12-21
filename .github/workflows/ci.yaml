@@ -10,29 +10,16 @@ permissions:
   contents: read
 
 env:
-  JWT_SECRET_KEY: ci-only-signing-key-at-least-32-bytes
-  MYSQL_DATABASE: fishing_ci
-  MYSQL_USER: fishing_ci
-  MYSQL_PASSWORD: ci-only-mysql-password
-  MYSQL_ROOT_PASSWORD: ci-only-root-password
-  DATABASE_URL: mysql+mysqlconnector://fishing_ci:ci-only-mysql-password@db:3306/fishing_ci
-  DB_BIND_IP: 127.0.0.1
-  REDIS_PASSWORD: ci-only-redis-password
-  REDIS_URL: redis://:ci-only-redis-password@redis:6379/0
-  REDIS_BIND_IP: 127.0.0.1
+  DRS_TEST_PREBUILT: "1"
 
 jobs:
   backend:
     runs-on: ubuntu-latest
-    env:
-      COMPOSE_PROJECT_NAME: backend-ci
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
       - uses: docker/setup-buildx-action@v4
-
       - name: Build backend test image from locked dependencies
         uses: docker/build-push-action@v7
         with:
@@ -40,23 +27,9 @@ jobs:
           file: backend/Dockerfile
           target: test
           load: true
-          tags: drs-backend-test:latest
+          tags: drs-ci-tests:local
           cache-from: type=gha,scope=backend
           cache-to: type=gha,scope=backend,mode=max,ignore-error=true
-
-      - name: Start the backend test database and Redis
-        run: docker compose up -d --wait --wait-timeout 120 db redis
-
-      - name: Test backend with isolated MySQL and Redis
-        env:
-          TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
-        run: |
-          docker run --rm --network "${COMPOSE_PROJECT_NAME}_default" \
-            -e TEST_DATABASE_URL -e TEST_REDIS_URL="$REDIS_URL" \
-            -v "${PWD}/tests/backend:/app/tests/backend:ro" \
-            -v "${PWD}/frontend/nginx.conf:/app/frontend/nginx.conf:ro" \
-            drs-backend-test python -m pytest -p no:cacheprovider tests/backend
-
       - name: Build Engine runtime image
         uses: docker/build-push-action@v7
         with:
@@ -64,101 +37,55 @@ jobs:
           file: backend/Dockerfile
           target: runtime
           load: true
-          tags: ${{ env.COMPOSE_PROJECT_NAME }}-backend:local
-
-      - name: Verify Engine container health and lifecycle
-        run: bash tests/backend/engine_smoke.sh
-
-      - name: Show backend service logs on failure
-        if: failure()
-        run: docker compose logs engine db redis
-
-      - name: Clean up backend containers
-        if: always()
-        run: docker compose down --volumes
+          tags: drs-ci-backend:local
+      - name: Test backend with isolated MySQL and Redis
+        run: bash scripts/test.sh backend
 
   database:
     runs-on: ubuntu-latest
-    env:
-      COMPOSE_PROJECT_NAME: database-ci
-      ADMIN_EMAIL: admin@example.test
-      ADMIN_PASSWORD: ci-only-admin-password
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
       - uses: docker/setup-buildx-action@v4
-        if: hashFiles('db/migrations/env.py') != ''
-
-      - name: Build migration image
-        if: hashFiles('db/migrations/env.py') != ''
+      - name: Build Python test image from locked dependencies
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: backend/Dockerfile
+          target: database-test
+          load: true
+          tags: drs-ci-tests:local
+          cache-from: type=gha,scope=backend
+      - name: Build migration and seed image
         uses: docker/build-push-action@v7
         with:
           context: .
           file: backend/Dockerfile
           target: runtime
           load: true
-          tags: ${{ env.COMPOSE_PROJECT_NAME }}-backend:local
-          cache-from: type=gha,scope=backend
-
-      - name: Start MySQL and wait for an authenticated SQL healthcheck
-        run: docker compose up -d --wait --wait-timeout 120 db
-
-      - name: Upgrade the empty database and seed it when available
-        if: hashFiles('db/migrations/env.py') != ''
-        run: |
-          docker compose run --rm --no-deps -T --entrypoint sh engine -ec '
-            python -m alembic -c db/alembic.ini upgrade head
-            if [ -f db/seed/__main__.py ]; then
-              python -m db.seed
-            fi
-          '
-
-      - name: Show MySQL logs on failure
-        if: failure()
-        run: docker compose logs db
-
-      - name: Clean up the test database and volume
-        if: always()
-        run: docker compose down --volumes
+          tags: drs-ci-backend:local
+      - name: Test database and verify migrations and seed with isolated MySQL
+        run: bash scripts/test.sh database
 
   frontend:
     runs-on: ubuntu-latest
-    env:
-      COMPOSE_PROJECT_NAME: frontend-ci
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
-      - name: Validate Compose configurations
-        run: |
-          docker compose --env-file .env.example config --quiet
-          docker compose --env-file .env.example --profile dev config --quiet
-          CLIENT_BIND_IP=127.0.0.1 ENGINE_UPSTREAM=192.0.2.20:8000 \
-            docker compose -f compose.client.yaml config --quiet
-          DATABASE_URL=mysql+mysqlconnector://fishing_ci:ci-only-mysql-password@192.0.2.10:3306/fishing_ci \
-            REDIS_URL=redis://:ci-only-redis-password@192.0.2.10:6379/0 \
-            ENGINE_BIND_IP=127.0.0.1 \
-            docker compose -f compose.app.yaml config --quiet
-          docker compose -f compose.data.yaml config --quiet
-
       - uses: docker/setup-buildx-action@v4
-
-      - name: Lint, type-check and build frontend image
+      - name: Run Vitest, lint, type-check and build Client from one install
         uses: docker/build-push-action@v7
         with:
           context: frontend
-          build-args: RUN_LINT=true
+          build-args: |
+            RUN_LINT=true
+            RUN_TESTS=true
           load: true
-          tags: ${{ env.COMPOSE_PROJECT_NAME }}-client:latest
+          tags: drs-ci-client:local
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,scope=frontend,mode=max,ignore-error=true
-
-      - name: Check Nginx configuration
-        run: docker compose run --rm --no-deps -T client nginx -t
-
-      - name: Clean up frontend containers
-        if: always()
-        run: docker compose down --volumes
+          no-cache-filters: build
+      - name: Validate Compose and Nginx
+        run: bash scripts/test.sh frontend

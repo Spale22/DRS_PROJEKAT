@@ -7,6 +7,7 @@ import pytest
 from backend.domain.weather import calculate_suitability
 from backend.services.cache import CacheUnavailable
 from backend.services.weather_breaker import CircuitOpen, WeatherProviderError
+from backend.bootstrap.config import DEFAULT_WEATHER_CACHE
 from backend.services.weather_cache import WeatherCacheService, WeatherForecastWriter, weather_key
 from backend.services.weather_forecast import FishingDay, FishingForecast, FishingForecastService
 from backend.services.weather_job import (
@@ -68,7 +69,7 @@ def job():
 
     writer = Mock(spec=WeatherForecastWriter)
     writer.store.side_effect = store_forecast
-    service_cache = WeatherCacheService(cache, Mock(), Mock(), writer)
+    service_cache = WeatherCacheService(cache, Mock(), Mock(), writer, DEFAULT_WEATHER_CACHE)
     service = WeatherJobService(locations, forecast, service_cache, clock=lambda: NOW)
     return SimpleNamespace(
         locations=locations, forecast=forecast, cache=cache, writer=writer,

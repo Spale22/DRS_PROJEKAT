@@ -2,6 +2,8 @@ from datetime import date
 
 import pytest
 from alembic import command
+from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from sqlalchemy import func, inspect, select, text
 from sqlalchemy.exc import DatabaseError, IntegrityError
 
@@ -22,6 +24,15 @@ def profile(**changes):
     )
     values.update(changes)
     return values
+
+
+def test_alembic_upgrades_using_an_injected_connection(empty_mysql):
+    database, config = empty_mysql
+    with database.engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "head")
+        actual_heads = MigrationContext.configure(connection).get_current_heads()
+    assert set(actual_heads) == set(ScriptDirectory.from_config(config).get_heads())
 
 
 def test_user_revision_preserves_existing_location_schema_and_can_be_reapplied(empty_mysql):

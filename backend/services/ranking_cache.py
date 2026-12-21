@@ -6,7 +6,6 @@ from typing import Callable, Protocol, Tuple
 from backend.services.cache import Cache, CacheUnavailable
 
 LOGGER = logging.getLogger(__name__)
-RANKING_TTL_SECONDS = 300
 
 
 class Ranking(str, Enum):
@@ -42,9 +41,10 @@ def affected_rankings(change: RankingChange) -> Tuple[Ranking, ...]:
 
 
 class RankingCache:
-    def __init__(self, cache: Cache, generations: RankingGenerations) -> None:
+    def __init__(self, cache: Cache, generations: RankingGenerations, ttl_seconds: int) -> None:
         self._cache = cache
         self._generations = generations
+        self._ttl_seconds = ttl_seconds
 
     def get_or_load(self, ranking: Ranking, load: Callable[[], bytes]) -> bytes:
         """Load serialized DTO bytes; loader must start SQL read after generation capture."""
@@ -60,7 +60,7 @@ class RankingCache:
 
         value = load()
         try:
-            self._cache.set(key, value, ttl_seconds=RANKING_TTL_SECONDS)
+            self._cache.set(key, value, ttl_seconds=self._ttl_seconds)
         except CacheUnavailable:
             LOGGER.warning("Ranking cache fill failed: %s", ranking.value)
         return value

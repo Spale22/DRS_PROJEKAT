@@ -5,6 +5,7 @@ import os
 import pytest
 from sqlalchemy import func, select
 
+from backend.bootstrap.config import RANKING_TTL_SECONDS
 from backend.bootstrap.config import RedisSettings
 from backend.bootstrap.redis import build_redis
 from backend.infra.persistence.models import Favorite, Location, Rating, User
@@ -42,7 +43,7 @@ def test_ranking_cache_after_committed_location_rating_and_favorite_writes(
         author_id, fisher_id = author.id, fisher.id
 
     generations = RedisRankingGenerations(ranking_redis)
-    cache = RankingCache(RedisCache(ranking_redis), generations)
+    cache = RankingCache(RedisCache(ranking_redis), generations, RANKING_TTL_SECONDS)
     loads = dict.fromkeys(Ranking, 0)
 
     def load(ranking):

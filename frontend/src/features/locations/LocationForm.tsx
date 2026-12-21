@@ -12,6 +12,7 @@ import Select from '@mui/material/Select'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import { appConfig } from '../../app/config'
 import { difficultyLabels, tagOptions } from './locationOptions'
 import { validateLocationForm } from './locationValidation'
 import type {
@@ -301,8 +302,8 @@ export function LocationForm({
               (values.image
                 ? `${values.image.name} · ${(values.image.size / 1024).toFixed(0)} KB`
                 : requireImage
-                  ? 'JPEG, PNG ili WebP; najviše 5 MiB'
-                  : 'Opciono: zamenite sliku (JPEG, PNG ili WebP; najviše 5 MiB)')}
+                  ? `JPEG, PNG ili WebP; najviše ${appConfig.images.maxMiB} MiB`
+                  : `Opciono: zamenite sliku (JPEG, PNG ili WebP; najviše ${appConfig.images.maxMiB} MiB)`)}
           </Typography>
         </Grid>
       </Grid>

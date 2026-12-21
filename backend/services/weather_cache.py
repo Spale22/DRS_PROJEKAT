@@ -9,14 +9,17 @@ from uuid import uuid4
 from backend.services.cache import Cache, CacheUnavailable
 from backend.services.job_queue import JobQueue, JobState, QueueName, QueueUnavailable
 
-WEATHER_FRESH_TTL_SECONDS = 1800
-WEATHER_LAST_GOOD_TTL_SECONDS = 172800
-WEATHER_JOB_POINTER_TTL_SECONDS = 600
-WEATHER_LOCK_TTL_SECONDS = 10
-WEATHER_RETRY_COOLDOWN_SECONDS = 30
-WEATHER_ENQUEUE_MIN_LEASE_SECONDS = 5
-
 _ACTIVE_JOB_STATES = (JobState.QUEUED, JobState.STARTED)
+
+
+@dataclass(frozen=True)
+class WeatherCachePolicy:
+    fresh_ttl_seconds: int
+    last_good_ttl_seconds: int
+    job_pointer_ttl_seconds: int
+    lock_ttl_seconds: int
+    retry_cooldown_seconds: int
+    min_enqueue_lease_seconds: int
 
 
 class WeatherCacheState(str, Enum):
@@ -130,16 +133,13 @@ class WeatherCacheService:
         locks: WeatherLockStore,
         jobs: JobQueue,
         writer: WeatherForecastWriter,
-        *,
-        fresh_ttl_seconds: int = WEATHER_FRESH_TTL_SECONDS,
-        last_good_ttl_seconds: int = WEATHER_LAST_GOOD_TTL_SECONDS,
+        policy: WeatherCachePolicy,
     ) -> None:
         self._cache = cache
         self._locks = locks
         self._jobs = jobs
         self._writer = writer
-        self._fresh_ttl_seconds = fresh_ttl_seconds
-        self._last_good_ttl_seconds = last_good_ttl_seconds
+        self._policy = policy
 
     def snapshot(self, location_id: int, revision: int) -> WeatherCacheSnapshot:
         return self._read_snapshot(location_id, revision)
@@ -176,8 +176,8 @@ class WeatherCacheService:
                 weather_key(location_id, revision, "fresh"),
                 weather_key(location_id, revision, "last_good"),
                 payload,
-                fresh_ttl_seconds=self._fresh_ttl_seconds,
-                last_good_ttl_seconds=self._last_good_ttl_seconds,
+                fresh_ttl_seconds=self._policy.fresh_ttl_seconds,
+                last_good_ttl_seconds=self._policy.last_good_ttl_seconds,
             )
             return True
         except CacheUnavailable:
@@ -188,7 +188,7 @@ class WeatherCacheService:
             self._cache.set(
                 weather_key(location_id, revision, "retry_after"),
                 b"1",
-                ttl_seconds=WEATHER_RETRY_COOLDOWN_SECONDS,
+                ttl_seconds=self._policy.retry_cooldown_seconds,
             )
             return True
         except CacheUnavailable:
@@ -218,9 +218,9 @@ class WeatherCacheService:
 
         lock_key = weather_key(location_id, revision, "lock")
         token = uuid4().hex
-        deadline = monotonic() + WEATHER_LOCK_TTL_SECONDS
+        deadline = monotonic() + self._policy.lock_ttl_seconds
         try:
-            lease = self._locks.acquire(lock_key, token, WEATHER_LOCK_TTL_SECONDS)
+            lease = self._locks.acquire(lock_key, token, self._policy.lock_ttl_seconds)
         except CacheUnavailable:
             lease = None
 
@@ -267,7 +267,7 @@ class WeatherCacheService:
             if self._cache.get(retry_key) is not None:
                 return _fallback(stale)
 
-            if deadline - monotonic() < WEATHER_ENQUEUE_MIN_LEASE_SECONDS:
+            if deadline - monotonic() < self._policy.min_enqueue_lease_seconds:
                 return _fallback(stale)
 
             job_id = uuid4().hex
@@ -277,18 +277,18 @@ class WeatherCacheService:
                 retry_key,
                 pointer,
                 job_id,
-                ttl_seconds=WEATHER_JOB_POINTER_TTL_SECONDS,
-                min_remaining_ms=1000 * WEATHER_ENQUEUE_MIN_LEASE_SECONDS,
+                ttl_seconds=self._policy.job_pointer_ttl_seconds,
+                min_remaining_ms=1000 * self._policy.min_enqueue_lease_seconds,
             ):
                 return _fallback(stale)
 
             if (
-                deadline - monotonic() < WEATHER_ENQUEUE_MIN_LEASE_SECONDS
+                deadline - monotonic() < self._policy.min_enqueue_lease_seconds
                 or not lease.can_enqueue(
                     job_key, fresh_key, retry_key, job_id,
-                    min_remaining_ms=1000 * WEATHER_ENQUEUE_MIN_LEASE_SECONDS,
+                    min_remaining_ms=1000 * self._policy.min_enqueue_lease_seconds,
                 )
-                or deadline - monotonic() < WEATHER_ENQUEUE_MIN_LEASE_SECONDS
+                or deadline - monotonic() < self._policy.min_enqueue_lease_seconds
             ):
                 lease.discard_job(job_key, job_id)
                 return _fallback(stale)

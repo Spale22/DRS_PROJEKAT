@@ -26,7 +26,7 @@ TAGS = (
 
 def seed() -> None:
     settings = Settings.from_env()
-    database = Database(build_engine(settings.database_url))
+    database = Database(build_engine(settings.database_url, settings=settings.database))
 
     try:
         with database.sessions.begin() as session:

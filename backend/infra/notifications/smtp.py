@@ -1,8 +1,10 @@
+import math
 import os
 import smtplib
 import ssl
 from email.message import EmailMessage
 
+from backend.bootstrap.config import SmtpSettings
 from backend.services.mail import MailSender
 
 
@@ -20,6 +22,7 @@ class SmtpMailSender(MailSender):
         username: str,
         password: str,
         sender: str,
+        timeout: float = SmtpSettings.timeout,
     ) -> None:
         if not all((host, sender)) or not 1 <= port <= 65535:
             raise ValueError("Configure a valid SMTP endpoint and sender.")
@@ -32,6 +35,9 @@ class SmtpMailSender(MailSender):
                 raise ValueError("Clear SMTP credentials when using Mailpit.")
         elif not username or not password:
             raise ValueError("Configure SMTP credentials.")
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("SMTP_TIMEOUT must be a positive number of seconds.")
+        self._timeout = timeout
         self._host = host
         self._port = port
         self._security = security
@@ -41,15 +47,15 @@ class SmtpMailSender(MailSender):
 
     @classmethod
     def from_env(cls) -> "SmtpMailSender":
-        username = os.environ.get("SMTP_USERNAME", "")
-        security = os.environ.get("SMTP_SECURITY", "starttls")
+        settings = SmtpSettings.from_env()
         return cls(
-            host=os.environ.get("SMTP_HOST", "" if security == "mailpit" else "smtp.gmail.com"),
-            port=int(os.environ.get("SMTP_PORT", "1025" if security == "mailpit" else "587")),
-            security=security,
-            username=username,
-            password=os.environ.get("SMTP_PASSWORD", ""),
-            sender=os.environ.get("SMTP_FROM") or username,
+            host=settings.host,
+            port=settings.port,
+            security=settings.security,
+            username=settings.username,
+            password=settings.password,
+            sender=settings.sender,
+            timeout=settings.timeout,
         )
 
     def send(self, recipient: str, subject: str, text: str) -> None:
@@ -64,10 +70,10 @@ class SmtpMailSender(MailSender):
         try:
             if self._security == "ssl":
                 smtp = smtplib.SMTP_SSL(
-                    self._host, self._port, timeout=5, context=tls_context
+                    self._host, self._port, timeout=self._timeout, context=tls_context
                 )
             else:
-                smtp = smtplib.SMTP(self._host, self._port, timeout=5)
+                smtp = smtplib.SMTP(self._host, self._port, timeout=self._timeout)
 
             with smtp:
                 if self._security == "starttls":

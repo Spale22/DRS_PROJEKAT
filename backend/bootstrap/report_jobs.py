@@ -27,7 +27,9 @@ def run_report_job(resources: JobResources, kind: str, requester_id: str) -> Non
 
     ranking = AuthorRanking(
         SqlAlchemyAuthorRankings(sessions).top,
-        RankingCache(resources.cache, RedisRankingGenerations(resources.redis)),
+        RankingCache(
+            resources.cache, RedisRankingGenerations(resources.redis), resources.settings.ranking_ttl_seconds,
+        ),
     )
     catches = read_catch_statistics(SqlAlchemyCatchQueries(sessions))
     species = catches.most_common_species
@@ -35,6 +37,7 @@ def run_report_job(resources: JobResources, kind: str, requester_id: str) -> Non
         authors=ranking.report_authors(),
         total_catches=catches.total_catches,
         most_common_species=species.species_name if species is not None else None,
-        font_path=resources.report_font_path,
+        font_path=resources.settings.report_font_path,
     )
-    ReportPdfStore(resources.cache).save(resources.job_id, pdf)
+    store = ReportPdfStore(resources.cache, resources.result_ttl)
+    store.save(resources.job_id, pdf)

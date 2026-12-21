@@ -20,13 +20,20 @@ RUN python -m pip install --require-hashes -r /tmp/runtime-requirements.txt \
     && python -m pip check \
     && useradd --system --create-home --user-group app
 
-FROM dependencies AS test
+FROM dependencies AS test-dependencies
 COPY --from=lock-export /tmp/test-requirements.txt /tmp/test-requirements.txt
+RUN python -m pip install --require-hashes -r /tmp/test-requirements.txt \
+    && python -m pip check
+
+FROM test-dependencies AS test
 RUN apt-get update \
     && apt-get install -y --no-install-recommends nginx \
-    && rm -rf /var/lib/apt/lists/* \
-    && python -m pip install --require-hashes -r /tmp/test-requirements.txt \
-    && python -m pip check
+    && rm -rf /var/lib/apt/lists/*
+COPY backend/ ./backend/
+COPY db/ ./db/
+USER app
+
+FROM test-dependencies AS database-test
 COPY backend/ ./backend/
 COPY db/ ./db/
 USER app

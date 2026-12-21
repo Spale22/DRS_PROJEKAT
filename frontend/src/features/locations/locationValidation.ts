@@ -1,3 +1,4 @@
+import { appConfig } from '../../app/config'
 import type {
   LocationFormErrors,
   LocationFormValues,
@@ -23,7 +24,7 @@ export const validationMessages = {
   recommendedFisherCount: 'Broj ribolovaca mora biti pozitivan ceo broj.',
   imageRequired: 'Slika lokacije je obavezna.',
   imageFormat: 'Dozvoljene su slike JPEG, PNG ili WebP formata.',
-  imageSize: 'Slika može imati najviše 5 MiB.',
+  imageSize: `Slika može imati najviše ${appConfig.images.maxMiB} MiB.`,
 } as const
 
 export function parseCoordinate(value: string): number | null {
@@ -92,7 +93,7 @@ export function validateLocationForm(
     errors.image = validationMessages.imageRequired
   } else if (values.image && !['image/jpeg', 'image/png', 'image/webp'].includes(values.image.type)) {
     errors.image = validationMessages.imageFormat
-  } else if (values.image && values.image.size > 5 * 1024 * 1024) {
+  } else if (values.image && values.image.size > appConfig.images.maxMiB * 1024 * 1024) {
     errors.image = validationMessages.imageSize
   }
 

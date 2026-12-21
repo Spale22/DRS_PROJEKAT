@@ -5,13 +5,12 @@ from http.client import HTTPConnection, HTTPException
 from redis.exceptions import RedisError
 from rq import Worker
 
-from backend.bootstrap.config import RedisSettings
+from backend.bootstrap.config import ENGINE_HEALTH_HTTP_TIMEOUT, RedisSettings, engine_port
 from backend.bootstrap.redis import build_redis
 
 
 def api_is_ready() -> bool:
-    port = int(os.environ.get("ENGINE_PORT", "8000"))
-    connection = HTTPConnection("127.0.0.1", port, timeout=2)
+    connection = HTTPConnection("127.0.0.1", engine_port(), timeout=ENGINE_HEALTH_HTTP_TIMEOUT)
     try:
         connection.request("GET", "/health/ready")
         return connection.getresponse().status == 200

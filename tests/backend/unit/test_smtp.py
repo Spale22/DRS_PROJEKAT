@@ -78,6 +78,7 @@ class SmtpMailSenderTests(unittest.TestCase):
             "APP_ENV": "development",
             "SMTP_HOST": "mailpit",
             "SMTP_PORT": "1025",
+            "SMTP_TIMEOUT": "2.5",
             "SMTP_SECURITY": "mailpit",
             "SMTP_USERNAME": "",
             "SMTP_PASSWORD": "",
@@ -85,7 +86,7 @@ class SmtpMailSenderTests(unittest.TestCase):
         }):
             SmtpMailSender.from_env().send(RECIPIENT, "Test", "Test message")
 
-        smtp.assert_called_once_with("mailpit", 1025, timeout=5)
+        smtp.assert_called_once_with("mailpit", 1025, timeout=2.5)
         connection = smtp.return_value
         connection.starttls.assert_not_called()
         connection.login.assert_not_called()

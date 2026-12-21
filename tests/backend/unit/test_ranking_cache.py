@@ -2,6 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from backend.bootstrap.config import RANKING_TTL_SECONDS
 from backend.services.cache import CacheUnavailable
 from backend.services.ranking_cache import (
     Ranking, RankingCache, RankingChange, affected_rankings,
@@ -35,7 +36,7 @@ class MemoryGenerations:
 
 def test_cache_hit_and_ttl():
     cache = MemoryCache()
-    service = RankingCache(cache, MemoryGenerations())
+    service = RankingCache(cache, MemoryGenerations(), RANKING_TTL_SECONDS)
     load = Mock(return_value=b"[]")
     assert service.get_or_load(Ranking.LOCATIONS, load) == b"[]"
     assert service.get_or_load(Ranking.LOCATIONS, load) == b"[]"
@@ -45,7 +46,7 @@ def test_cache_hit_and_ttl():
 
 def test_old_sql_fill_cannot_pollute_new_generation():
     cache = MemoryCache()
-    service = RankingCache(cache, MemoryGenerations())
+    service = RankingCache(cache, MemoryGenerations(), RANKING_TTL_SECONDS)
 
     def slow_sql_read():
         service.invalidate_after_commit(RankingChange.RATING)
@@ -76,18 +77,18 @@ def test_sql_fallback_when_cache_unavailable(failure_at):
     target = {"generation": generations.current, "read": cache.get, "write": cache.set}[failure_at]
     target.side_effect = CacheUnavailable()
     load = Mock(return_value=b"sql")
-    assert RankingCache(cache, generations).get_or_load(Ranking.AUTHORS, load) == b"sql"
+    assert RankingCache(cache, generations, RANKING_TTL_SECONDS).get_or_load(Ranking.AUTHORS, load) == b"sql"
     load.assert_called_once_with()
 
 
 def test_invalidation_failure_is_best_effort():
     generations = Mock()
     generations.advance.side_effect = CacheUnavailable()
-    service = RankingCache(Mock(), generations)
+    service = RankingCache(Mock(), generations, RANKING_TTL_SECONDS)
     assert service.invalidate_after_commit(RankingChange.RATING) is False
 
 
 def test_sql_exception_is_not_swallowed():
-    service = RankingCache(MemoryCache(), MemoryGenerations())
+    service = RankingCache(MemoryCache(), MemoryGenerations(), RANKING_TTL_SECONDS)
     with pytest.raises(RuntimeError):
         service.get_or_load(Ranking.AUTHORS, Mock(side_effect=RuntimeError("SQL failure")))

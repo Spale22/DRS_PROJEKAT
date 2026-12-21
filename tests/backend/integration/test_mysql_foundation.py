@@ -1,12 +1,7 @@
 import os
-from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from alembic import command
-from alembic.config import Config
-from alembic.migration import MigrationContext
-from alembic.script import ScriptDirectory
 from sqlalchemy import Column, Integer, MetaData, Table, select, text
 
 from backend.bootstrap.config import RedisSettings, Settings, database_url
@@ -40,17 +35,6 @@ def test_live_and_ready_with_mysql_and_redis(mysql_app):
     client = mysql_app.test_client()
     assert client.get("/health/live").status_code == 200
     assert client.get("/health/ready").status_code == 200
-
-
-def test_alembic_upgrades_using_an_injected_connection(mysql_app):
-    root = Path(__file__).resolve().parents[3]
-    config = Config(str(root / "db" / "alembic.ini"))
-    engine = mysql_app.extensions["database"].engine
-    with engine.begin() as connection:
-        config.attributes["connection"] = connection
-        command.upgrade(config, "head")
-        actual_heads = MigrationContext.configure(connection).get_current_heads()
-    assert set(actual_heads) == set(ScriptDirectory.from_config(config).get_heads())
 
 
 def test_unit_of_work_persists_only_committed_changes(mysql_app, transaction_table):

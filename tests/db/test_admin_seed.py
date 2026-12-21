@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from werkzeug.security import check_password_hash
 
 from backend.infra.persistence.models import FishSpecies, Tag, User
+from db.seed import TAGS
 from db.seed.users import AdminCredentials, seed_admin
 
 
@@ -78,7 +79,7 @@ def test_concurrent_admin_seeds_create_one_identity(user_database):
 def test_seed_command_preserves_dictionary_seed_and_can_be_repeated(user_database):
     env = dict(
         os.environ,
-        DATABASE_URL=os.environ["TEST_DATABASE_URL"],
+        DATABASE_URL=user_database.engine.url.render_as_string(hide_password=False),
         REDIS_URL="redis://unused:6379/0",
         ADMIN_EMAIL="Admin@example.test",
         ADMIN_PASSWORD="seed-command-password",
@@ -95,7 +96,10 @@ def test_seed_command_preserves_dictionary_seed_and_can_be_repeated(user_databas
     with user_database.sessions() as session:
         assert session.scalar(select(func.count()).select_from(User)) == 1
         assert session.scalar(select(User.role)) == "admin"
-        assert session.scalar(select(FishSpecies.id).where(FishSpecies.name == "Šaran")) is not None
-        assert session.scalar(select(Tag.id).where(Tag.code == "night_fishing")) is not None
-        assert session.scalar(select(func.count()).select_from(FishSpecies)) == 7
-        assert session.scalar(select(func.count()).select_from(Tag)) == 4
+        species = set(session.scalars(select(FishSpecies.name)))
+        tags = dict(session.execute(select(Tag.code, Tag.name)).tuples().all())
+        assert len(species) == 7
+        assert {"Šaran", "Smuđ"} <= species
+        assert "Smudj" not in species
+        assert len(tags) == len(TAGS) == 4
+        assert tags["night_fishing"] == "Noćni ribolov"

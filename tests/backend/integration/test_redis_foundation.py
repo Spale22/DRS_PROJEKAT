@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from backend.bootstrap.config import RedisSettings
+from backend.bootstrap.config import JobSettings, RedisSettings
 from backend.bootstrap.redis import build_redis
 from backend.infra.redis.cache import RedisCache
 from backend.infra.redis.keys import redis_key
@@ -62,7 +62,7 @@ def test_redis_uses_noeviction(redis_client):
 def test_report_pdf_storage_enforces_size_and_expires(redis_client):
     job_id = uuid4().hex
     key = redis_key(f"pdf:{job_id}")
-    store = ReportPdfStore(RedisCache(redis_client))
+    store = ReportPdfStore(RedisCache(redis_client), JobSettings().status_ttl)
     pdf = b"\x00\xff" * (PDF_MAX_BYTES // 2)
     try:
         assert store.get(job_id) is None

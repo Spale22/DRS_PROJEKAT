@@ -1,6 +1,5 @@
 import logging
 import os
-from dataclasses import dataclass
 from typing import Optional
 from uuid import uuid4
 
@@ -11,24 +10,11 @@ from rq.exceptions import NoSuchJobError
 from rq.job import Job
 from rq.serializers import JSONSerializer
 
+from backend.bootstrap.config import JobSettings
 from backend.services.job_queue import JobArgument, JobState, QueueFull, QueueName, QueueUnavailable
 from backend.services.report_pdf import REPORT_JOB_KIND
 
 
-@dataclass(frozen=True)
-class QueuePolicy:
-    waiting_ttl: int
-    child_timeout: int
-    execution_timeout: int
-
-
-QUEUE_POLICIES = {
-    QueueName.EMAILS: QueuePolicy(1800, 15, 20),
-    QueueName.WEATHER: QueuePolicy(120, 25, 30),
-    QueueName.REPORTS: QueuePolicy(300, 55, 60),
-}
-STATUS_TTL = 600
-WAITING_LIMIT = 100
 LOGGER = logging.getLogger(__name__)
 DISPATCH_FUNCTION = "backend.worker.dispatch.execute_job"
 
@@ -38,21 +24,24 @@ def rq_queue(name: QueueName, connection: Redis) -> Queue:
 
 
 class RqJobQueue:
-    def __init__(self, connection: Redis, *, logger: logging.Logger = LOGGER) -> None:
+    def __init__(
+        self, connection: Redis, *, settings: JobSettings = JobSettings(), logger: logging.Logger = LOGGER
+    ) -> None:
         self._connection = connection
         self._logger = logger
-        self._queues = {name: rq_queue(name, connection) for name in QUEUE_POLICIES}
+        self._settings = settings
+        self._queues = {name: rq_queue(name, connection) for name in QueueName}
 
     def enqueue(
         self, queue: QueueName, *args: JobArgument, job_id: Optional[str] = None
     ) -> str:
         if any(type(arg) not in (str, int, bool, type(None)) for arg in args):
             raise TypeError("Job arguments must be scalar JSON values.")
-        policy = QUEUE_POLICIES[queue]
+        policy = self._settings.policy(queue)
         target = self._queues[queue]
         job_id = uuid4().hex if job_id is None else job_id
         try:
-            if target.count >= WAITING_LIMIT:
+            if target.count >= policy.waiting_limit:
                 raise QueueFull()
             job = target.enqueue_call(
                 DISPATCH_FUNCTION,
@@ -60,10 +49,12 @@ class RqJobQueue:
                 job_id=job_id,
                 timeout=policy.execution_timeout,
                 ttl=policy.waiting_ttl,
-                result_ttl=STATUS_TTL,
-                failure_ttl=STATUS_TTL,
+                result_ttl=self._settings.status_ttl,
+                failure_ttl=self._settings.status_ttl,
                 description=target.name,
-                on_failure=Callback("backend.worker.dispatch.handle_failure", timeout=3),
+                on_failure=Callback(
+                    "backend.worker.dispatch.handle_failure", timeout=self._settings.failure_callback_timeout,
+                ),
             )
         except RedisError:
             raise QueueUnavailable() from None
@@ -75,7 +66,7 @@ class RqJobQueue:
     def status(self, job_id: str) -> Optional[JobState]:
         try:
             job = Job.fetch(job_id, connection=self._connection, serializer=JSONSerializer)
-            if job.origin not in QUEUE_POLICIES:
+            if job.origin not in self._queues:
                 return None
             return JobState(job.get_status(refresh=False).value)
         except NoSuchJobError:

@@ -9,7 +9,7 @@ from backend.api.errors import register_error_handlers
 from backend.api.health import health_blueprint
 from backend.api.reports import reports_blueprint
 from backend.api.websocket import register_websocket
-from backend.bootstrap.config import AuthSettings, Settings
+from backend.bootstrap.config import MAX_REQUEST_BYTES, AuthSettings, Settings
 from backend.bootstrap.identity import configure_authentication, configure_identity
 from backend.bootstrap.locations import configure_locations
 from backend.bootstrap.redis import build_redis, redis_is_ready
@@ -41,7 +41,7 @@ def create_app(
     settings = settings or Settings.from_env()
     auth = settings.auth or AuthSettings.from_env()
     app = Flask(__name__, static_folder=None)
-    app.config["MAX_CONTENT_LENGTH"] = 6 * 1024 * 1024
+    app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_BYTES
     ws = settings.websocket
     app.config["SOCK_SERVER_OPTIONS"] = {
         "ping_interval": ws.ping_interval_seconds,
@@ -50,7 +50,7 @@ def create_app(
     app.logger.setLevel(settings.log_level)
 
     with ExitStack() as rollback:
-        database = Database(build_engine(settings.database_url))
+        database = Database(build_engine(settings.database_url, settings=settings.database))
         rollback.callback(database.engine.dispose)
         redis = build_redis(settings.redis)
         rollback.callback(redis.close)
@@ -58,7 +58,7 @@ def create_app(
         app.extensions["redis"] = redis
         cache = RedisCache(redis)
         app.extensions["cache"] = cache
-        job_queue = RqJobQueue(redis, logger=app.logger)
+        job_queue = RqJobQueue(redis, settings=settings.jobs, logger=app.logger)
         app.extensions["job_queue"] = job_queue
         connections = Connections(settings.ws_max_connections, ws.queue_size)
         if list_follower_ids is None:
@@ -82,23 +82,26 @@ def create_app(
         )
 
         api = Blueprint("api", __name__, url_prefix="/api/v1")
+        ranking_cache = RankingCache(cache, RedisRankingGenerations(redis), settings.ranking_ttl_seconds)
         configure_identity(api, database, settings.allowed_origins)
-        configure_authentication(app, api, database, redis, auth, settings.allowed_origins, app.extensions["event_publisher"])
+        configure_authentication(
+            app, api, database, redis, auth, settings.allowed_origins,
+            app.extensions["event_publisher"], ranking_cache.invalidate_after_commit,
+        )
         api.register_blueprint(author_ranking_blueprint(AuthorRanking(
             SqlAlchemyAuthorRankings(database.sessions).top,
-            RankingCache(cache, RedisRankingGenerations(redis)),
+            ranking_cache,
         )))
         api.register_blueprint(reports_blueprint(
             SqlAlchemySiteStatistics(database.sessions).read,
             partial(read_catch_statistics, SqlAlchemyCatchQueries(database.sessions)),
-            Reports(job_queue, job_queue.owned_report_status, ReportPdfStore(cache)),
+            Reports(job_queue, job_queue.owned_report_status, ReportPdfStore(cache, settings.jobs.status_ttl)),
         ))
         configure_locations(
             api,
             database,
-            cache,
-            app.extensions["job_queue"],
-            RedisRankingGenerations(redis),
+            job_queue,
+            ranking_cache,
         )
         if configure_api is not None:
             configure_api(app, api, database)

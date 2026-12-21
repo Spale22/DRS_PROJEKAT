@@ -6,6 +6,7 @@ from redis import Redis
 from redis.exceptions import ConnectionError as RedisConnectionError, LockNotOwnedError, ResponseError
 from redis.lock import Lock
 
+from backend.bootstrap.config import DEFAULT_WEATHER_CACHE
 from backend.infra.redis.keys import redis_key
 from backend.infra.redis.weather_cache import RedisWeatherForecastWriter, RedisWeatherLockStore
 from backend.services import weather_cache as weather_cache_module
@@ -128,7 +129,7 @@ def weather():
     writer.store.side_effect = store_forecast
     return SimpleNamespace(
         cache=cache, locks=locks, jobs=jobs, states=states, writer=writer,
-        service=WeatherCacheService(cache, locks, jobs, writer),
+        service=WeatherCacheService(cache, locks, jobs, writer, DEFAULT_WEATHER_CACHE),
     )
 
 
@@ -531,7 +532,7 @@ def test_cache_unavailability_is_not_a_silent_hit():
     cache.set.side_effect = CacheUnavailable()
     writer = Mock(spec=WeatherForecastWriter)
     writer.store.side_effect = CacheUnavailable()
-    service = WeatherCacheService(cache, Mock(), Mock(), writer)
+    service = WeatherCacheService(cache, Mock(), Mock(), writer, DEFAULT_WEATHER_CACHE)
 
     assert service.snapshot(1, 2).state == WeatherCacheState.UNAVAILABLE
     assert not service.store_success(1, 2, b"payload")

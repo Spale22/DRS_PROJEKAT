@@ -1,11 +1,10 @@
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Callable, Iterator, Optional
 
 from redis import Redis
 
-from backend.bootstrap.config import Settings, WeatherSettings
+from backend.bootstrap.config import Settings
 from backend.bootstrap.email_jobs import run_email_job
 from backend.bootstrap.redis import build_redis
 from backend.bootstrap.report_jobs import run_report_job
@@ -21,8 +20,8 @@ class JobResources:
     database: Database
     redis: Redis
     cache: RedisCache
-    report_font_path: Path
-    weather: WeatherSettings
+    settings: Settings
+    result_ttl: int
 
 
 @dataclass(frozen=True)
@@ -41,12 +40,13 @@ JOB_HANDLERS: dict[QueueName, JobHandler] = {
 
 
 @contextmanager
-def job_resources(job_id: str) -> Iterator[JobResources]:
+def job_resources(job_id: str, result_ttl: Optional[int]) -> Iterator[JobResources]:
     settings = Settings.from_env()
     with ExitStack() as cleanup:
-        engine = build_engine(settings.database_url)
+        engine = build_engine(settings.database_url, settings=settings.database)
         cleanup.callback(engine.dispose)
         redis = cleanup.enter_context(build_redis(settings.redis))
         yield JobResources(
-            job_id, Database(engine), redis, RedisCache(redis), settings.report_font_path, settings.weather,
+            job_id, Database(engine), redis, RedisCache(redis), settings,
+            settings.jobs.status_ttl if result_ttl is None else result_ttl,
         )

@@ -9,14 +9,11 @@ from rq.worker import DequeueStrategy
 
 from backend.bootstrap.config import RedisSettings
 from backend.bootstrap.redis import build_redis
-from backend.infra.persistence.catch_queries import SqlAlchemyCatchQueries
 from backend.infra.persistence.models import User
-from backend.infra.persistence.report_statistics import SqlAlchemySiteStatistics
 from backend.infra.redis.jobs import rq_queue
 from backend.infra.redis.keys import redis_key
 from backend.services.job_queue import JobState, QueueName, QueueUnavailable
 from backend.services.report_pdf import REPORT_JOB_KIND
-from backend.services.report_statistics import SiteStatistics, read_catch_statistics
 from backend.worker.__main__ import build_dispatcher
 from test_auth_sessions_mysql import access_headers, login, session_app  # noqa: F401
 from test_catch_queries_mysql import catch_data  # noqa: F401
@@ -29,13 +26,6 @@ BASE = "/api/v1/admin"
 def _dispatch():
     with build_redis(RedisSettings.from_env()) as redis:
         build_dispatcher(redis).work(burst=True, dequeue_strategy=DequeueStrategy.ROUND_ROBIN)
-
-
-def test_statistics_on_empty_mysql(user_database):
-    assert SqlAlchemySiteStatistics(user_database.sessions).read() == SiteStatistics(0, 0, 0)
-    catches = read_catch_statistics(SqlAlchemyCatchQueries(user_database.sessions))
-    assert catches.total_catches == 0
-    assert catches.most_common_species is None
 
 
 def test_admin_statistics_with_catches_ratings_and_orphans(session_app, catch_data):

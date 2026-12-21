@@ -78,24 +78,29 @@ def test_change_invalidates_both_sessions_and_old_cookies_but_accepts_new_passwo
     assert stored_hash not in response.text and old_token not in response.text
 
 
-@pytest.mark.parametrize("payload", [
-    {}, {"current_password": PASSWORD}, {"new_password": NEW_PASSWORD},
-    {"current_password": None, "new_password": NEW_PASSWORD},
-    {"current_password": PASSWORD, "new_password": "short"},
-    {"current_password": PASSWORD, "new_password": " " * 8},
-    {"current_password": PASSWORD, "new_password": "a" * 129},
-    {"current_password": PASSWORD, "new_password": NEW_PASSWORD, "id": "99"},
-    {"current_password": PASSWORD, "new_password": NEW_PASSWORD, "auth_version": 5},
-    {"current_password": PASSWORD, "new_password": NEW_PASSWORD, "confirm_password": NEW_PASSWORD},
-])
-def test_invalid_payload_does_not_change_hash_version_or_session(session_app, payload):
+def test_invalid_payload_does_not_change_hash_version_or_session(session_app):
     app, client, database, _ = session_app
-    login(client)
+    assert login(client).status_code == 200
     before = saved_user(app, database)
-    response = client.post(PATH, json=payload, headers=access_headers(client))
-    assert response.status_code == 422 and not response.headers.getlist("Set-Cookie")
-    assert saved_user(app, database) == before
-    assert client.get("/api/v1/me").status_code == 200
+    cases = {
+        "empty body": {},
+        "missing new password": {"current_password": PASSWORD},
+        "missing current password": {"new_password": NEW_PASSWORD},
+        "null current password": {"current_password": None, "new_password": NEW_PASSWORD},
+        "short new password": {"current_password": PASSWORD, "new_password": "short"},
+        "blank new password": {"current_password": PASSWORD, "new_password": " " * 8},
+        "oversize new password": {"current_password": PASSWORD, "new_password": "a" * 129},
+        "injected user ID": {"current_password": PASSWORD, "new_password": NEW_PASSWORD, "id": "99"},
+        "injected auth version": {"current_password": PASSWORD, "new_password": NEW_PASSWORD, "auth_version": 5},
+        "unexpected confirmation": {
+            "current_password": PASSWORD, "new_password": NEW_PASSWORD, "confirm_password": NEW_PASSWORD,
+        },
+    }
+    for label, payload in cases.items():
+        response = client.post(PATH, json=payload, headers=access_headers(client))
+        assert response.status_code == 422 and not response.headers.getlist("Set-Cookie"), label
+        assert saved_user(app, database) == before, label
+        assert client.get("/api/v1/me").status_code == 200, label
 
 
 def test_wrong_current_password_is_422_and_does_not_log_out_or_change_the_account(session_app):
