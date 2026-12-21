@@ -36,6 +36,9 @@ def test_location_media_upgrade_and_downgrade_preserves_existing_data(empty_mysq
         connection.execute(text("INSERT INTO fish_species (name) VALUES ('Existing species')"))
         command.upgrade(config, "head")
         inspector = inspect(connection)
+        assert {
+            index["name"]: index["column_names"] for index in inspector.get_indexes("comments")
+        }["ix_comments_location_created_id"] == ["location_id", "created_at", "id"]
         for table, parent in (("location_images", "locations"), ("comment_images", "comments")):
             fk, = inspector.get_foreign_keys(table)
             assert fk["referred_table"] == parent
@@ -43,6 +46,9 @@ def test_location_media_upgrade_and_downgrade_preserves_existing_data(empty_mysq
             assert inspector.get_pk_constraint(table)["constrained_columns"] == ["owner_id"]
         command.downgrade(config, "catch_models")
         assert not inspect(connection).has_table("location_images")
+        assert "ix_comments_location_id" in {
+            index["name"] for index in inspect(connection).get_indexes("comments")
+        }
         assert connection.scalar(text("SELECT name FROM fish_species")) == "Existing species"
         command.upgrade(config, "head")
 

@@ -3,8 +3,10 @@ import os
 import smtplib
 import ssl
 from email.message import EmailMessage
+from typing import Mapping, Optional
 
 from backend.bootstrap.config import SmtpSettings
+from backend.bootstrap.demo_config import demo_mail_destinations
 from backend.services.mail import MailSender
 
 
@@ -23,6 +25,7 @@ class SmtpMailSender(MailSender):
         password: str,
         sender: str,
         timeout: float = SmtpSettings.timeout,
+        delivery_destinations: Optional[Mapping[str, str]] = None,
     ) -> None:
         if not all((host, sender)) or not 1 <= port <= 65535:
             raise ValueError("Configure a valid SMTP endpoint and sender.")
@@ -44,6 +47,7 @@ class SmtpMailSender(MailSender):
         self._username = username
         self._password = password
         self._sender = sender
+        self._delivery_destinations = dict(delivery_destinations or {})
 
     @classmethod
     def from_env(cls) -> "SmtpMailSender":
@@ -56,6 +60,7 @@ class SmtpMailSender(MailSender):
             password=settings.password,
             sender=settings.sender,
             timeout=settings.timeout,
+            delivery_destinations=demo_mail_destinations(),
         )
 
     def send(self, recipient: str, subject: str, text: str) -> None:
@@ -64,6 +69,7 @@ class SmtpMailSender(MailSender):
         message["To"] = recipient
         message["Subject"] = subject
         message.set_content(text)
+        destination = self._delivery_destinations.get(recipient.strip().lower(), recipient)
 
         tls_context = ssl.create_default_context()
         accepted = False
@@ -80,7 +86,7 @@ class SmtpMailSender(MailSender):
                     smtp.starttls(context=tls_context)
                 if self._security != "mailpit":
                     smtp.login(self._username, self._password)
-                smtp.send_message(message, from_addr=self._sender, to_addrs=[recipient])
+                smtp.send_message(message, from_addr=self._sender, to_addrs=[destination])
                 accepted = True
         except smtplib.SMTPResponseException as error:
             if not accepted:

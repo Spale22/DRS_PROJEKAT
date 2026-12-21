@@ -108,7 +108,7 @@ class LocationTargetSpecies(Base):
     )
     species_id: Mapped[int] = mapped_column(
         mysql.BIGINT(unsigned=True),
-        ForeignKey("fish_species.id", ondelete="CASCADE"),
+        ForeignKey("fish_species.id", ondelete="RESTRICT"),
         primary_key=True,
     )
 
@@ -123,7 +123,7 @@ class LocationTag(Base):
     )
     tag_id: Mapped[int] = mapped_column(
         mysql.BIGINT(unsigned=True),
-        ForeignKey("tags.id", ondelete="CASCADE"),
+        ForeignKey("tags.id", ondelete="RESTRICT"),
         primary_key=True,
     )
 
@@ -206,7 +206,7 @@ class Comment(Base):
     __table_args__ = (
         CheckConstraint("CHAR_LENGTH(title) <= 150", name="ck_comments_title"),
         CheckConstraint("CHAR_LENGTH(body) <= 5000", name="ck_comments_body"),
-        Index("ix_comments_location_id", "location_id"),
+        Index("ix_comments_location_created_id", "location_id", "created_at", "id"),
         Index("ix_comments_user_id", "user_id"),
     )
 

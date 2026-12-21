@@ -49,12 +49,10 @@ and page sizes from 1 through 100. Location and interaction mutations commit
 through the application unit of work; ranking caches are invalidated only after
 a successful database commit.
 
-Apply migrations and run `python -m db.seed` before testing the location form;
-the seed provides the initial administrator and the species and tag catalogs,
-but does not create example locations or author accounts. An author can add
-locations via `/dodaj` once the author role has been granted. The integration
-suite needs `TEST_DATABASE_URL` pointed at a separate, empty disposable MySQL
-database, never the application's database.
+Apply migrations and run `python -m db.seed` before testing the location form.
+The default seed provides the initial administrator and the species and tag
+catalogs. Use the [demo dataset](#demo-dataset) for example locations and author
+accounts. An account with the author role can add locations via `/dodaj`.
 
 Validate the frontend with:
 
@@ -74,12 +72,17 @@ the browser origin and connection URLs for MySQL and Redis.
 
 ## Initial administrator and user schema
 
-The application migrations now include user identities and private profile fields.
+The current MySQL schema is defined by the Alembic migration chain. Its head is
+`catalog_integrity`. The [schema reference](../db/schema.sql) describes the current
+tables. Initialize or upgrade the database with Alembic.
+
 New users default to the `fisher` role and authentication version `1`. Email
 identities are normalized by trimming surrounding whitespace and converting to
-lowercase, with a database unique constraint. The user primary key is an unsigned
-BIGINT. Existing location tables are preserved by the new migration; user foreign
-keys skipped by the original location migration are not added by this change.
+lowercase, with a database unique constraint. User, location and catalog IDs
+use unsigned BIGINT. Follows link users to locations. Deleting a location
+cascades to its dependent rows, and referenced species and tags are protected
+from deletion. The comments index supports pagination by location, creation time
+and ID.
 Registration and cookie-based authentication are connected through the endpoints
 below and the frontend login screen. Registration does not sign users in; its
 confirmation links to `/prijava`.
@@ -95,13 +98,12 @@ The initial administrator has a synthetic technical profile (`System Administrat
 birth date `1970-01-01`, unspecified gender and `N/A` address fields). These are not
 personal details read from the environment.
 
-User schema and administrator seed checks are in `tests/db`. Run them only with
-`TEST_DATABASE_URL` pointing to an empty disposable MySQL database. They refuse a
-nonempty schema and clean up their own migrations afterward. From the repository
-root, using the backend Pipenv environment:
+Run the full local suite from the repository root. The runner creates disposable
+MySQL and Redis services and removes them afterward. It uses separate schemas
+for migration tests and for ordinary MySQL cases.
 
 ```sh
-python -m pytest -p no:cacheprovider tests/backend/unit/test_user_identity.py tests/backend/unit/test_registration.py tests/db
+bash scripts/test.sh
 ```
 
 ## Registration
@@ -436,17 +438,12 @@ In local mode, `CLIENT_PORT` is the browser-facing host port. `ENGINE_PORT`,
 the derived addresses, service listeners and health checks all use the new
 values.
 
-Start the current runtime from the repository root.
-
-```sh
-docker compose up -d --build --wait
-```
-
-For a new database with the application migrations and seed available, run
-the initialization commands explicitly before starting Engine.
+From the repository root, initialize or upgrade the database before starting
+Engine. If Engine is already running, stop it before applying migrations.
 
 ```sh
 docker compose up -d --wait db redis
+docker compose stop engine
 docker compose build engine
 docker compose run --rm --no-deps --entrypoint python engine -m alembic -c db/alembic.ini upgrade head
 docker compose run --rm --no-deps --entrypoint python engine -m db.seed
@@ -455,6 +452,74 @@ docker compose up -d --build --wait --remove-orphans
 
 Open `http://127.0.0.1:8080` with the template settings. For subsequent starts
 after initialization, run `docker compose up -d --wait`.
+
+## Demo dataset
+
+Use a dedicated demo database and enable the scenarios in the Engine's private
+`.env` before running the migration and seed commands above.
+
+```dotenv
+APP_ENV=demo
+DEMO_SEED_ENABLED=true
+DEMO_EMAIL_INBOX=drs.project.mail@gmail.com
+```
+
+Set a distinct login email and password for each account. These are app
+credentials. With the shared inbox configured, the login addresses do not need
+mailboxes. Prefer the reserved example addresses in the template. Sign in as
+administrator using the separate `ADMIN_EMAIL` and `ADMIN_PASSWORD` settings.
+
+| Account and role | Email variable and template login | Password variable and template value |
+| --- | --- | --- |
+| Ana Jovanović, author of Zemun and Ada | `DEMO_AUTHOR1_EMAIL` · `author1@demo.example.test` | `DEMO_AUTHOR1_PASSWORD` · `DemoFishingAuthor1!` |
+| Milan Petrović, author of Srebrno jezero | `DEMO_AUTHOR2_EMAIL` · `author2@demo.example.test` | `DEMO_AUTHOR2_PASSWORD` · `DemoFishingAuthor2!` |
+| Jelena Nikolić, author of Drina | `DEMO_AUTHOR3_EMAIL` · `author3@demo.example.test` | `DEMO_AUTHOR3_PASSWORD` · `DemoFishingAuthor3!` |
+| Nikola Stojanović, fisher with a pending request | `DEMO_FISHER1_EMAIL` · `fisher1@demo.example.test` | `DEMO_FISHER1_PASSWORD` · `DemoFishingFisher1!` |
+| Ivana Marković, fisher with a rejected request | `DEMO_FISHER2_EMAIL` · `fisher2@demo.example.test` | `DEMO_FISHER2_PASSWORD` · `DemoFishingFisher2!` |
+
+Configure the SMTP sender separately under [Credentials and SMTP](#credentials-and-smtp).
+With demo seeding enabled and `APP_ENV` set to `demo`, `development` or `test`,
+the SMTP envelope routes mail for those five exact login addresses to
+`DEMO_EMAIL_INBOX`. The message keeps the original sender, **To** address,
+subject and body. Other recipients and production deployments use direct SMTP
+delivery. To use Mailpit locally, set `APP_ENV=development` and leave
+`DEMO_EMAIL_INBOX` empty to see deliveries under their individual demo addresses.
+
+The demo includes four locations with illustrations, three author accounts, two
+fishers, ratings, favorites, follows, comments with images, catch records with
+optional images, and author-request history. It uses synthetic names, addresses
+and fishing records. The illustrations are placeholders.
+
+1. Sign in as Nikola. Browse `/lokacije`, filter by water type, open Zemun, and
+   inspect its ratings, favorites and comments. Post a new comment to Zemun to
+   send a notification to Ana when SMTP is configured. For local delivery,
+   use Mailpit and open its inbox.
+2. Sign in as Ana in a separate browser profile or private window. Edit an
+   owned location or create one through `/dodaj`. View the top authors ranking
+   from the application navigation.
+3. Sign in as administrator. Open statistics and generate a PDF. The seeded
+   dataset starts with 3 authors, 2 fishers, 4 locations and 6 catches,
+   including 3 carp. Values change as you exercise the demo.
+
+The seed adds rows in one transaction. Repeating it preserves ratings and
+matching fixture rows. If you change a demo password in `.env`, rerun the seed
+to apply it and invalidate the account's existing sessions. Changing a login
+email creates a new demo identity. To reuse users from a previous demo setup,
+set each email variable to that user's existing login address. To change where
+notifications arrive, update `DEMO_EMAIL_INBOX` and recreate Engine so it loads
+the new environment. This leaves the database credentials untouched.
+
+To update the scenario, edit [demo_data.py](../db/seed/demo_data.py). Its fixture
+keys connect users, locations and interactions without fixed database IDs.
+When a migration adds a required field or changes how rows are written, update
+[demo.py](../db/seed/demo.py) and run `bash scripts/test.sh` to check the seed.
+
+The current UI can show location, rating, favorite, comment, ranking and report
+flows. Catch and author-request fixtures support the existing persistence and
+reporting paths. In this checkout, the catch journal, forecast page, follow
+management, author-request decisions, account deletion, and profile-image
+upload are not wired end to end. Loading fixtures does not enqueue email or
+publish WebSocket events.
 
 ## Three-computer LAN deployment
 
@@ -491,10 +556,10 @@ REDIS_HOST=${DB_HOST}
 ```
 
 After the Data host is ready, run the same explicit initialization steps on
-Engine from the repository root when the application migrations and seed are
-available.
+Engine from the repository root.
 
 ```sh
+docker compose -f compose.app.yaml stop engine
 docker compose -f compose.app.yaml build engine
 docker compose -f compose.app.yaml run --rm --no-deps --entrypoint python engine -m alembic -c db/alembic.ini upgrade head
 docker compose -f compose.app.yaml run --rm --no-deps --entrypoint python engine -m db.seed
@@ -553,7 +618,7 @@ SMTP_FROM=dev@example.test
 From the repository root, validate the template without starting containers.
 
 ```sh
-docker compose --env-file .env.example config --quiet
+docker compose --env-file .env config --quiet
 ```
 
 On each LAN computer, validate its private `.env` with the Compose file used on
