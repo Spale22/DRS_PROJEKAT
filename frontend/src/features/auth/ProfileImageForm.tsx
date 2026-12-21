@@ -117,7 +117,12 @@ export function ProfileImageForm() {
         <input ref={input} id="profile-image-file" type="file" accept={imageTypes.join(',')}
           disabled={disabled} onChange={(event) => choose(event.target.files?.[0] ?? null)} />
         {file && <><Typography>{file.name} — pregled pre čuvanja</Typography>
-          <ImagePreview image={file} alt="Pregled izabrane slike" /></>}
+          <ImagePreview image={file} alt="Pregled izabrane slike" />
+          <Typography variant="body2">Izabrana slika zamenjuje sačuvanu tek kada kliknete „Sačuvaj sliku“.</Typography>
+          <Button disabled={disabled} onClick={() => {
+            choose(null)
+            if (input.current) input.current.value = ''
+          }}>Odustani od izbora</Button></>}
         <Stack direction="row" spacing={2}>
           <Button variant="contained" disabled={disabled || !file} onClick={() => void save(false)}>
             {pending ? 'Obrada slike…' : 'Sačuvaj sliku'}</Button>
