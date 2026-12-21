@@ -1,8 +1,7 @@
-# Frontend demo
+# Frontend
 
-The React/Vite client currently provides a demo landing page, location browsing,
-a location map, a location details dialog, and a location submission form. Start
-the frontend from the repository root with:
+The React/Vite client provides a landing page and the persistent location
+browser and submission flow. Start the frontend from the repository root with:
 
 ```sh
 npm --prefix frontend ci
@@ -10,12 +9,52 @@ npm --prefix frontend run dev
 ```
 
 The `/`, `/lokacije`, `/dodaj`, `/dnevnik` and `/prognoza` routes are client-side
-routes. Location data and interactions currently use in-memory demo state:
-submissions, ratings, favorites and comments are not persisted, and the selected
-location image is only previewed in the current browser session. Login and
-session management use the real Engine API; location interactions are still
-local demo behavior. `/dodaj` requires an authenticated `author` in the UI.
-Do not treat these interactions as completed server-side location features.
+routes. For authenticated users, the home page shows the first page of actual
+locations. Catch journal and forecast are not yet connected. The `/lokacije`
+page reads persistent locations from the Engine API and supports server-side
+search and water-type filtering, pagination, details, ratings, favorites (including
+the current user's list) and
+comments with a title and optional image. `/lokacije`
+requires an authenticated fisher, author or administrator; interaction controls
+are available to fishers and authors. `/dodaj` requires an authenticated author
+and submits a location with a required JPEG, PNG or WebP image.
+Coordinates accept either a decimal point or comma; the database stores six
+decimal places. The map and details display decimals with a comma, omit trailing
+zeros, and separate latitude from longitude with `/`. Existing saved coordinates
+are not automatically changed.
+
+The location API is mounted under `/api/v1` and requires an authenticated
+session:
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/fish-species`, `/tags` | Read form catalogs |
+| GET | `/locations?page=&page_size=&search=&water_type=` | Search and paginate locations |
+| GET | `/locations/popular`, `/me/favorites` | Read ranked locations and the current user's favorites |
+| GET | `/locations/{id}`, `/locations/{id}/image` | Read location details and image |
+| POST | `/locations` | Create a location using multipart `data` (JSON) and required `image` |
+| PATCH / DELETE | `/locations/{id}` | Update an owned location or delete one when permitted |
+| PUT / DELETE | `/locations/{id}/favorite` | Add or remove a favorite |
+| PUT | `/locations/{id}/rating` | Create or replace a rating |
+| GET / POST | `/locations/{id}/comments` | Read comments or create a comment with optional image |
+| GET | `/comments/{id}/image` | Read a comment image |
+
+Location creation JSON uses `target_species_ids` and `tag_codes`; ratings use
+`{"score": 1..5}` and comments use `{"title": "...", "body": "..."}`. Image
+uploads are decoded and re-encoded by the server, which validates their actual
+format and size. The season and time-of-day fields accept up to 100 characters
+after trimming; duration and recommended fisher count must be positive
+32-bit signed integers. Pagination uses pages from 1 through 92233720368547759
+and page sizes from 1 through 100. Location and interaction mutations commit
+through the application unit of work; ranking caches are invalidated only after
+a successful database commit.
+
+Apply migrations and run `python -m db.seed` before testing the location form;
+the seed provides the initial administrator and the species and tag catalogs,
+but does not create example locations or author accounts. An author can add
+locations via `/dodaj` once the author role has been granted. The integration
+suite needs `TEST_DATABASE_URL` pointed at a separate, empty disposable MySQL
+database, never the application's database.
 
 Validate the frontend with:
 
@@ -27,7 +66,6 @@ npm --prefix frontend run build
 # Deployment configuration
 
 The separate `/registracija` page submits real registrations to the Engine.
-Location browsing and interactions described above remain a client-side demo.
 
 Copy the root `.env.example` to a private `.env` on each computer. Docker Compose
 resolves the `DERIVED` section when it reads the file, including proxy addresses,
