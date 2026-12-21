@@ -1,5 +1,9 @@
 export const appConfig = {
   name: 'Kraj Vode',
+  reports: {
+    pollIntervalMs: 3000,
+    pollDeadlineMs: 390000,
+  },
   realtime: {
     path: '/ws',
     authRequiredCode: 4401,

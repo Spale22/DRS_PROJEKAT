@@ -113,13 +113,29 @@ export class ApiClient {
   }
 
   async request(path: string, options: Options = {}): Promise<unknown> {
+    return this.requestWith(path, options, decode)
+  }
+
+  async downloadPdf(path: string, signal?: AbortSignal): Promise<Blob> {
+    return this.requestWith(path, { signal }, async (response) => {
+      if (!response.ok) await decode(response)
+      if (response.headers.get('Content-Type')?.split(';')[0] !== 'application/pdf') {
+        throw new ApiError('Server nije vratio PDF izveštaj.', 502, 'invalid_response')
+      }
+      return response.blob()
+    })
+  }
+
+  private async requestWith<T>(
+    path: string, options: Options, readBody: (response: Response) => Promise<T>,
+  ): Promise<T> {
     const epoch = this.epoch
     if (this.changing && options.authentication !== 'none') throw changed()
     const revision = this.revision
     const response = await this.send(path, options, options.authentication === 'none' ? 'none' : 'access')
     this.check(epoch, options.signal)
     try {
-      const body = await decode(response)
+      const body = await readBody(response)
       this.check(epoch, options.signal)
       return body
     } catch (error) {
@@ -134,7 +150,7 @@ export class ApiClient {
       const retry = await this.send(path, options)
       this.check(epoch, options.signal)
       try {
-        const body = await decode(retry)
+        const body = await readBody(retry)
         this.check(epoch, options.signal)
         return body
       } catch (failure) {

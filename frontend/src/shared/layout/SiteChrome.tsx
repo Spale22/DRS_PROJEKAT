@@ -1,12 +1,14 @@
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { Waves } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { AuthNavigation } from '../../features/auth/AuthNavigation'
+import { AuthContext } from '../../features/auth/authContext'
 import './angler.css'
 
-type Current = 'home' | 'locations' | 'create' | 'register' | 'login' | 'profile'
+type Current = 'home' | 'locations' | 'create' | 'register' | 'login' | 'profile' | 'top-authors' | 'admin-statistics'
 
 export function SiteHeader({ current, action }: { current: Current; action?: ReactNode }) {
+  const user = useContext(AuthContext)?.user
   const navClass = (page: Current) => (current === page ? 'nav-current' : undefined)
 
   return (
@@ -19,6 +21,8 @@ export function SiteHeader({ current, action }: { current: Current; action?: Rea
           <Link className={navClass('locations')} to="/lokacije">Lokacije</Link>
           <Link to="/dnevnik">Dnevnik ulova</Link>
           <Link to="/prognoza">Prognoza</Link>
+          {user && <Link className={navClass('top-authors')} to="/top-autori">Top autori</Link>}
+          {user?.role === 'admin' && <Link className={navClass('admin-statistics')} to="/admin/statistika">Statistika</Link>}
         </nav>
         {action}<AuthNavigation />
       </header>

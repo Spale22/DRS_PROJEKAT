@@ -17,6 +17,9 @@ vi.mock('../../src/features/locations/LocationsAppContent', () => ({
   default: ({ active, page }: { active: boolean; page: string }) => active
     ? <h1>{page === 'create' ? 'Forma lokacije' : 'Lista lokacija'}</h1> : null,
 }))
+vi.mock('../../src/shared/realtime/connectRealtime', () => ({
+  connectRealtime: () => () => undefined,
+}))
 
 afterEach(() => { window.history.replaceState(null, '', '/') })
 beforeEach(() => { vi.stubGlobal('scrollTo', vi.fn()) })
@@ -37,6 +40,29 @@ it('renders the actual protected route for the SQL-confirmed author', async () =
   vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => reply(200, { user: author })))
   show('/dodaj')
   expect(await screen.findByRole('heading', { name: 'Forma lokacije' })).toBeVisible()
+})
+
+it('preserves the API order of authors with tied scores on the top authors route', async () => {
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) => {
+    if (String(path).endsWith('/authors/top')) return reply(200, { items: [
+      { id: '8', first_name: 'Zoran', last_name: 'Primer', average_rating: 4.5, rated_location_count: 2 },
+      { id: '3', first_name: 'Ana', last_name: 'Primer', average_rating: 4.5, rated_location_count: 1 },
+    ] })
+    return reply(200, { user: fisher })
+  }))
+  show('/top-autori')
+  await screen.findByRole('table', { name: 'Najbolje ocenjeni autori' })
+  const [, first, second] = screen.getAllByRole('row')
+  expect(first).toHaveTextContent('Zoran Primer')
+  expect(second).toHaveTextContent('Ana Primer')
+})
+
+it('blocks the admin statistics route for fishers without fetching the data', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () => reply(200, { user: fisher }))
+  vi.stubGlobal('fetch', fetch)
+  show('/admin/statistika')
+  expect(await screen.findByRole('heading', { name: 'Nemate pristup ovoj stranici' })).toBeVisible()
+  expect(fetch.mock.calls.some(([path]) => String(path).endsWith('/admin/statistics'))).toBe(false)
 })
 
 it('keeps the real login form mounted when the session boundary changes on failure', async () => {
