@@ -126,6 +126,13 @@ export class ApiClient {
     })
   }
 
+  requestBlob(path: string, options: Options = {}): Promise<Blob> {
+    return this.requestWith(path, options, async (response) => {
+      if (!response.ok) await decode(response)
+      return response.blob()
+    })
+  }
+
   private async requestWith<T>(
     path: string, options: Options, readBody: (response: Response) => Promise<T>,
   ): Promise<T> {

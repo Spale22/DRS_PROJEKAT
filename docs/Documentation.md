@@ -422,6 +422,191 @@ self-deadlock. Changed-identity retries and stale responses are rejected; 422,
 Run `npm --prefix frontend test`, `npm --prefix frontend run lint` and
 `npm --prefix frontend run build` for the frontend checks.
 
+## Profile images — A's integration preparation
+
+This is a partially prepared KT1 feature, not completed media integration. The
+shared image decoder/storage adapter and the `user_images` migration owned by B
+are present, but are not yet composed into the profile-image service. The default
+application deliberately returns `503 unavailable`
+for authenticated image operations instead of claiming that an image was saved,
+returning an empty image, or using local files/in-memory production storage.
+The rest of the private profile remains available.
+
+The prepared routes under `/api/v1` are:
+
+| Method / path | Contract once B's dependencies are connected |
+| --- | --- |
+| `PUT /me/image` | Fisher/author only. Exactly one multipart `image` part, no extra fields. Confirmed commit returns `200` with `image_url: /api/v1/users/{id}/image`. |
+| `DELETE /me/image` | Fisher/author only, empty body. Idempotent removal returns `200` with `image_url: null`. |
+| `GET /users/{id}/image` | Authenticated owner/admin, or another authenticated user reading an active author's image. Returns validated binary content; missing owner/image is `404`, denied access is `403`. |
+
+Mutations use the existing access-cookie/CSRF and exact Origin checks. Owner ID
+is derived from the session. Unknown multipart fields, duplicate image parts,
+unsupported advertised image types and empty uploads are rejected. Input is
+bounded to 5 MiB, with the application's existing 6 MiB HTTP request ceiling.
+Actual format validation, decoding, re-encoding, metadata removal, and enforcing
+the 4096 × 4096 pixel limit belong to B; MIME/filename checks do not substitute for
+them. A's validated-image DTO also bounds the output type, size and dimensions.
+Binary responses and errors use `Cache-Control: private, no-store` and
+`X-Content-Type-Options: nosniff`.
+
+`ProfileImageService` coordinates authorization and commit. Its narrow
+`ProfileImages` consumption port is separate from B's shared `ImageStorage`.
+To finish integration, compose the available media processing and user-image
+adapter into this service:
+
+- A validator `prepare(bytes) -> ProfileImage`, using B's real media processing.
+- A UoW factory, e.g. `SqlAlchemyProfileImageUnitOfWork(sessions, images_factory)`.
+  The factory receives the active SQLAlchemy session and adapts B's shared
+  storage to `read(user_id)`, `store(user_id, image)`, `delete(user_id) -> bool`.
+  It must not commit independently or start a separate transaction.
+- B's existing `user_images` migration after `author_requests`, owner ID matching
+  `users.id` (`BIGINT UNSIGNED`), PK/FK owner with `ON DELETE CASCADE` and the
+  agreed BLOB/metadata columns. This integration preparation adds no migration.
+- Pass these dependencies and the existing ranking invalidator when composing
+  `ProfileImageService` in `backend/bootstrap/identity.py`.
+
+Image decoding happens before the short write transaction. The SQL identity,
+role and `auth_version` are checked again with the user row locked before image
+storage/removal in that same UoW. Author changes invalidate both ranking
+generations only after commit; a delete of an already absent image does not
+invalidate them. A failed commit must roll back B's image write too.
+
+The profile includes image loading, selection/preview, upload, removal, manual
+reload and failure states. Unavailable image reads disable edits and never show
+"no image" as a substitute for an infrastructure failure. Image bytes use the
+shared API client's new binary reader with the same refresh flight, cancellation
+and session checks as JSON. Multipart boundary headers are supplied by the
+browser. A preview is explicitly unsaved; only the server's expected confirmation
+can produce a success message. The confirmed stored image is read back from the
+server, since B may transform its bytes. Preview object URLs are revoked; image
+cache keys include user and session and pending mutations abort on unmount.
+
+Current tests cover A's use cases and transport through isolated image ports,
+real SQL/session/CSRF failure and identity checks, and mocked frontend responses.
+They do **not** demonstrate real image decoding, SQL BLOB persistence, rollback
+of image bytes, cascade removal or survival across restart. Those checks remain
+required for the profile-image composition; KT1 item 8 stays open.
+
+## Requesting author status
+
+Authenticated fishers can submit an author request from their private profile.
+Fishers and authors can read their own request history. Administrators review
+requests and approve or reject them through the separate workflow below.
+Requesters cannot change their own role.
+
+The migration `author_requests` follows `user_identities` in the single Alembic
+chain. Apply `python -m alembic -c db/alembic.ini upgrade head` in the existing
+backend environment before using the feature. It adds `role_requests` with
+unsigned IDs, a requester FK with `ON DELETE CASCADE`, a nullable decision-maker
+FK with `ON DELETE SET NULL`, timestamps, status/reason checks, and the agreed
+status/time and user/status indexes. The application creates only `pending`
+records with no decision fields. The subsequent `location_ids_and_follows`
+migration aligns the location/interaction user FKs in the same migration chain.
+
+| Method / path under `/api/v1` | Access and response |
+| --- | --- |
+| `POST /me/author-requests` | Fisher only; access cookie/CSRF, exact Origin, JSON `{}` without query parameters. Returns `201 {request: ...}` only after commit. |
+| `GET /me/author-requests?page=1&page_size=20` | Fisher/author only; own history. Defaults 1/20, page 1–1,000,000, page size 1–50. Returns `{items, page, page_size, total, has_pending}`. |
+
+A request DTO contains string `id`, `status` (`pending`, `approved`, `rejected`),
+nullable `rejection_reason`, UTC ISO `created_at` and nullable `decided_at`.
+Neither endpoint accepts an owner, role, decision or status from the client.
+Unknown/duplicate query parameters and nonempty submission payloads are rejected
+with `422`. Missing auth is `401`, denied role/Origin/CSRF is `403`, unsupported
+request content type is `415`, an existing pending request is `409`, and required
+SQL/auth dependency failures are `503`. All responses have `Cache-Control: no-store`.
+
+Creation locks the current user row in the write UoW and rechecks role and
+`auth_version` against current SQL data. It checks for an existing pending request
+under that lock and commits the new record before any side effects. Concurrent
+submissions for the same fisher have at most one successful creation.
+Administrative decisions lock the same user row before modifying a request.
+After rejection a fisher can submit another request, preserving previous history.
+Submission changes neither the user's role nor their password/session version.
+
+After commit, A publishes the existing D event `role_request.created` with only
+`request_id`. The existing admin WS client can display the notification and
+invalidate `['admin', 'requests']`, which refreshes the active admin list.
+Redis publish failure or no connected subscriber does not roll back SQL or turn
+the committed request into a failed creation. Delivery is best effort, logged
+when unconfirmed, and the UI confirms submission rather than notification delivery.
+No email is sent on submission; the decision workflow uses D's email adapter
+after its own transaction commits.
+
+The profile displays status, dates, rejection reason and history pagination (10
+items per page), with loading/empty/error states and manual status refresh.
+`has_pending` applies to the entire history, including requests outside the visible
+page. Query keys include the user and session. Only a fisher can see the submit
+button; confirmed pending state, loading/errors and in-flight submission disable
+it. A manual status check also reloads `/me` through the existing Auth Context;
+permissions are never inferred from request history. Reason text is rendered as
+plain React text. Submission uses the shared CSRF/refresh client and aborts when
+the panel is unmounted. No network/503/unknown result is automatically replayed:
+the user must check status before another attempt. A confirmed creation remains
+confirmed even if the following history refresh fails.
+
+## Reviewing author requests
+
+Administrators open **Zahtevi za autora** in account navigation at
+`/admin/zahtevi`. The page defaults to pending requests and also shows approved
+and rejected history, with a status filter and pagination (10 per page).
+It shows the requester's name/email, submission time, status and decision
+details. Personal address, birth date, password and session data are not included.
+
+| Method / path under `/api/v1` | Contract |
+| --- | --- |
+| `GET /admin/author-requests?status=pending&page=1&page_size=20` | Admin only. Exact status `pending`, `approved` or `rejected`; pagination has the same bounds as private history. Returns `{items, page, page_size, total}`. |
+| `POST /admin/author-requests/{id}/decision` | Admin only; access CSRF, exact Origin and JSON. Send `{decision: "approved"}` or `{decision: "rejected", reason: "..."}`. Returns `200 {request, email_queued}` after commit. |
+
+Admin request items extend the private request DTO with `requester`
+(`id`, `first_name`, `last_name`, `email`, current `role`) and nullable string
+`decided_by`. A deleted administrator leaves a null decision-maker; the decision
+and time remain. IDs are decimal unsigned 64-bit strings. Reason is trimmed,
+required for rejection and limited to 1000 characters. Approval accepts only an
+omitted or null reason. Unknown JSON/query fields, repeated query fields,
+invalid status/decision/pagination and query parameters on a decision return
+`422`. Missing request or invalid request ID returns `404`; a previously decided
+request or requester who is no longer a fisher returns `409`. Existing
+authentication, role, dependency and `no-store` rules also apply.
+
+Decisions lock both the administrator and requester in ascending user ID order,
+then the request. Fresh SQL identity/version/admin role, requester role and pending
+state are checked under these locks, including previously loaded ORM instances.
+Approval changes the request status and `users.role` to `author` in one SQL
+transaction; rejection preserves `fisher`. Both persist decision-maker and UTC
+time. Concurrent decisions produce one success and one conflict. A failed
+commit rolls everything back and schedules no email.
+
+Approval preserves `auth_version`: the existing session's next protected request,
+refresh or `/me` reads the new SQL role. The user's manual profile status check
+also reloads `/me`; returning focus uses the existing auth check. Historical
+request status alone never grants permission. After approval, both ranking cache
+generations are invalidated through the existing `AUTHOR_PROFILE` change. No new
+WebSocket event is introduced: D's existing creation notification and reconnect
+invalidate the `['admin', 'requests']` prefix, including this page's user/session
+scoped query keys. Other administrators can also refresh explicitly or on focus;
+a stale decision is rejected by the server.
+
+D's `commit_and_enqueue_email` commits before enqueueing `role_decision` plus
+the request ID on the existing `emails` queue. Its worker reads the committed
+decision and current recipient from SQL and sends D's existing approved/rejected
+template. `email_queued: true` confirms enqueueing, not delivery. Queue failure
+after commit returns the saved decision with `email_queued: false` and logs the
+failure; no automatic decision replay, SQL outbox or delivery guarantee is added.
+The UI reports scheduling separately and preserves confirmed success if a
+subsequent list refresh fails. Configure the existing SMTP settings and worker
+for actual email delivery.
+
+The decision dialog requires explicit confirmation and validates rejection
+reason with React Hook Form/Zod. It uses the shared API/CSRF/refresh client,
+prevents duplicate submissions, renders reasons as text and aborts on identity
+change/unmount. A network/503/unknown response blocks further decisions until a
+successful explicit list check. A conflict also requires a list check; it never
+automatically resubmits. No new migration or dependency is needed beyond the
+existing `author_requests` migration. Images and administrative user deletion
+remain separate work.
+
 ## Local deployment
 
 Use `compose.yaml` to run all four containers on one computer. Keep the

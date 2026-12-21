@@ -27,6 +27,14 @@ from backend.services.ranking_cache import RankingChange
 from backend.api.passwords import password_blueprint
 from backend.infra.persistence.passwords import SqlAlchemyPasswordUnitOfWork
 from backend.services.passwords import PasswordService
+from backend.api.profile_images import profile_image_blueprint
+from backend.services.profile_images import ProfileImageService
+from backend.api.author_requests import author_request_blueprint
+from backend.infra.persistence.author_requests import SqlAlchemyAuthorRequestUnitOfWork
+from backend.services.author_requests import AuthorRequestService
+from backend.api.admin_author_requests import admin_author_request_blueprint
+from backend.infra.persistence.admin_author_requests import SqlAlchemyAdminAuthorRequestUnitOfWork
+from backend.services.admin_author_requests import AdminAuthorRequestService
 
 
 def configure_identity(api: Blueprint, database: Database, allowed_origins: tuple[str, ...]) -> None:
@@ -69,6 +77,16 @@ def configure_authentication(
     profiles = ProfileService(lambda: SqlAlchemyProfileUnitOfWork(database.sessions),
                               invalidate_ranking)
     api.register_blueprint(profile_blueprint(profiles, allowed_origins))
+    requests = AuthorRequestService(lambda: SqlAlchemyAuthorRequestUnitOfWork(database.sessions), publisher)
+    api.register_blueprint(author_request_blueprint(requests, allowed_origins))
+    admin_requests = AdminAuthorRequestService(
+        lambda: SqlAlchemyAdminAuthorRequestUnitOfWork(database.sessions), app.extensions["job_queue"],
+        invalidate_ranking,
+    )
+    api.register_blueprint(admin_author_request_blueprint(admin_requests, allowed_origins))
+    # B's media adapters are available; profile-image composition remains KT1 item 8.
+    # Unconfigured image operations fail explicitly; no replacement storage is used.
+    api.register_blueprint(profile_image_blueprint(ProfileImageService(), allowed_origins))
     passwords = PasswordService(lambda: SqlAlchemyPasswordUnitOfWork(database.sessions),
                                 PasswordVerifier().verify, hash_password, RedisSessionStore(redis), publisher)
     api.register_blueprint(password_blueprint(passwords, allowed_origins))

@@ -77,11 +77,14 @@ build() {
 # Files that use Flask or Redis go to backend. The location file also contains
 # one migration test, which database collects by excluding only its API test.
 app_db_files=(
+    tests/db/test_admin_author_requests_mysql.py
     tests/db/test_auth_sessions_mysql.py
     tests/db/test_author_ranking_mysql.py
+    tests/db/test_author_requests_mysql.py
     tests/db/test_follower_notifications_mysql.py
     tests/db/test_password_change_mysql.py
     tests/db/test_profile_mysql.py
+    tests/db/test_profile_images_mysql.py
     tests/db/test_ranking_cache_mysql.py
     tests/db/test_registration_mysql.py
     tests/db/test_reports_mysql.py

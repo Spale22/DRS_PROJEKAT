@@ -16,18 +16,20 @@ import { RegisterPage } from './features/auth/RegisterPage'
 import { ProfilePage } from './features/auth/ProfilePage'
 import LocationsAppContent from './features/locations/LocationsAppContent'
 import { RealtimeNotifications } from './features/notifications/RealtimeNotifications'
+import { AdminAuthorRequestsPage } from './features/admin/AdminAuthorRequestsPage'
 import { AdminStatisticsPage } from './features/reports/AdminStatisticsPage'
 import { TopAuthorsPage } from './features/reports/TopAuthorsPage'
 
-type Page = 'home' | 'browse' | 'create' | 'register' | 'login' | 'profile' | 'top-authors' | 'admin-statistics'
+type Page = 'home' | 'browse' | 'create' | 'register' | 'login' | 'profile' | 'admin' | 'top-authors' | 'admin-statistics'
 
 const knownPaths = [
   '/', '/lokacije', '/dodaj', '/dnevnik', '/prognoza', '/registracija', '/prijava', '/profil',
-  '/top-autori', '/admin/statistika',
+  '/top-autori', '/admin/statistika', '/admin/zahtevi',
 ]
 const queryClient = new QueryClient()
 
 function pageFromPath(pathname: string): Page {
+  if (pathname === '/admin/zahtevi') return 'admin'
   if (pathname === '/profil') return 'profile'
   if (pathname === '/registracija') return 'register'
   if (pathname === '/prijava') return 'login'
@@ -73,6 +75,7 @@ function AppRoutes() {
     {page === 'login' && <LoginPage />}
     {page === 'register' && <RegisterPage />}
     {page === 'profile' && <ProtectedRoute><ProfilePage key={sessionKey} /></ProtectedRoute>}
+    {page === 'admin' && <ProtectedRoute roles={['admin']}><AdminAuthorRequestsPage key={sessionKey} /></ProtectedRoute>}
     {page === 'top-authors' && <ProtectedRoute><TopAuthorsPage key={sessionKey} /></ProtectedRoute>}
     {page === 'admin-statistics' && <ProtectedRoute roles={['admin']}>
       <AdminStatisticsPage key={sessionKey} />

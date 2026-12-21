@@ -29,6 +29,8 @@ from backend.worker.__main__ import build_dispatcher
 
 
 REVISION = 2
+# Includes spawn/import startup as well as the controlled provider call.
+WEATHER_CHILD_TIMEOUT = 10
 
 
 class ControlledWeatherProvider:
@@ -67,7 +69,7 @@ def _run_with_controlled_provider(resources, location_id, revision, reserved_id)
 def _dispatch_weather_probe():
     production_handler = JOB_HANDLERS[QueueName.WEATHER]
     JOB_HANDLERS[QueueName.WEATHER] = JobHandler(_run_with_controlled_provider, production_handler.on_failure)
-    os.environ["RQ_WEATHER_CHILD_TIMEOUT"] = "5"
+    os.environ["RQ_WEATHER_CHILD_TIMEOUT"] = str(WEATHER_CHILD_TIMEOUT)
     with build_redis(RedisSettings.from_env()) as redis:
         build_dispatcher(redis).work(burst=True, dequeue_strategy=DequeueStrategy.ROUND_ROBIN)
 
@@ -150,11 +152,15 @@ def test_weather_cache_and_job_service_through_dispatcher(user_database, rq_redi
         assert queue.count == len(cases)
 
         dispatcher.start()
-        dispatcher.join(25)
-        assert dispatcher.exitcode == 0
-
+        # Check short-lived retry state as each job completes, rather than after
+        # every subsequent child has also spawned and finished.
+        deadline = time.monotonic() + len(cases) * WEATHER_CHILD_TIMEOUT + 10
         adapter = RqJobQueue(rq_redis)
         for job_id, case, location_id, status, pid_key, fresh, last_good, retry in jobs:
+            while adapter.status(job_id) not in (JobState.FINISHED, JobState.FAILED):
+                assert dispatcher.exitcode in (None, 0), f"Dispatcher failed before {case} completed."
+                assert time.monotonic() < deadline, f"Dispatcher did not finish {case} in time."
+                time.sleep(0.05)
             assert adapter.status(job_id) == status, case
             forecast = cache.snapshot(location_id, REVISION)
             assert not forecast.refresh_pending
@@ -186,6 +192,8 @@ def test_weather_cache_and_job_service_through_dispatcher(user_database, rq_redi
                     assert provider_pid is None
                 else:
                     assert provider_pid is not None
+        dispatcher.join(max(0, deadline - time.monotonic()))
+        assert dispatcher.exitcode == 0
         breaker = RedisBreakerStore(rq_redis).read()
         assert (breaker.state, breaker.failures) == (BreakerState.OPEN, 3)
     finally:

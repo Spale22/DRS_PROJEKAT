@@ -230,6 +230,7 @@ class Comment(Base):
 
 # Import model modules here as they are added so Alembic sees the complete metadata.
 from backend.infra.persistence.models.users import User as User
+from backend.infra.persistence.models.author_requests import RoleRequest as RoleRequest
 from backend.infra.persistence.models.user_images import UserImage as UserImage
 from backend.infra.persistence.models.catches import Catch as Catch, CatchImage as CatchImage
 from backend.infra.persistence.models.location_media import (

@@ -21,6 +21,6 @@ export const loginResolver: Resolver<LoginValues> = (values) => {
 export function loginDestination(state: unknown): string {
   if (!state || typeof state !== 'object' || !('from' in state) || typeof state.from !== 'string') return '/'
   // Known local routes only; never trust a URL from router/history state.
-  const routes = ['/', '/lokacije', '/dodaj', '/dnevnik', '/prognoza', '/profil', '/top-autori', '/admin/statistika']
+  const routes = ['/', '/lokacije', '/dodaj', '/dnevnik', '/prognoza', '/profil', '/top-autori', '/admin/statistika', '/admin/zahtevi']
   return routes.includes(state.from) ? state.from : '/'
 }

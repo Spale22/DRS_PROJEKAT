@@ -13,6 +13,12 @@ import { fisher, reply, deferred } from './authFixtures'
 
 const original = { ...fisher, birth_date: '2000-05-20', gender: 'muski', country: 'Srbija',
   street: 'Primer', street_number: '12A', created_at: '2026-12-18T10:00:00Z' }
+function stubFetch(handler: typeof globalThis.fetch) {
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockImplementation((path, options) =>
+    String(path).endsWith('/image') ? Promise.resolve(reply(404))
+      : String(path).includes('/author-requests') ? Promise.resolve(reply(200, { items: [], page: 1, page_size: 10, total: 0, has_pending: false }))
+        : handler(path, options)))
+}
 function show() {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<QueryClientProvider client={cache}><AuthProvider client={new ApiClient()}>
@@ -32,7 +38,7 @@ async function loaded() {
 }
 
 it('shows profile fields and keeps the password change in a separate form', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => reply(200, { user: original })))
+  stubFetch(vi.fn(async () => reply(200, { user: original })))
   show(); await loaded()
   expect(screen.getByLabelText(/^Datum rođenja/)).toHaveValue('2000-05-20')
   expect(screen.getByLabelText(/^Kućni broj/)).toHaveValue('12A')
@@ -45,7 +51,7 @@ it('shows profile fields and keeps the password change in a separate form', asyn
 it('sends only changed fields and updates the confirmed profile', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_path, options) =>
     reply(200, { user: options?.method === 'PATCH' ? { ...original, street: 'Nova ulica' } : original }))
-  vi.stubGlobal('fetch', fetch)
+  stubFetch(fetch)
   show(); await loaded()
   fireEvent.change(street(), { target: { value: ' Nova ulica ' } })
   await userEvent.click(save())
@@ -58,7 +64,7 @@ it('sends only changed fields and updates the confirmed profile', async () => {
 })
 
 it('publishes a confirmed new name to the shared navigation', async () => {
-  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockImplementation(async (_path, options) =>
+  stubFetch(vi.fn<typeof globalThis.fetch>().mockImplementation(async (_path, options) =>
     reply(200, { user: options?.method === 'PATCH' ? { ...original, first_name: 'Novo' } : original })))
   show(); await loaded()
   fireEvent.change(screen.getByRole('textbox', { name: /^Ime$/ }), { target: { value: 'Novo' } })
@@ -68,7 +74,7 @@ it('publishes a confirmed new name to the shared navigation', async () => {
 
 it('rejects invalid client values before an API mutation', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () => reply(200, { user: original }))
-  vi.stubGlobal('fetch', fetch)
+  stubFetch(fetch)
   show(); await loaded()
   fireEvent.change(street(), { target: { value: ' ' } })
   await userEvent.click(save())
@@ -84,7 +90,7 @@ it.each([409, 422, 503, 0])('retains edits and shows a failure for status %s', a
     }
     return reply(200, { user: original })
   })
-  vi.stubGlobal('fetch', fetch)
+  stubFetch(fetch)
   show(); await loaded()
   fireEvent.change(street(), { target: { value: 'Unos ostaje' } })
   await userEvent.click(save())
@@ -97,7 +103,7 @@ it('prevents duplicate submissions while save is pending', async () => {
   const pending = deferred<Response>()
   const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_path, options) =>
     options?.method === 'PATCH' ? pending.promise : reply(200, { user: original }))
-  vi.stubGlobal('fetch', fetch)
+  stubFetch(fetch)
   show(); await loaded()
   fireEvent.change(street(), { target: { value: 'Nova' } })
   await userEvent.click(save())
@@ -108,7 +114,7 @@ it('prevents duplicate submissions while save is pending', async () => {
 })
 
 it('keeps unsaved edits when focus rechecks the same identity', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => reply(200, { user: original })))
+  stubFetch(vi.fn(async () => reply(200, { user: original })))
   show(); await loaded()
   fireEvent.change(street(), { target: { value: 'Nezavršeno' } })
   await act(async () => window.dispatchEvent(new Event('focus')))
@@ -118,7 +124,7 @@ it('keeps unsaved edits when focus rechecks the same identity', async () => {
 it('does not let an older background identity read overwrite a confirmed new name', async () => {
   const oldRead = deferred<Response>()
   let reads = 0
-  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockImplementation(async (_path, options) => {
+  stubFetch(vi.fn<typeof globalThis.fetch>().mockImplementation(async (_path, options) => {
     if (options?.method === 'PATCH') return reply(200, { user: { ...original, first_name: 'Novo' } })
     return ++reads === 3 ? oldRead.promise : reply(200, { user: original })
   }))
@@ -132,7 +138,7 @@ it('does not let an older background identity read overwrite a confirmed new nam
 })
 
 it('redirects an anonymous user away from private profile fields', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => reply(401, { error: { code: 'unauthenticated' } })))
+  stubFetch(vi.fn(async () => reply(401, { error: { code: 'unauthenticated' } })))
   show()
   expect(await screen.findByRole('heading', { name: 'Prijava' })).toBeVisible()
   expect(screen.queryByLabelText(/^Ulica/)).toBeNull()
@@ -140,7 +146,7 @@ it('redirects an anonymous user away from private profile fields', async () => {
 
 it('shows a retry when full profile loading fails', async () => {
   let requests = 0
-  vi.stubGlobal('fetch', vi.fn(async () => ++requests === 2 ? reply(503, {}) : reply(200, { user: original })))
+  stubFetch(vi.fn(async () => ++requests === 2 ? reply(503, {}) : reply(200, { user: original })))
   show()
   expect(await screen.findByText('Profil trenutno nije dostupan.')).toBeVisible()
   await userEvent.click(screen.getByRole('button', { name: 'Pokušaj ponovo' }))

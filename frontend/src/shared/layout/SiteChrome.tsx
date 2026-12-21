@@ -5,7 +5,7 @@ import { AuthNavigation } from '../../features/auth/AuthNavigation'
 import { AuthContext } from '../../features/auth/authContext'
 import './angler.css'
 
-type Current = 'home' | 'locations' | 'create' | 'register' | 'login' | 'profile' | 'top-authors' | 'admin-statistics'
+type Current = 'home' | 'locations' | 'create' | 'register' | 'login' | 'profile' | 'admin' | 'top-authors' | 'admin-statistics'
 
 export function SiteHeader({ current, action }: { current: Current; action?: ReactNode }) {
   const user = useContext(AuthContext)?.user

@@ -16,6 +16,12 @@ import { deferred, fisher, reply } from './authFixtures'
 const profile = { ...fisher, birth_date: '2000-05-20', gender: 'muski', country: 'Srbija',
   street: 'Primer', street_number: '12A', created_at: '2026-12-18T10:00:00Z' }
 const PATH = '/api/v1/me/password'
+function stubFetch(handler: typeof globalThis.fetch) {
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockImplementation((path, options) =>
+    String(path).endsWith('/image') ? Promise.resolve(reply(404))
+      : String(path).includes('/author-requests') ? Promise.resolve(reply(200, { items: [], page: 1, page_size: 10, total: 0, has_pending: false }))
+        : handler(path, options)))
+}
 beforeEach(() => { document.cookie = 'csrf_access_token=access; Path=/' })
 afterEach(() => {
   for (const cookie of document.cookie.split(';')) document.cookie = `${cookie.split('=')[0].trim()}=; Max-Age=0; Path=/`
@@ -41,7 +47,7 @@ async function fill(confirm = ' New password ') {
 it('clears auth and private cache, shows a re-login confirmation and does not persist passwords', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) =>
     path === PATH ? reply(204) : reply(200, { user: profile }))
-  vi.stubGlobal('fetch', fetch)
+  stubFetch(fetch)
   const storage = vi.spyOn(Storage.prototype, 'setItem')
   const cache = show()
   await fill()
@@ -60,7 +66,7 @@ it('clears auth and private cache, shows a re-login confirmation and does not pe
 
 it('rejects a confirmation mismatch before calling the password API', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () => reply(200, { user: profile }))
-  vi.stubGlobal('fetch', fetch)
+  stubFetch(fetch)
   show(); await fill('Different password')
   await userEvent.click(screen.getByRole('button', { name: 'Promeni lozinku' }))
   expect(await screen.findByText('Lozinke se ne podudaraju.')).toBeVisible()
@@ -71,7 +77,7 @@ it('shows an incorrect current password on the same page without refreshing or c
   const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) => path === PATH
     ? reply(422, { error: { code: 'validation_error', message: 'Trenutna lozinka nije ispravna.', fields: { current_password: 'Trenutna lozinka nije ispravna.' } } })
     : reply(200, { user: profile }))
-  vi.stubGlobal('fetch', fetch)
+  stubFetch(fetch)
   const cache = show(); await fill()
   cache.setQueryData(['private-data'], 'retained')
   await userEvent.click(screen.getByRole('button', { name: 'Promeni lozinku' }))
@@ -89,7 +95,7 @@ it.each([503, 0, 200])('reports an unconfirmed change without replaying it (%s)'
     if (!status) throw new Error('lost response')
     return reply(status, { error: { code: 'unavailable', message: 'Promena nije potvrđena.' } })
   })
-  vi.stubGlobal('fetch', fetch)
+  stubFetch(fetch)
   show(); await fill()
   await userEvent.click(screen.getByRole('button', { name: 'Promeni lozinku' }))
   await waitFor(() => expect(screen.getByRole('alert')).toBeVisible())
@@ -104,7 +110,7 @@ it('blocks duplicate submissions, logout and profile editing during the pending 
   const pending = deferred<Response>()
   const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) =>
     path === PATH ? pending.promise : reply(200, { user: profile }))
-  vi.stubGlobal('fetch', fetch)
+  stubFetch(fetch)
   show(); await fill()
   await userEvent.click(screen.getByRole('button', { name: 'Promeni lozinku' }))
   expect(screen.getByRole('button', { name: 'Promena…' })).toBeDisabled()
