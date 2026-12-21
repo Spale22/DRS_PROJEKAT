@@ -25,10 +25,15 @@ from backend.services.job_queue import JobState, QueueName
 from backend.worker.__main__ import build_dispatcher
 
 
+# The deadline includes spawn/import startup, before the handler starts waiting.
+REPORT_CHILD_TIMEOUT = 10
+
+
 def _probe_job(resources, key, behavior):
     resources.redis.rpush(redis_key(key), resources.job_id)
     resources.redis.expire(redis_key(key), 60)
     if behavior == "wait":
+        resources.cache.set(f"{key}:report_pid", str(os.getpid()).encode(), ttl_seconds=60)
         time.sleep(30)
     if behavior == "gate":
         deadline = time.monotonic() + 8
@@ -45,7 +50,7 @@ def _record_failure(redis, job_id, key, _behavior):
 def _dispatch_for_test():
     for name in QueueName:
         JOB_HANDLERS[name] = JobHandler(_probe_job, _record_failure)
-    os.environ["RQ_REPORTS_CHILD_TIMEOUT"] = "2"
+    os.environ["RQ_REPORTS_CHILD_TIMEOUT"] = str(REPORT_CHILD_TIMEOUT)
     with build_redis(RedisSettings.from_env()) as connection:
         build_dispatcher(connection).work(burst=True, dequeue_strategy=DequeueStrategy.ROUND_ROBIN)
 
@@ -85,7 +90,8 @@ def test_rq_json_round_robin_status_ttls_and_timeout(rq_redis):
         assert adapter.status(weather.id) is JobState.QUEUED
         assert adapter.status(expired.id) is None
         rq_redis.set(redis_key(f"{key}:gate"), "go", ex=60)
-        dispatcher.join(15)
+        # Allow all four jobs to spawn, including the deliberately timed-out one.
+        dispatcher.join(60)
         assert dispatcher.exitcode == 0
         assert rq_redis.lrange(redis_key(key), 0, -1) == [
             job.id.encode() for job in (first, weather, report, second)
@@ -95,7 +101,14 @@ def test_rq_json_round_robin_status_ttls_and_timeout(rq_redis):
             child_pid = job.return_value()["child_pid"]
             assert len({os.getpid(), dispatcher_pid, child_pid}) == 3
         assert adapter.status(report.id) is JobState.FAILED
+        report_result = report.latest_result()
+        assert report_result is not None
+        assert "ChildTimedOut" in report_result.exc_string
         assert rq_redis.get(redis_key(f"{key}:failure")) == f"{report.id}:{dispatcher_pid}".encode()
+        report_pid = rq_redis.get(redis_key(f"{key}:report_pid"))
+        assert report_pid is not None
+        with pytest.raises(ProcessLookupError):
+            os.kill(int(report_pid), 0)
         for job in (first, second, weather, report):
             assert 0 < rq_redis.pttl(job.key) <= 600_000
     finally:
@@ -113,7 +126,9 @@ def test_rq_json_round_robin_status_ttls_and_timeout(rq_redis):
                 continue
             job.delete()
             rq_redis.delete(Result.get_key(job.id))
-        rq_redis.delete(*(redis_key(f"{key}{suffix}") for suffix in ("", ":gate", ":failure")))
+        rq_redis.delete(*(
+            redis_key(f"{key}{suffix}") for suffix in ("", ":gate", ":failure", ":report_pid")
+        ))
 
 
 def test_engine_dispatcher_idle_and_shutdown_with_mysql_child(rq_redis, tmp_path):
