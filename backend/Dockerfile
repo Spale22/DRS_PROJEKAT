@@ -16,10 +16,7 @@ RUN python -m pip install pipenv==2025.0.4 \
 
 FROM base AS dependencies
 COPY --from=lock-export /tmp/runtime-requirements.txt /tmp/runtime-requirements.txt
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends fonts-dejavu-core \
-    && rm -rf /var/lib/apt/lists/* \
-    && python -m pip install --require-hashes -r /tmp/runtime-requirements.txt \
+RUN python -m pip install --require-hashes -r /tmp/runtime-requirements.txt \
     && python -m pip check \
     && useradd --system --create-home --user-group app
 

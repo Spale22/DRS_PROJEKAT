@@ -1,9 +1,12 @@
 import re
 from dataclasses import dataclass, field
-from typing import Mapping, Optional, Protocol
+from typing import Collection, Mapping, Optional, Protocol
+
+from backend.services.catch_queries import MAX_RESOURCE_ID
 
 
 ROLE_REQUEST_CREATED = "role_request.created"
+CATCH_CREATED = "catch.created"
 SESSION_REVOKED = "session.revoked"
 AUTH_REQUIRED = 4401
 TRY_AGAIN = 1013
@@ -36,12 +39,26 @@ class NotificationConnection(Protocol):
         ...
 
 
+class FollowerReader(Protocol):
+    def __call__(self, location_id: str) -> Collection[str]:
+        """Return current follower user IDs for the canonical location ID."""
+        ...
+
+
 def event_payload(event_type: str, data: Mapping[str, str]) -> dict:
     """Validate the server event and build its JSON envelope."""
     if event_type == ROLE_REQUEST_CREATED and data.keys() == {"request_id"}:
         request_id = data["request_id"]
         if isinstance(request_id, str) and re.fullmatch(r"[1-9][0-9]{0,19}", request_id):
             return {"type": event_type, "data": {"request_id": request_id}}
+    if event_type == CATCH_CREATED and data.keys() == {"location_id", "catch_id"}:
+        if all(
+            isinstance(value, str)
+            and re.fullmatch(r"[1-9][0-9]{0,19}", value)
+            and int(value) <= MAX_RESOURCE_ID
+            for value in data.values()
+        ):
+            return {"type": event_type, "data": dict(data)}
     if event_type == SESSION_REVOKED and data.keys() == {"session_id"}:
         session_id = data["session_id"]
         if isinstance(session_id, str) and 0 < len(session_id) <= 128:

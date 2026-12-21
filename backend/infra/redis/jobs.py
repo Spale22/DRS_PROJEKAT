@@ -12,6 +12,7 @@ from rq.job import Job
 from rq.serializers import JSONSerializer
 
 from backend.services.job_queue import JobArgument, JobState, QueueFull, QueueName, QueueUnavailable
+from backend.services.report_pdf import REPORT_JOB_KIND
 
 
 @dataclass(frozen=True)
@@ -29,6 +30,7 @@ QUEUE_POLICIES = {
 STATUS_TTL = 600
 WAITING_LIMIT = 100
 LOGGER = logging.getLogger(__name__)
+DISPATCH_FUNCTION = "backend.worker.dispatch.execute_job"
 
 
 def rq_queue(name: QueueName, connection: Redis) -> Queue:
@@ -53,7 +55,7 @@ class RqJobQueue:
             if target.count >= WAITING_LIMIT:
                 raise QueueFull()
             job = target.enqueue_call(
-                "backend.worker.dispatch.execute_job",
+                DISPATCH_FUNCTION,
                 args=args,
                 job_id=job_id,
                 timeout=policy.execution_timeout,
@@ -74,6 +76,21 @@ class RqJobQueue:
         try:
             job = Job.fetch(job_id, connection=self._connection, serializer=JSONSerializer)
             if job.origin not in QUEUE_POLICIES:
+                return None
+            return JobState(job.get_status(refresh=False).value)
+        except NoSuchJobError:
+            return None
+        except (RedisError, ValueError):
+            raise QueueUnavailable() from None
+
+    def owned_report_status(self, job_id: str, requester_id: str) -> Optional[JobState]:
+        try:
+            job = Job.fetch(job_id, connection=self._connection, serializer=JSONSerializer)
+            if (
+                job.origin != QueueName.REPORTS.value
+                or job.func_name != DISPATCH_FUNCTION
+                or tuple(job.args) != (REPORT_JOB_KIND, requester_id)
+            ):
                 return None
             return JobState(job.get_status(refresh=False).value)
         except NoSuchJobError:

@@ -11,7 +11,9 @@ from redis.exceptions import RedisError, TimeoutError
 
 from backend.infra.notifications.connections import Connections
 from backend.infra.redis.keys import redis_key
-from backend.services.realtime import ROLE_REQUEST_CREATED, SESSION_REVOKED, event_payload
+from backend.services.realtime import (
+    CATCH_CREATED, ROLE_REQUEST_CREATED, SESSION_REVOKED, FollowerReader, event_payload,
+)
 
 
 if TYPE_CHECKING:
@@ -36,11 +38,20 @@ class RedisEventPublisher:
 
 
 class RedisEventListener:
-    def __init__(self, redis: Redis, connections: Connections, logger: Logger, settings: WebSocketSettings):
+    def __init__(
+        self,
+        redis: Redis,
+        connections: Connections,
+        logger: Logger,
+        settings: WebSocketSettings,
+        *,
+        list_follower_ids: FollowerReader | None = None,
+    ):
         self._redis = redis
         self._connections = connections
         self._logger = logger
         self._settings = settings
+        self._list_follower_ids = list_follower_ids
         self._stop = Event()
         self._lock = Lock()
         self._thread: Optional[Thread] = None
@@ -122,3 +133,10 @@ class RedisEventListener:
             self._connections.revoke(event["data"]["session_id"])
         elif event["type"] == ROLE_REQUEST_CREATED:
             self._connections.send_to_role("admin", json.dumps(event, separators=(",", ":")))
+        elif event["type"] == CATCH_CREATED and self._list_follower_ids is not None:
+            try:
+                recipients = set(self._list_follower_ids(event["data"]["location_id"]))
+            except Exception:
+                self._logger.warning("Could not resolve catch notification followers.")
+                return
+            self._connections.send_to_users(recipients, json.dumps(event, separators=(",", ":")))

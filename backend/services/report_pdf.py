@@ -1,6 +1,12 @@
+import re
+from typing import Callable
+
 from backend.services.cache import Cache
+from backend.services.errors import Conflict, NotFound
+from backend.services.job_queue import JobQueue, JobState, QueueName
 
 
+REPORT_JOB_KIND = "statistics_pdf"
 PDF_TTL_SECONDS = 10 * 60
 PDF_MAX_BYTES = 2 * 1024 * 1024
 
@@ -18,3 +24,36 @@ class ReportPdfStore:
 
     def get(self, job_id: str) -> bytes | None:
         return self._cache.get(f"pdf:{job_id}")
+
+
+class Reports:
+    def __init__(
+        self,
+        queue: JobQueue,
+        owned_status: Callable[[str, str], JobState | None],
+        store: ReportPdfStore,
+    ) -> None:
+        self._queue = queue
+        self._owned_status = owned_status
+        self._store = store
+
+    def request(self, requester_id: str) -> str:
+        return self._queue.enqueue(QueueName.REPORTS, REPORT_JOB_KIND, requester_id)
+
+    def status(self, job_id: str, requester_id: str) -> JobState:
+        status = (
+            self._owned_status(job_id, requester_id)
+            if re.fullmatch(r"[0-9a-f]{32}", job_id)
+            else None
+        )
+        if status is None:
+            raise NotFound("Izveštaj nije dostupan ili je istekao.")
+        return status
+
+    def download(self, job_id: str, requester_id: str) -> bytes:
+        if self.status(job_id, requester_id) is not JobState.FINISHED:
+            raise Conflict("Izveštaj nije spreman za preuzimanje.")
+        pdf = self._store.get(job_id)
+        if pdf is None:
+            raise NotFound("Izveštaj je istekao. Generišite novi.")
+        return pdf

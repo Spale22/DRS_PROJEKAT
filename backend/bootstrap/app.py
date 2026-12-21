@@ -7,6 +7,7 @@ from flask import Blueprint, Flask
 from backend.api.author_ranking import author_ranking_blueprint
 from backend.api.errors import register_error_handlers
 from backend.api.health import health_blueprint
+from backend.api.reports import reports_blueprint
 from backend.api.websocket import register_websocket
 from backend.bootstrap.config import AuthSettings, Settings
 from backend.bootstrap.identity import configure_authentication, configure_identity
@@ -14,13 +15,18 @@ from backend.bootstrap.locations import configure_locations
 from backend.bootstrap.redis import build_redis, redis_is_ready
 from backend.infra.notifications.connections import Connections
 from backend.infra.persistence.author_ranking import SqlAlchemyAuthorRankings
+from backend.infra.persistence.catch_queries import SqlAlchemyCatchQueries
 from backend.infra.persistence.database import Database, build_engine
+from backend.infra.persistence.report_statistics import SqlAlchemySiteStatistics
 from backend.infra.redis.cache import RedisCache
 from backend.infra.redis.jobs import RqJobQueue
 from backend.infra.redis.ranking_generations import RedisRankingGenerations
 from backend.infra.redis.realtime import RedisEventListener, RedisEventPublisher
 from backend.services.author_ranking import AuthorRanking
 from backend.services.ranking_cache import RankingCache
+from backend.services.realtime import FollowerReader
+from backend.services.report_pdf import ReportPdfStore, Reports
+from backend.services.report_statistics import read_catch_statistics
 
 
 def create_app(
@@ -28,6 +34,7 @@ def create_app(
     *,
     configure_api: Optional[Callable[[Flask, Blueprint, Database], None]] = None,
     readiness_checks: Sequence[Callable[[], bool]] = (),
+    list_follower_ids: FollowerReader | None = None,
 ) -> Flask:
     """Compose the API. Dependency checks return False when their service is unavailable."""
     settings = settings or Settings.from_env()
@@ -50,9 +57,12 @@ def create_app(
         app.extensions["redis"] = redis
         cache = RedisCache(redis)
         app.extensions["cache"] = cache
-        app.extensions["job_queue"] = RqJobQueue(redis, logger=app.logger)
+        job_queue = RqJobQueue(redis, logger=app.logger)
+        app.extensions["job_queue"] = job_queue
         connections = Connections(settings.ws_max_connections, ws.queue_size)
-        app.extensions["ws_listener"] = RedisEventListener(redis, connections, app.logger, ws)
+        app.extensions["ws_listener"] = RedisEventListener(
+            redis, connections, app.logger, ws, list_follower_ids=list_follower_ids,
+        )
         app.extensions["event_publisher"] = RedisEventPublisher(redis, app.logger)
         register_websocket(
             app,
@@ -75,6 +85,11 @@ def create_app(
             SqlAlchemyAuthorRankings(database.sessions).top,
             RankingCache(cache, RedisRankingGenerations(redis)),
         )))
+        api.register_blueprint(reports_blueprint(
+            SqlAlchemySiteStatistics(database.sessions).read,
+            partial(read_catch_statistics, SqlAlchemyCatchQueries(database.sessions)),
+            Reports(job_queue, job_queue.owned_report_status, ReportPdfStore(cache)),
+        ))
         configure_locations(
             api,
             database,

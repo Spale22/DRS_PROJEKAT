@@ -14,6 +14,9 @@ from sqlalchemy.exc import ArgumentError
 
 
 GUNICORN_THREADS = 24
+DEFAULT_REPORT_FONT_PATH = (
+    Path(__file__).resolve().parents[1] / "assets" / "fonts" / "LiberationSans-Regular.ttf"
+)
 
 
 def database_url(value: Optional[str] = None) -> URL:
@@ -130,6 +133,7 @@ class Settings:
     ws_max_connections: int = 8
     websocket: WebSocketSettings = field(default_factory=WebSocketSettings)
     auth: Optional[AuthSettings] = None
+    report_font_path: Path = DEFAULT_REPORT_FONT_PATH
 
     def __post_init__(self) -> None:
         if not 1 <= self.ws_max_connections < GUNICORN_THREADS:
@@ -164,4 +168,7 @@ class Settings:
             raise ValueError("WS_MAX_CONNECTIONS must be an integer.") from None
         # Worker and seed also use these common settings, without JWT signing.
         # create_app loads/validates AuthSettings when composing the HTTP API.
-        return cls(url, RedisSettings.from_env(), log_level, origins, ws_max_connections)
+        return cls(
+            url, RedisSettings.from_env(), log_level, origins, ws_max_connections,
+            report_font_path=Path(os.environ.get("REPORT_FONT_PATH") or DEFAULT_REPORT_FONT_PATH),
+        )

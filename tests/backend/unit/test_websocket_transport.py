@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+import json
 from time import time
 from unittest.mock import Mock
 
@@ -11,7 +12,7 @@ from simple_websocket import ConnectionClosed
 from backend.api import websocket
 from backend.bootstrap.config import WebSocketSettings
 from backend.infra.notifications.connections import Connections
-from backend.infra.redis.realtime import RedisEventPublisher
+from backend.infra.redis.realtime import RedisEventListener, RedisEventPublisher
 from backend.services.errors import Unavailable
 from backend.services.realtime import AUTH_REQUIRED, GOING_AWAY, ROLE_REQUEST_CREATED, TRY_AGAIN, WebSocketIdentity
 
@@ -206,3 +207,30 @@ def test_publisher_rejects_extra_fields_and_handles_redis_unavailability():
     redis.publish.assert_not_called()
     redis.publish.side_effect = RedisConnectionError()
     assert publisher.publish_event(ROLE_REQUEST_CREATED, {"request_id": "7"}) is False
+
+
+def test_catch_delivery_uses_current_followers_and_isolates_lookup_failure():
+    manager = Connections(3, queue_size=3)
+    manager.subscribed()
+    admin, fisher, author = (manager.admit() for _ in range(3))
+    admin.authenticate(identity())
+    fisher.authenticate(replace(identity("fisher"), user_id="43"))
+    author.authenticate(replace(identity("author"), user_id="44"))
+    followers = Mock(side_effect=[{"43"}, {"44"}, Unavailable("SQL unavailable")])
+    listener = RedisEventListener(Mock(), manager, Mock(), WebSocketSettings(), list_follower_ids=followers)
+    event = {"type": "catch.created", "data": {"location_id": "7", "catch_id": "11"}}
+    listener._dispatch(json.dumps(event).encode())
+    assert json.loads(fisher.next_message()) == event
+    assert author.next_message() is None
+    listener._dispatch(json.dumps(event).encode())
+    assert json.loads(author.next_message()) == event
+    assert fisher.next_message() is None
+    listener._dispatch(json.dumps(event).encode())
+    assert fisher.next_message() is author.next_message() is admin.next_message() is None
+
+    event["data"]["location_id"] = "18446744073709551616"
+    listener._dispatch(json.dumps(event).encode())
+    assert followers.call_count == 3
+    followers.assert_called_with("7")
+    listener._dispatch(b'{"type":"role_request.created","data":{"request_id":"1"}}')
+    assert json.loads(admin.next_message())["type"] == ROLE_REQUEST_CREATED
