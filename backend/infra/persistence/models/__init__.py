@@ -232,3 +232,7 @@ class Comment(Base):
 from backend.infra.persistence.models.users import User as User
 from backend.infra.persistence.models.user_images import UserImage as UserImage
 from backend.infra.persistence.models.catches import Catch as Catch, CatchImage as CatchImage
+from backend.infra.persistence.models.location_media import (
+    CommentImage as CommentImage,
+    LocationImage as LocationImage,
+)
