@@ -9,7 +9,7 @@ export function ProtectedRoute({ children, roles, enabled = true }: { children: 
   const auth = useAuth()
   const location = useLocation()
   if (!enabled) return children
-  if (auth.status === 'anonymous') return <Navigate replace to="/prijava" state={{ from: location.pathname }} />
+  if (auth.status === 'anonymous') return <Navigate replace to="/login" state={{ from: location.pathname }} />
   if (auth.status === 'authenticated' && auth.user && (!roles || roles.includes(auth.user.role))) return children
   return <div className="angler-page"><SiteHeader />
     <Container component="main" id="main" maxWidth="sm" sx={{ py: { xs: 4, md: 8 } }}>

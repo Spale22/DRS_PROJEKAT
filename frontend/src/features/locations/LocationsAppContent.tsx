@@ -148,7 +148,7 @@ export default function LocationsAppContent({ page, active }: Props) {
       setList('all')
       setPageNumber(1)
       setNotice('Lokacija je uspešno objavljena.')
-      navigate('/lokacije')
+      navigate('/locations')
       return true
     } catch (error) {
       setNotice(errorMessage(error))

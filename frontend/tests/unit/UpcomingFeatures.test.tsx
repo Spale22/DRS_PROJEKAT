@@ -32,16 +32,16 @@ it.each([fisher, author, { ...fisher, role: 'admin' }])(
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, { user })))
     show('/')
     await screen.findByRole('button', { name: 'Odjavi se' })
-    expect(screen.getByRole('link', { name: 'Dnevnik ulova (u pripremi)' })).toHaveAttribute('href', '/dnevnik')
-    expect(screen.getByRole('link', { name: 'Prognoza (u pripremi)' })).toHaveAttribute('href', '/prognoza')
-    expect(screen.getByRole('link', { name: 'Lokacije' })).toHaveAttribute('href', '/lokacije')
-    expect(screen.getByRole('link', { name: 'Moj profil' })).toHaveAttribute('href', '/profil')
+    expect(screen.getByRole('link', { name: 'Dnevnik ulova (u pripremi)' })).toHaveAttribute('href', '/catches')
+    expect(screen.getByRole('link', { name: 'Prognoza (u pripremi)' })).toHaveAttribute('href', '/forecast')
+    expect(screen.getByRole('link', { name: 'Lokacije' })).toHaveAttribute('href', '/locations')
+    expect(screen.getByRole('link', { name: 'Moj profil' })).toHaveAttribute('href', '/profile')
   },
 )
 
 it.each([
-  ['/dnevnik', 'Dnevnik ulova'],
-  ['/prognoza', 'Prognoza'],
+  ['/catches', 'Dnevnik ulova'],
+  ['/forecast', 'Prognoza'],
 ])('explains unavailable direct path %s and allows returning to locations', async (path, title) => {
   const fetch = vi.fn(async () => reply(200, { user: fisher }))
   vi.stubGlobal('fetch', fetch)
@@ -54,5 +54,15 @@ it.each([
 
   await userEvent.click(screen.getByRole('link', { name: 'Pregledaj lokacije' }))
   expect(await screen.findByRole('heading', { name: 'Lista lokacija' })).toBeVisible()
-  expect(window.location.pathname).toBe('/lokacije')
+  expect(window.location.pathname).toBe('/locations')
+})
+
+it('redirects a legacy bookmark and preserves its query string and fragment', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => reply(200, { user: fisher })))
+  show('/prognoza?view=week#details')
+
+  expect(await screen.findByRole('heading', { name: 'Prognoza' })).toBeVisible()
+  expect(window.location.pathname).toBe('/forecast')
+  expect(window.location.search).toBe('?view=week')
+  expect(window.location.hash).toBe('#details')
 })

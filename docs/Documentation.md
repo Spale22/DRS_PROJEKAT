@@ -8,16 +8,17 @@ npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-The `/`, `/lokacije`, `/dodaj`, `/dnevnik` and `/prognoza` routes are client-side
-routes. For authenticated users, the home page shows the first page of actual
-locations. Catch journal and forecast are not yet connected. The `/lokacije`
+The `/`, `/locations`, `/locations/new`, `/catches` and `/forecast` routes are
+client-side routes. Former Serbian page URLs redirect to their English equivalents.
+For authenticated users, the home page shows the first page of actual
+locations. Catch journal and forecast are not yet connected. The `/locations`
 page reads persistent locations from the Engine API and supports server-side
 search and water-type filtering, pagination, details, ratings, favorites,
 followed and popular locations, and
-comments with a title and optional image. `/lokacije`
+comments with a title and optional image. `/locations`
 requires an authenticated fisher, author or administrator; interaction controls
-are available to fishers and authors. `/dodaj` requires an authenticated author
-and submits a location with a required JPEG, PNG or WebP image.
+are available to fishers and authors. `/locations/new` requires an authenticated
+author and submits a location with a required JPEG, PNG or WebP image.
 Coordinates accept either a decimal point or comma; the database stores six
 decimal places. The map and details display decimals with a comma, omit trailing
 zeros, and separate latitude from longitude with `/`. Existing saved coordinates
@@ -59,7 +60,7 @@ of favorites; catch-created notifications still require catch integration.
 Apply migrations and run `python -m db.seed` before testing the location form.
 The default seed provides the initial administrator and the species and tag
 catalogs. Use the [demo dataset](#demo-dataset) for example locations and author
-accounts. An account with the author role can add locations via `/dodaj`.
+accounts. An account with the author role can add locations via `/locations/new`.
 
 Validate the frontend with:
 
@@ -70,7 +71,7 @@ npm --prefix frontend run build
 
 # Deployment configuration
 
-The separate `/registracija` page submits real registrations to the Engine.
+The separate `/register` page submits real registrations to the Engine.
 
 Copy the root `.env.example` to a private `.env` on each computer. Docker Compose
 resolves the `DERIVED` section when it reads the file, including proxy addresses,
@@ -92,7 +93,7 @@ from deletion. The comments index supports pagination by location, creation time
 and ID.
 Registration and cookie-based authentication are connected through the endpoints
 below and the frontend login screen. Registration does not sign users in; its
-confirmation links to `/prijava`.
+confirmation links to `/login`.
 
 After applying the migrations, `python -m db.seed` creates the initial administrator
 from `ADMIN_EMAIL` and `ADMIN_PASSWORD`, then runs the existing fish-species and tag
@@ -274,7 +275,7 @@ python -m pytest -p no:cacheprovider tests/backend/unit tests/db tests/backend/i
 
 ## Frontend login and session management
 
-`/prijava` uses React Hook Form/Zod and the existing MUI theme. It normalizes
+`/login` uses React Hook Form/Zod and the existing MUI theme. It normalizes
 email, preserves the password exactly, shows server field/credential/network
 errors and disables repeated submission while pending. A 429 response displays
 the remaining `retry_after_seconds`/`Retry-After` time and permits manual retry
@@ -317,9 +318,9 @@ their old responses cannot be reused through the Fetch wrapper. The demo UI's
 user state is reset across session boundaries too. Other feature queries must
 use this provider and pass query AbortSignals to `apiClient.request`.
 
-`ProtectedRoute` waits for identity, sends an anonymous user to `/prijava` with
+`ProtectedRoute` waits for identity, sends an anonymous user to `/login` with
 an allowlisted local return destination, offers retry when verification is
-unavailable and denies unmatched roles. The existing `/dodaj` route admits
+unavailable and denies unmatched roles. The existing `/locations/new` route admits
 only `author`; admin has no implicit bypass. Public demo pages remain public.
 The guard controls navigation UX; server role and ownership checks remain
 authoritative. The profile-image API/UI integration and admin pages remain later
@@ -328,7 +329,7 @@ profile and catch images.
 
 ## Private user profile
 
-`/profil` is protected by the existing session guard and available to active
+`/profile` is protected by the existing session guard and available to active
 accounts. Navigation includes a "Moj profil" link. The form loads the private
 profile with TanStack Query; the query key includes user ID and session boundary.
 Private profile data stays out of Auth Context and browser storage. Query caches
@@ -410,11 +411,11 @@ cookies or publish success. A lost connection/response during commit can leave
 the outcome unknown: no automatic write retry is made on a network/503 error;
 check sign-in with the intended new password before a manual retry.
 
-`/profil` includes a separate MUI/RHF/Zod form for current/new/confirmed new
+`/profile` includes a separate MUI/RHF/Zod form for current/new/confirmed new
 password. Confirmation is client-only. Submitting disables repeated changes,
 logout and profile editing; the passwords stay only in local form state and are
 cleared after a server attempt. On confirmed 204, Auth Context and private query
-cache are cleared, the protected page redirects to `/prijava`, and the login
+cache are cleared, the protected page redirects to `/login`, and the login
 page displays confirmation that a new sign-in is required. Field errors keep
 the session active and show no successful-change notice. Passwords are never
 stored in Context, localStorage or sessionStorage.
@@ -558,8 +559,8 @@ confirmed even if the following history refresh fails.
 ## Reviewing author requests
 
 Administrators open **Zahtevi za autora** in account navigation at
-`/admin/zahtevi`. The page defaults to pending requests and also shows approved
-and rejected history, with a status filter and pagination (10 per page).
+`/admin/author-requests`. The page defaults to pending requests and also shows
+approved and rejected history, with a status filter and pagination (10 per page).
 It shows the requester's name/email, submission time, status and decision
 details. Personal address, birth date, password and session data are not included.
 
@@ -617,7 +618,7 @@ existing `author_requests` migration.
 
 ## Administrative user API
 
-Administrators open **Korisnici** in account navigation at `/admin/korisnici`.
+Administrators open **Korisnici** in account navigation at `/admin/users`.
 This admin-only page uses the following existing endpoints to list users and
 delete another account. A required login returns to this local route; other
 roles cannot open it or query the user list.
@@ -783,15 +784,15 @@ fishers, ratings, favorites, follows, comments with images, catch records with
 optional images, and author-request history. It uses synthetic names, addresses
 and fishing records. The illustrations are placeholders.
 
-1. Sign in as Nikola. Browse `/lokacije`, filter by water type, open Zemun, and
+1. Sign in as Nikola. Browse `/locations`, filter by water type, open Zemun, and
    inspect its ratings, favorites and comments. Post a new comment to Zemun to
    send a notification to Ana when SMTP is configured. For local delivery,
    use Mailpit and open its inbox.
 2. Sign in as Ana in a separate browser profile or private window. Edit an
-   owned location or create one through `/dodaj`. View the top authors ranking
-   from the application navigation.
-3. Sign in as administrator. Open statistics and generate a PDF. The seeded
-   dataset starts with 3 authors, 2 fishers, 4 locations and 6 catches,
+   owned location or create one through `/locations/new`. View the top authors
+   ranking at `/authors/top`.
+3. Sign in as administrator. Open `/admin/statistics` and generate a PDF.
+   The seeded dataset starts with 3 authors, 2 fishers, 4 locations and 6 catches,
    including 3 carp. Values change as you exercise the demo.
 
 The seed adds rows in one transaction. Repeating it preserves ratings and

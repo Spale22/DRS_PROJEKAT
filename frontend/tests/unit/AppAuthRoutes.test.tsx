@@ -28,24 +28,24 @@ function show(path: string) {
   return render(<ThemeProvider theme={theme}><App /></ThemeProvider>)
 }
 
-it('guards the actual /dodaj route before rendering its form', async () => {
+it('guards the actual /locations/new route before rendering its form', async () => {
   vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => expired()))
-  show('/dodaj')
+  show('/locations/new')
   expect(await screen.findByRole('heading', { name: 'Dobro došli nazad' })).toBeVisible()
-  expect(window.location.pathname).toBe('/prijava')
+  expect(window.location.pathname).toBe('/login')
   expect(screen.queryByRole('heading', { name: 'Forma lokacije' })).not.toBeInTheDocument()
 })
 
 it('renders the actual protected route for the SQL-confirmed author', async () => {
   vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => reply(200, { user: author })))
-  show('/dodaj')
+  show('/locations/new')
   expect(await screen.findByRole('heading', { name: 'Forma lokacije' })).toBeVisible()
 })
 
 it('guards the actual admin request route from a fisher', async () => {
   const fetch = vi.fn(async () => reply(200, { user: fisher }))
   vi.stubGlobal('fetch', fetch)
-  show('/admin/zahtevi')
+  show('/admin/author-requests')
   expect(await screen.findByRole('heading', { name: 'Nemate pristup ovoj stranici' })).toBeVisible()
   expect(fetch.mock.calls).toHaveLength(1)
   expect(screen.queryByRole('link', { name: 'Zahtevi za autora' })).toBeNull()
@@ -55,16 +55,16 @@ it('opens the actual admin request page and navigation for a SQL-confirmed admin
   const admin = { ...fisher, role: 'admin' }
   vi.stubGlobal('fetch', vi.fn(async (path) => String(path).startsWith('/api/v1/admin/author-requests')
     ? reply(200, { items: [], page: 1, page_size: 10, total: 0 }) : reply(200, { user: admin })))
-  show('/admin/zahtevi')
+  show('/admin/author-requests')
   expect(await screen.findByRole('heading', { name: 'Zahtevi za ulogu autora' })).toBeVisible()
   expect(await screen.findByText('Nema zahteva na ovoj strani.')).toBeVisible()
   const account = screen.getByRole('navigation', { name: 'Korisnički nalog' })
   const requestsLink = within(account).getByRole('link', { name: 'Zahtevi za autora' })
-  expect(requestsLink).toHaveAttribute('href', '/admin/zahtevi')
+  expect(requestsLink).toHaveAttribute('href', '/admin/author-requests')
   expect(requestsLink).toHaveAttribute('aria-current', 'page')
 })
 
-it('returns an administrator to the requested admin page after signing in', async () => {
+it.each(['/admin/author-requests', '/admin/zahtevi'])('returns an administrator from %s to the requested page after signing in', async (path) => {
   const admin = { ...fisher, role: 'admin' }
   let signedIn = false
   vi.stubGlobal('fetch', vi.fn(async (path) => {
@@ -73,13 +73,13 @@ it('returns an administrator to the requested admin page after signing in', asyn
     return String(path).startsWith('/api/v1/admin/author-requests')
       ? reply(200, { items: [], page: 1, page_size: 10, total: 0 }) : reply(200, { user: admin })
   }))
-  show('/admin/zahtevi')
+  show(path)
   await screen.findByRole('heading', { name: 'Dobro došli nazad' })
   fireEvent.change(screen.getByLabelText(/^Imejl/), { target: { value: 'admin@example.test' } })
   fireEvent.change(screen.getByLabelText(/^Lozinka/), { target: { value: 'password' } })
   await userEvent.click(screen.getByRole('button', { name: 'Prijavi se' }))
   expect(await screen.findByRole('heading', { name: 'Zahtevi za ulogu autora' })).toBeVisible()
-  expect(window.location.pathname).toBe('/admin/zahtevi')
+  expect(window.location.pathname).toBe('/admin/author-requests')
 })
 
 it('preserves the API order of authors with tied scores on the top authors route', async () => {
@@ -90,7 +90,7 @@ it('preserves the API order of authors with tied scores on the top authors route
     ] })
     return reply(200, { user: fisher })
   }))
-  show('/top-autori')
+  show('/authors/top')
   await screen.findByRole('table', { name: 'Najbolje ocenjeni autori' })
   const [, first, second] = screen.getAllByRole('row')
   expect(first).toHaveTextContent('Zoran Primer')
@@ -100,7 +100,7 @@ it('preserves the API order of authors with tied scores on the top authors route
 it('blocks the admin statistics route for fishers without fetching the data', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () => reply(200, { user: fisher }))
   vi.stubGlobal('fetch', fetch)
-  show('/admin/statistika')
+  show('/admin/statistics')
   expect(await screen.findByRole('heading', { name: 'Nemate pristup ovoj stranici' })).toBeVisible()
   expect(fetch.mock.calls.some(([path]) => String(path).endsWith('/admin/statistics'))).toBe(false)
 })
@@ -108,7 +108,7 @@ it('blocks the admin statistics route for fishers without fetching the data', as
 it('keeps the real login form mounted when the session boundary changes on failure', async () => {
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) => String(path).endsWith('/login')
     ? reply(401, { error: { message: 'Imejl adresa ili lozinka nisu ispravni.', code: 'invalid_credentials' } }) : expired()))
-  show('/prijava')
+  show('/login')
   await waitFor(() => expect(screen.getByRole('button', { name: 'Prijavi se' })).toBeEnabled())
   fireEvent.change(screen.getByLabelText(/^Imejl/), { target: { value: 'u@example.test' } })
   fireEvent.change(screen.getByLabelText(/^Lozinka/), { target: { value: 'wrong' } })
@@ -134,10 +134,10 @@ it('allows logout and a different login in the real app tree', async () => {
   expect(await screen.findByRole('heading', { name: 'Javna početna' })).toBeVisible()
 })
 
-it.each([fisher, { ...fisher, role: 'author' }])('blocks /admin/korisnici for role $role without loading users', async (user) => {
+it.each([fisher, { ...fisher, role: 'author' }])('blocks /admin/users for role $role without loading users', async (user) => {
   const fetch = vi.fn(async () => reply(200, { user }))
   vi.stubGlobal('fetch', fetch)
-  show('/admin/korisnici')
+  show('/admin/users')
   expect(await screen.findByRole('heading', { name: 'Nemate pristup ovoj stranici' })).toBeVisible()
   expect(fetch.mock.calls).toHaveLength(1)
   expect(screen.queryByRole('link', { name: 'Korisnici' })).toBeNull()
@@ -147,10 +147,10 @@ it('opens the actual admin users route and navigation for an administrator', asy
   const admin = { ...fisher, role: 'admin' }
   vi.stubGlobal('fetch', vi.fn(async (path) => String(path).startsWith('/api/v1/admin/users')
     ? reply(200, { items: [], page: 1, page_size: 10, total: 0 }) : reply(200, { user: admin })))
-  show('/admin/korisnici')
+  show('/admin/users')
   expect(await screen.findByRole('heading', { name: 'Upravljanje korisnicima' })).toBeVisible()
   expect(await screen.findByText('Nema korisnika na ovoj strani.')).toBeVisible()
-  expect(screen.getByRole('link', { name: 'Korisnici' })).toHaveAttribute('href', '/admin/korisnici')
+  expect(screen.getByRole('link', { name: 'Korisnici' })).toHaveAttribute('href', '/admin/users')
 })
 
 it('returns to the admin users route after a required login', async () => {
@@ -162,11 +162,11 @@ it('returns to the admin users route after a required login', async () => {
     return String(path).startsWith('/api/v1/admin/users')
       ? reply(200, { items: [], page: 1, page_size: 10, total: 0 }) : reply(200, { user: admin })
   }))
-  show('/admin/korisnici')
+  show('/admin/users')
   await screen.findByRole('heading', { name: 'Dobro došli nazad' })
   fireEvent.change(screen.getByLabelText(/^Imejl/), { target: { value: 'admin@example.test' } })
   fireEvent.change(screen.getByLabelText(/^Lozinka/), { target: { value: 'password' } })
   await userEvent.click(screen.getByRole('button', { name: 'Prijavi se' }))
   expect(await screen.findByRole('heading', { name: 'Upravljanje korisnicima' })).toBeVisible()
-  expect(window.location.pathname).toBe('/admin/korisnici')
+  expect(window.location.pathname).toBe('/admin/users')
 })

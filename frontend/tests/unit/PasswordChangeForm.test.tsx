@@ -30,9 +30,9 @@ afterEach(() => {
 function show() {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<QueryClientProvider client={cache}><AuthProvider client={new ApiClient()}>
-    <MemoryRouter initialEntries={['/profil']}><ThemeProvider theme={theme}><Routes>
-      <Route path="/profil" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
-      <Route path="/prijava" element={<LoginPage />} />
+    <MemoryRouter initialEntries={['/profile']}><ThemeProvider theme={theme}><Routes>
+      <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+      <Route path="/login" element={<LoginPage />} />
     </Routes></ThemeProvider></MemoryRouter>
   </AuthProvider></QueryClientProvider>)
   return cache

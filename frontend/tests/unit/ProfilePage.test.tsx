@@ -22,9 +22,9 @@ function stubFetch(handler: typeof globalThis.fetch) {
 function show() {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<QueryClientProvider client={cache}><AuthProvider client={new ApiClient()}>
-    <MemoryRouter initialEntries={['/profil']}><ThemeProvider theme={theme}><Routes>
-      <Route path="/profil" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
-      <Route path="/prijava" element={<h1>Prijava</h1>} />
+    <MemoryRouter initialEntries={['/profile']}><ThemeProvider theme={theme}><Routes>
+      <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+      <Route path="/login" element={<h1>Prijava</h1>} />
     </Routes></ThemeProvider></MemoryRouter>
   </AuthProvider></QueryClientProvider>)
   return cache

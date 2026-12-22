@@ -67,7 +67,7 @@ export function RegisterPage() {
             <Stack spacing={3} role="status">
               <Typography component="h1" variant="h4">Nalog je kreiran</Typography>
               <Alert severity="success">Uspešno ste kreirali nalog za {created.email}.</Alert>
-              <Box><Button component={Link} to="/prijava" variant="contained">Prijavi se</Button></Box>
+              <Box><Button component={Link} to="/login" variant="contained">Prijavi se</Button></Box>
             </Stack>
           ) : (
             <Stack spacing={3}>

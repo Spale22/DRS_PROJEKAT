@@ -17,11 +17,11 @@ export function SiteHeader({ action }: { action?: ReactNode }) {
         <div className="angler-header-menu">
           <nav aria-label="Glavna navigacija" className="angler-primary-nav">
             <NavLink to="/" end>Početna</NavLink>
-            <NavLink to="/lokacije" end>Lokacije</NavLink>
-            <NavLink to="/dnevnik" end>Dnevnik ulova (u pripremi)</NavLink>
-            <NavLink to="/prognoza" end>Prognoza (u pripremi)</NavLink>
-            {user && <NavLink to="/top-autori" end>Top autori</NavLink>}
-            {user?.role === 'admin' && <NavLink to="/admin/statistika" end>Statistika</NavLink>}
+            <NavLink to="/locations" end>Lokacije</NavLink>
+            <NavLink to="/catches" end>Dnevnik ulova (u pripremi)</NavLink>
+            <NavLink to="/forecast" end>Prognoza (u pripremi)</NavLink>
+            {user && <NavLink to="/authors/top" end>Top autori</NavLink>}
+            {user?.role === 'admin' && <NavLink to="/admin/statistics" end>Statistika</NavLink>}
           </nav>
           {action}
         </div>

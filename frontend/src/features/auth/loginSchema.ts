@@ -1,5 +1,6 @@
 import type { FieldErrors, Resolver } from 'react-hook-form'
 import { z } from 'zod'
+import { knownPagePaths, legacyPagePaths } from '../../app/pageRoutes'
 
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().max(254, 'Imejl adresa je predugačka.').email('Unesite ispravnu imejl adresu.'),
@@ -21,6 +22,7 @@ export const loginResolver: Resolver<LoginValues> = (values) => {
 export function loginDestination(state: unknown): string {
   if (!state || typeof state !== 'object' || !('from' in state) || typeof state.from !== 'string') return '/'
   // Known local routes only; never trust a URL from router/history state.
-  const routes = ['/', '/lokacije', '/dodaj', '/dnevnik', '/prognoza', '/profil', '/top-autori', '/admin/statistika', '/admin/zahtevi', '/admin/korisnici']
-  return routes.includes(state.from) ? state.from : '/'
+  const path = legacyPagePaths.get(state.from) ?? state.from
+  if (path === '/login' || path === '/register') return '/'
+  return knownPagePaths.includes(path) ? path : '/'
 }

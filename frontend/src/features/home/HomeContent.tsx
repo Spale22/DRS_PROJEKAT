@@ -27,7 +27,7 @@ export function HomeContent() {
             <div className="eyebrow"><span className="eyebrow-line" /> ZA ONE KOJI ZNAJU DA SAČEKAJU</div>
             <h1>Svako dobro mesto<br />ima <em>svoju priču.</em></h1>
             <p>Otkrijte ribolovne lokacije, iskustva ljudi kraj vode i ulove vredne pamćenja.</p>
-            <Link className="hero-link" to="/lokacije">Istraži lokacije <ArrowDown size={16} /></Link>
+            <Link className="hero-link" to="/locations">Istraži lokacije <ArrowDown size={16} /></Link>
           </div>
           <div className="hero-photo" role="img" aria-label="Jutarnja izmaglica iznad mirne vode">
             <div className="photo-caption"><span>01 / 03</span><span>Jutro na jezeru · 06:12</span></div>
@@ -39,7 +39,7 @@ export function HomeContent() {
         <section className="explorer" id="lokacije">
           <div className="section-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> TEREN, IZ PRVE RUKE</div><h2>Pronađi svoj <em>kutak.</em></h2></div></div>
           {auth.status === 'checking' && <p role="status">Proveravamo prijavu…</p>}
-          {auth.status === 'anonymous' && <p>Za pregled lokacija <Link to="/prijava">prijavi se</Link>.</p>}
+          {auth.status === 'anonymous' && <p>Za pregled lokacija <Link to="/login">prijavi se</Link>.</p>}
           {auth.status === 'unavailable' && <p role="alert">Sesija trenutno nije dostupna. <button onClick={() => void auth.reload()}>Pokušaj ponovo</button></p>}
           {auth.status === 'authenticated' && locationsQuery.isPending && <p role="status">Učitavanje lokacija…</p>}
           {auth.status === 'authenticated' && locationsQuery.isError && <p role="alert">Lokacije trenutno nisu dostupne. <button onClick={() => void locationsQuery.refetch()}>Pokušaj ponovo</button></p>}
@@ -57,12 +57,12 @@ export function HomeContent() {
                     </article>
                   ))}
                 </div>
-                <Link to="/lokacije">Pregledaj sve lokacije i detalje</Link>
+                <Link to="/locations">Pregledaj sve lokacije i detalje</Link>
               </div>
               <div className="map-panel">
                 <div className="map-topline"><span><Compass size={15} /> MAPA RIBOLOVNIH MESTA</span><span>{locations.length} LOKACIJA NA OVOJ STRANICI</span></div>
                 <LocationsMap locations={locations} selectedId={active?.id} onSelect={setSelected} />
-                {active && <div className="map-selected"><Waves size={18} /><div><small>IZABRANO MESTO</small><strong>{active.name}</strong><span>{formatCoordinates(active.latitude, active.longitude)}</span></div><Link to="/lokacije">Lokacije</Link></div>}
+                {active && <div className="map-selected"><Waves size={18} /><div><small>IZABRANO MESTO</small><strong>{active.name}</strong><span>{formatCoordinates(active.latitude, active.longitude)}</span></div><Link to="/locations">Lokacije</Link></div>}
               </div>
             </div>
           )}

@@ -10,12 +10,12 @@ export function AuthNavigation() {
         : auth.status === 'unavailable' ? <Button onClick={() => void auth.reload()}>Proveri prijavu</Button>
           : auth.user ? <>
             <span className="auth-account-name">{auth.user.first_name} {auth.user.last_name}</span>
-            <NavLink to="/profil" end>Moj profil</NavLink>
-            {auth.user.role === 'admin' && <NavLink to="/admin/zahtevi" end>Zahtevi za autora</NavLink>}
-            {auth.user.role === 'admin' && <NavLink to="/admin/korisnici" end>Korisnici</NavLink>}
+            <NavLink to="/profile" end>Moj profil</NavLink>
+            {auth.user.role === 'admin' && <NavLink to="/admin/author-requests" end>Zahtevi za autora</NavLink>}
+            {auth.user.role === 'admin' && <NavLink to="/admin/users" end>Korisnici</NavLink>}
             <Button disabled={auth.busy} onClick={() => { void auth.logout().catch(() => undefined) }}>Odjavi se</Button>
           </> : <>
-            <NavLink to="/prijava" end>Prijava</NavLink><NavLink to="/registracija" end>Registracija</NavLink>
+            <NavLink to="/login" end>Prijava</NavLink><NavLink to="/register" end>Registracija</NavLink>
           </>}
     </nav>
   )
@@ -31,5 +31,5 @@ export function AuthNotice() {
 export function AuthorAction() {
   const auth = useAuth()
   return auth.status === 'authenticated' && auth.user?.role === 'author'
-    ? <NavLink className="join-button" to="/dodaj" end>+ Dodaj lokaciju</NavLink> : null
+    ? <NavLink className="join-button" to="/locations/new" end>+ Dodaj lokaciju</NavLink> : null
 }

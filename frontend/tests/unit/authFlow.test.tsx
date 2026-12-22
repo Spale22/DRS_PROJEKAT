@@ -32,7 +32,7 @@ function Status() {
 }
 function show(children: ReactNode, path = '/', cache = new QueryClient(), strict = false) {
   const content = <QueryClientProvider client={cache}><AuthProvider client={new ApiClient()}>
-    <MemoryRouter initialEntries={[{ pathname: path, state: { from: '/dodaj' } }]}>
+    <MemoryRouter initialEntries={[{ pathname: path, state: { from: '/locations/new' } }]}>
       <ThemeProvider theme={theme}>{children}</ThemeProvider>
     </MemoryRouter>
   </AuthProvider></QueryClientProvider>
@@ -40,8 +40,8 @@ function show(children: ReactNode, path = '/', cache = new QueryClient(), strict
 }
 function formRoutes() {
   return <Routes>
-    <Route path="/prijava" element={<LoginPage />} />
-    <Route path="/dodaj" element={<ProtectedRoute roles={['author']}><h1>Objavi lokaciju</h1></ProtectedRoute>} />
+    <Route path="/login" element={<LoginPage />} />
+    <Route path="/locations/new" element={<ProtectedRoute roles={['author']}><h1>Objavi lokaciju</h1></ProtectedRoute>} />
     <Route path="/" element={<h1>Početna</h1>} />
   </Routes>
 }
@@ -173,7 +173,7 @@ describe('frontend session and guards', () => {
   it('dependency failure offers retry instead of claiming the user is signed out', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(reply(503, {})).mockResolvedValueOnce(reply(200, { user: author }))
     vi.stubGlobal('fetch', fetch)
-    show(<ProtectedRoute roles={['author']}><h1>Privatno</h1></ProtectedRoute>, '/dodaj')
+    show(<ProtectedRoute roles={['author']}><h1>Privatno</h1></ProtectedRoute>, '/locations/new')
     expect(await screen.findByRole('alert')).toHaveTextContent('Sesija trenutno ne može da se proveri.')
     expect(screen.queryByRole('heading', { name: 'Privatno' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Pokušaj ponovo' }))
@@ -183,7 +183,7 @@ describe('frontend session and guards', () => {
   it('waits for initial identity before mounting a protected page', async () => {
     const pending = deferred<Response>()
     vi.stubGlobal('fetch', vi.fn().mockReturnValue(pending.promise))
-    show(<ProtectedRoute roles={['author']}><h1>Privatno</h1></ProtectedRoute>, '/dodaj')
+    show(<ProtectedRoute roles={['author']}><h1>Privatno</h1></ProtectedRoute>, '/locations/new')
     expect(screen.queryByRole('heading', { name: 'Privatno' })).not.toBeInTheDocument()
     await act(async () => pending.resolve(reply(200, { user: author })))
     expect(await screen.findByRole('heading', { name: 'Privatno' })).toBeVisible()
@@ -191,14 +191,14 @@ describe('frontend session and guards', () => {
 
   it.each(['fisher', 'admin'])('role %s cannot bypass an author-only route', async (role) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, { user: { ...fisher, role } })))
-    show(<ProtectedRoute roles={['author']}><h1>Privatno</h1></ProtectedRoute>, '/dodaj')
+    show(<ProtectedRoute roles={['author']}><h1>Privatno</h1></ProtectedRoute>, '/locations/new')
     expect(await screen.findByRole('heading', { name: 'Nemate pristup ovoj stranici' })).toBeVisible()
     expect(screen.queryByRole('heading', { name: 'Privatno' })).not.toBeInTheDocument()
   })
 
   it('redirects an anonymous direct route to login and preserves the local destination', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => expired()))
-    show(formRoutes(), '/dodaj')
+    show(formRoutes(), '/locations/new')
     expect(await screen.findByRole('heading', { name: 'Dobro došli nazad' })).toBeVisible()
   })
 })
@@ -207,7 +207,7 @@ describe('login form', () => {
   it('validates empty fields without sending credentials', async () => {
     const fetch = vi.fn().mockResolvedValue(expired())
     vi.stubGlobal('fetch', fetch)
-    show(formRoutes(), '/prijava')
+    show(formRoutes(), '/login')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Prijavi se' })).toBeEnabled())
     await userEvent.click(screen.getByRole('button', { name: 'Prijavi se' }))
     expect(await screen.findByText('Unesite lozinku.')).toBeVisible()
@@ -217,7 +217,7 @@ describe('login form', () => {
   it('normalizes email, preserves password and returns an author to the protected destination', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) => String(path).endsWith('/login') ? reply(200, { user: author }) : expired())
     vi.stubGlobal('fetch', fetch)
-    show(formRoutes(), '/prijava')
+    show(formRoutes(), '/login')
     await fillLogin()
     expect(await screen.findByRole('heading', { name: 'Objavi lokaciju' })).toBeVisible()
     const call = fetch.mock.calls.find(([path]) => String(path).endsWith('/login'))!
@@ -228,7 +228,7 @@ describe('login form', () => {
   it('shows generic credential failure while preserving the form', async () => {
     vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) => String(path).endsWith('/login')
       ? reply(401, { error: { code: 'invalid_credentials', message: 'Imejl adresa ili lozinka nisu ispravni.' } }) : expired()))
-    show(formRoutes(), '/prijava')
+    show(formRoutes(), '/login')
     await fillLogin('short')
     expect(await screen.findByRole('alert')).toHaveTextContent('Imejl adresa ili lozinka nisu ispravni.')
     expect(screen.getByRole('textbox', { name: /^Imejl/ })).toHaveValue('USER@Example.test')
@@ -238,7 +238,7 @@ describe('login form', () => {
   it('shows remaining block time and enables manual retry only when it elapses', async () => {
     vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) => String(path).endsWith('/login')
       ? reply(429, { error: { message: 'Prijava je ograničena.', retry_after_seconds: 2 } }) : expired()))
-    show(formRoutes(), '/prijava')
+    show(formRoutes(), '/login')
     await fillLogin()
     expect(await screen.findByText('Pokušajte ponovo za 2 s.')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Prijavi se' })).toBeDisabled()
@@ -249,7 +249,7 @@ describe('login form', () => {
     const pending = deferred<Response>()
     const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) => String(path).endsWith('/login') ? pending.promise : expired())
     vi.stubGlobal('fetch', fetch)
-    show(formRoutes(), '/prijava')
+    show(formRoutes(), '/login')
     await fillLogin()
     expect(screen.getByRole('button', { name: 'Prijavljivanje…' })).toBeDisabled()
     expect(fetch.mock.calls.filter(([path]) => String(path).endsWith('/login'))).toHaveLength(1)
@@ -260,7 +260,7 @@ describe('login form', () => {
   it.each([503, 502])('reports server/invalid identity failure %s without authenticating', async (status) => {
     vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) => String(path).endsWith('/login')
       ? status === 502 ? reply(200, { token: 'must-not-be-used' }) : reply(status, {}) : expired()))
-    show(formRoutes(), '/prijava')
+    show(formRoutes(), '/login')
     await fillLogin()
     expect(await screen.findByRole('alert')).toBeVisible()
     expect(screen.queryByRole('heading', { name: 'Objavi lokaciju' })).not.toBeInTheDocument()
@@ -269,7 +269,7 @@ describe('login form', () => {
   it('accepts a short attempted password but never trims credentials beyond email', () => {
     expect(loginSchema.parse({ email: ' U@Example.test ', password: ' x ' })).toEqual({ email: 'u@example.test', password: ' x ' })
   })
-  it.each(['https://evil.test', '//evil.test', '/unknown', '/prijava', '/api/v1/auth/logout'])('rejects return destination %s', (from) => {
+  it.each(['https://evil.test', '//evil.test', '/unknown', '/login', '/api/v1/auth/logout'])('rejects return destination %s', (from) => {
     expect(loginDestination({ from })).toBe('/')
   })
 })

@@ -76,7 +76,7 @@ export function LoginPage() {
                 disabled={isSubmitting || auth.busy || auth.status === 'checking' || remaining > 0}>
                 {isSubmitting ? 'Prijavljivanje…' : 'Prijavi se'}
               </Button>
-              <Typography variant="body2">Nemate nalog? <Link to="/registracija">Kreirajte nalog</Link>.</Typography>
+              <Typography variant="body2">Nemate nalog? <Link to="/register">Kreirajte nalog</Link>.</Typography>
             </Stack>
           </Box>
         </Stack>

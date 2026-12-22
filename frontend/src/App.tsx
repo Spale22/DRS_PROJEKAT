@@ -5,6 +5,7 @@ import {
   useLocation,
 } from 'react-router-dom'
 import { appConfig } from './app/config'
+import { knownPagePaths, legacyPagePaths } from './app/pageRoutes'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from './features/auth/AuthProvider'
 import { useAuth } from './features/auth/authContext'
@@ -24,22 +25,18 @@ import { TopAuthorsPage } from './features/reports/TopAuthorsPage'
 
 type Page = 'home' | 'browse' | 'create' | 'register' | 'login' | 'profile' | 'admin' | 'admin-users' | 'top-authors' | 'admin-statistics'
 
-const knownPaths = [
-  '/', '/lokacije', '/dodaj', '/dnevnik', '/prognoza', '/registracija', '/prijava', '/profil',
-  '/top-autori', '/admin/statistika', '/admin/zahtevi', '/admin/korisnici',
-]
 const queryClient = new QueryClient()
 
 function pageFromPath(pathname: string): Page {
-  if (pathname === '/admin/korisnici') return 'admin-users'
-  if (pathname === '/admin/zahtevi') return 'admin'
-  if (pathname === '/profil') return 'profile'
-  if (pathname === '/registracija') return 'register'
-  if (pathname === '/prijava') return 'login'
-  if (pathname === '/lokacije') return 'browse'
-  if (pathname === '/dodaj') return 'create'
-  if (pathname === '/top-autori') return 'top-authors'
-  if (pathname === '/admin/statistika') return 'admin-statistics'
+  if (pathname === '/admin/users') return 'admin-users'
+  if (pathname === '/admin/author-requests') return 'admin'
+  if (pathname === '/profile') return 'profile'
+  if (pathname === '/register') return 'register'
+  if (pathname === '/login') return 'login'
+  if (pathname === '/locations') return 'browse'
+  if (pathname === '/locations/new') return 'create'
+  if (pathname === '/authors/top') return 'top-authors'
+  if (pathname === '/admin/statistics') return 'admin-statistics'
   return 'home'
 }
 
@@ -61,7 +58,7 @@ function LocationPages({ page }: { page: Page }) {
 }
 
 function AppRoutes() {
-  const { pathname } = useLocation()
+  const { pathname, search, hash, state } = useLocation()
   const { sessionKey } = useAuth()
   const page = pageFromPath(pathname)
   useEffect(() => {
@@ -69,9 +66,11 @@ function AppRoutes() {
     const frame = requestAnimationFrame(() => window.scrollTo(0, 0))
     return () => cancelAnimationFrame(frame)
   }, [pathname])
-  if (!knownPaths.includes(pathname)) return <Navigate replace to="/" />
-  if (pathname === '/dnevnik' || pathname === '/prognoza') return <>
-    <UpcomingFeaturePage feature={pathname === '/dnevnik' ? 'catches' : 'forecast'} />
+  const canonicalPath = legacyPagePaths.get(pathname)
+  if (canonicalPath) return <Navigate replace to={{ pathname: canonicalPath, search, hash }} state={state} />
+  if (!knownPagePaths.includes(pathname)) return <Navigate replace to="/" />
+  if (pathname === '/catches' || pathname === '/forecast') return <>
+    <UpcomingFeaturePage feature={pathname === '/catches' ? 'catches' : 'forecast'} />
     <AuthNotice />
   </>
   return <>

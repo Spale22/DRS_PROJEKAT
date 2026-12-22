@@ -16,7 +16,7 @@ export function UpcomingFeaturePage({ feature }: { feature: 'catches' | 'forecas
           spacing={2}
           sx={{ alignItems: { xs: 'flex-start', sm: 'center' } }}
         >
-          <Button component={Link} to="/lokacije" variant="contained">
+          <Button component={Link} to="/locations" variant="contained">
             Pregledaj lokacije
           </Button>
           <Button component={Link} to="/">
