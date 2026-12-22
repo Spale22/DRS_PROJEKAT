@@ -130,3 +130,40 @@ it('allows logout and a different login in the real app tree', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Prijavi se' }))
   expect(await screen.findByRole('heading', { name: 'Javna početna' })).toBeVisible()
 })
+
+it.each([fisher, { ...fisher, role: 'author' }])('blocks /admin/korisnici for role $role without loading users', async (user) => {
+  const fetch = vi.fn(async () => reply(200, { user }))
+  vi.stubGlobal('fetch', fetch)
+  show('/admin/korisnici')
+  expect(await screen.findByRole('heading', { name: 'Nemate pristup ovoj stranici' })).toBeVisible()
+  expect(fetch.mock.calls).toHaveLength(1)
+  expect(screen.queryByRole('link', { name: 'Korisnici' })).toBeNull()
+})
+
+it('opens the actual admin users route and navigation for an administrator', async () => {
+  const admin = { ...fisher, role: 'admin' }
+  vi.stubGlobal('fetch', vi.fn(async (path) => String(path).startsWith('/api/v1/admin/users')
+    ? reply(200, { items: [], page: 1, page_size: 10, total: 0 }) : reply(200, { user: admin })))
+  show('/admin/korisnici')
+  expect(await screen.findByRole('heading', { name: 'Upravljanje korisnicima' })).toBeVisible()
+  expect(await screen.findByText('Nema korisnika na ovoj strani.')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Korisnici' })).toHaveAttribute('href', '/admin/korisnici')
+})
+
+it('returns to the admin users route after a required login', async () => {
+  const admin = { ...fisher, role: 'admin' }
+  let signedIn = false
+  vi.stubGlobal('fetch', vi.fn(async (path) => {
+    if (String(path).endsWith('/login')) { signedIn = true; return reply(200, { user: admin }) }
+    if (!signedIn) return expired()
+    return String(path).startsWith('/api/v1/admin/users')
+      ? reply(200, { items: [], page: 1, page_size: 10, total: 0 }) : reply(200, { user: admin })
+  }))
+  show('/admin/korisnici')
+  await screen.findByRole('heading', { name: 'Dobro došli nazad' })
+  fireEvent.change(screen.getByLabelText(/^Imejl/), { target: { value: 'admin@example.test' } })
+  fireEvent.change(screen.getByLabelText(/^Lozinka/), { target: { value: 'password' } })
+  await userEvent.click(screen.getByRole('button', { name: 'Prijavi se' }))
+  expect(await screen.findByRole('heading', { name: 'Upravljanje korisnicima' })).toBeVisible()
+  expect(window.location.pathname).toBe('/admin/korisnici')
+})

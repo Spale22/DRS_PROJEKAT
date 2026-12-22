@@ -12,6 +12,7 @@ export function AuthNavigation() {
             <span>{auth.user.first_name} {auth.user.last_name}</span>
             <Link to="/profil">Moj profil</Link>
             {auth.user.role === 'admin' && <Link to="/admin/zahtevi">Zahtevi za autora</Link>}
+            {auth.user.role === 'admin' && <Link to="/admin/korisnici">Korisnici</Link>}
             <Button disabled={auth.busy} onClick={() => { void auth.logout().catch(() => undefined) }}>Odjavi se</Button>
           </> : <>
             <Link to="/prijava">Prijava</Link><Link to="/registracija">Registracija</Link>
