@@ -617,9 +617,10 @@ existing `author_requests` migration.
 
 ## Administrative user API
 
-Administrators can list users and delete another account through the following
-endpoints. The user-management screen and confirmation dialog are KT1 step 12;
-this step provides the backend API only.
+Administrators open **Korisnici** in account navigation at `/admin/korisnici`.
+This admin-only page uses the following existing endpoints to list users and
+delete another account. A required login returns to this local route; other
+roles cannot open it or query the user list.
 
 | Method / path under `/api/v1` | Contract |
 | --- | --- |
@@ -674,7 +675,45 @@ transaction ordering and post-commit failures. The backend suite also includes
 behavior for both modes, rollback, pagination, authorization/CSRF/Origin, stale
 ORM identities, actual row-lock contention and concurrent deletion, HTTP/refresh
 session rejection, a real WebSocket closure and orphan-location permissions.
-No new migration, dependency or frontend change is required for this API.
+No new migration or dependency is required for this API.
+
+The user-management screen shows names, email, role and registration date, with
+10 users per page and an all/fisher/author/admin role filter. Changing the filter
+returns to page one. Loading, empty and unavailable states are distinct; an
+explicit refresh retries list reads. A horizontally scrollable table supports
+narrow screens. The current administrator's row displays **Vaš nalog** and its
+delete action is disabled. Server-side authorization and last-admin protection
+remain authoritative.
+
+The deletion dialog identifies the selected user and requires an explicit mode
+and confirmation checkbox; no mode is preselected. Changing the mode clears the
+checkbox. It describes retained anonymized content/images for `account_only`
+and warns that `with_resources` also removes other users' dependent content on
+the deleted author's locations. A deletion cannot be submitted twice while the
+request is pending, and the dialog cannot close during that request.
+
+Only a response confirming the exact user ID and selected mode produces a
+success message. A failed subsequent list refresh does not undo that confirmed
+success. Removing the last row on a later page returns to the preceding page;
+if another administrator empties a page, navigation back remains available.
+Successful deletion invalidates user lists, author requests, admin statistics,
+author rankings and location queries.
+
+A network error, `5xx`, malformed confirmation or `404`/`409` response blocks
+further deletion until a successful **Proveri listu korisnika** action. A focus
+refetch alone does not clear this block. The previous selection closes after
+the explicit check: the administrator must select a user and confirm a mode
+again. An uncertain result is never presented as a confirmed deletion and the
+client does not automatically replay a destructive request. The shared client
+retains its existing refresh retry for explicit pre-execution token expiry.
+
+Query keys include the administrator ID and auth session key; identity changes
+clear private state and unmounting aborts pending requests. Aborting the browser
+request does not reverse a deletion already committed by the server. The UI
+uses existing MUI, React Hook Form/Zod, TanStack Query and the CSRF/refresh client.
+`AdminUsersPage.test.tsx`, `adminUsersApi.test.ts` and the actual App route tests
+cover modes/confirmation, CSRF, pagination, role restrictions, uncertain outcomes,
+duplicate submission, cache invalidation and cleanup across sessions.
 
 ## Local deployment
 
