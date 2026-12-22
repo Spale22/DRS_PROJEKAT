@@ -1,30 +1,30 @@
 import { useContext, type ReactNode } from 'react'
 import { Waves } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { AuthNavigation } from '../../features/auth/AuthNavigation'
 import { AuthContext } from '../../features/auth/authContext'
 import './angler.css'
 
-type Current = 'home' | 'locations' | 'create' | 'register' | 'login' | 'profile' | 'admin' | 'admin-users' | 'top-authors' | 'admin-statistics' | 'upcoming'
-
-export function SiteHeader({ current, action }: { current: Current; action?: ReactNode }) {
+export function SiteHeader({ action }: { action?: ReactNode }) {
   const user = useContext(AuthContext)?.user
-  const navClass = (page: Current) => (current === page ? 'nav-current' : undefined)
 
   return (
     <>
       <a className="angler-skip" href="#main">Preskoči na sadržaj</a>
       <header className="angler-header">
         <Link to="/" className="angler-brand"><span className="brand-mark"><Waves size={19} /></span><span>Kraj Vode<small>RIBOLOVAČKA ZAJEDNICA</small></span></Link>
-        <nav>
-          <Link className={navClass('home')} to="/">Početna</Link>
-          <Link className={navClass('locations')} to="/lokacije">Lokacije</Link>
-          <Link to="/dnevnik">Dnevnik ulova (u pripremi)</Link>
-          <Link to="/prognoza">Prognoza (u pripremi)</Link>
-          {user && <Link className={navClass('top-authors')} to="/top-autori">Top autori</Link>}
-          {user?.role === 'admin' && <Link className={navClass('admin-statistics')} to="/admin/statistika">Statistika</Link>}
-        </nav>
-        {action}<AuthNavigation />
+        <AuthNavigation />
+        <div className="angler-header-menu">
+          <nav aria-label="Glavna navigacija" className="angler-primary-nav">
+            <NavLink to="/" end>Početna</NavLink>
+            <NavLink to="/lokacije" end>Lokacije</NavLink>
+            <NavLink to="/dnevnik" end>Dnevnik ulova (u pripremi)</NavLink>
+            <NavLink to="/prognoza" end>Prognoza (u pripremi)</NavLink>
+            {user && <NavLink to="/top-autori" end>Top autori</NavLink>}
+            {user?.role === 'admin' && <NavLink to="/admin/statistika" end>Statistika</NavLink>}
+          </nav>
+          {action}
+        </div>
       </header>
     </>
   )

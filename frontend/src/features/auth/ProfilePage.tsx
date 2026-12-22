@@ -69,8 +69,8 @@ export function ProfilePage() {
   const key = ['me', auth.user?.id, auth.sessionKey]
   const profile = useQuery({ queryKey: key, retry: false, refetchOnWindowFocus: false,
     queryFn: async ({ signal }) => parseProfile(await auth.client.request('/api/v1/me', { signal })) })
-  return <div className="angler-page"><SiteHeader current="profile" />
-    <Container component="main" id="main" maxWidth="md" sx={{ py: 5, minHeight: '70vh' }}>
+  return <div className="angler-page"><SiteHeader />
+    <Container component="main" id="main" maxWidth="md" sx={{ py: 5 }}>
       <Paper variant="outlined" sx={{ p: { xs: 3, sm: 5 }, borderRadius: 4 }}><Stack spacing={3}>
         <Typography component="h1" variant="h4">Moj profil</Typography>
         {profile.isPending ? <Typography role="status">Učitavanje profila…</Typography>

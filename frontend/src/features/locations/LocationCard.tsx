@@ -31,7 +31,7 @@ export function LocationCard({
       elevation={0}
       sx={{
         height: '100%',
-        aspectRatio: '1 / 1',
+        aspectRatio: { xs: 'auto', sm: '1 / 1' },
         display: 'flex',
         flexDirection: 'column',
         minWidth: 0,
@@ -111,7 +111,8 @@ export function LocationCard({
             variant="h6"
             sx={{
               fontWeight: 700,
-              whiteSpace: 'nowrap',
+              whiteSpace: { xs: 'normal', sm: 'nowrap' },
+              overflowWrap: 'anywhere',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               lineHeight: 1.2,
@@ -130,6 +131,7 @@ export function LocationCard({
               WebkitBoxOrient: 'vertical',
               WebkitLineClamp: 2,
               overflow: 'hidden',
+              overflowWrap: 'anywhere',
             }}
           >
             {location.targetSpecies.join(' · ')}
@@ -165,6 +167,7 @@ export function LocationCard({
           px: 1.25,
           py: 0.5,
           gap: 0.5,
+          '& .MuiButton-root': { minHeight: { xs: 44, sm: 32 } },
         }}
       >
         <Button onClick={onSelect} size="small" sx={{ fontSize: '0.75rem' }}>

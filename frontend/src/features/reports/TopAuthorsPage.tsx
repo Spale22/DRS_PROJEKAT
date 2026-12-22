@@ -17,8 +17,8 @@ export function TopAuthorsPage() {
   })
 
   return <div className="angler-page">
-    <SiteHeader current="top-authors" />
-    <Container component="main" id="main" maxWidth="md" sx={{ py: 8, minHeight: '65vh' }}>
+    <SiteHeader />
+    <Container component="main" id="main" maxWidth="md" sx={{ py: { xs: 4, md: 8 } }}>
       <Stack spacing={3}>
         <Typography component="h1" variant="h4">Najbolje ocenjeni autori</Typography>
         {authors.isPending && <Typography role="status">Učitavanje autora…</Typography>}
@@ -27,7 +27,14 @@ export function TopAuthorsPage() {
         }>{authors.error.message}</Alert>}
         {authors.isSuccess && (authors.data.length === 0
           ? <Alert severity="info">Još nema ocenjenih autora.</Alert>
-          : <TableContainer><Table aria-label="Najbolje ocenjeni autori">
+          : <TableContainer sx={{ bgcolor: 'background.paper' }}><Table
+            aria-label="Najbolje ocenjeni autori"
+            sx={{
+              '& .MuiTableCell-root': { borderColor: 'text.secondary', px: { xs: 1, sm: 2 } },
+              '& .MuiTableCell-head': { bgcolor: 'primary.dark', color: 'primary.contrastText' },
+              '& th[scope="row"]': { overflowWrap: 'anywhere' },
+            }}
+          >
             <TableHead><TableRow>
               <TableCell scope="col">Rang</TableCell>
               <TableCell scope="col">Autor</TableCell>

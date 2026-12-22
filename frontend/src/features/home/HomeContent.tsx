@@ -18,7 +18,7 @@ export function HomeContent() {
 
   return (
     <div className="angler-page">
-      <SiteHeader current="home" action={<AuthorAction />} />
+      <SiteHeader action={<AuthorAction />} />
       <div className="notice-strip"><span className="notice-dot" /> Zajednica ribolovaca koji dele dobra mesta</div>
 
       <main id="main">

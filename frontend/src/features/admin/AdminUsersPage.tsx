@@ -163,7 +163,7 @@ function AdminUsers() {
     }
   }
 
-  return <div className="angler-page"><SiteHeader current="admin-users" />
+  return <div className="angler-page"><SiteHeader />
     <Container component="main" id="main" maxWidth="lg" sx={{ py: 5, minHeight: '70vh' }}>
       <Paper variant="outlined" sx={{ p: { xs: 2, sm: 4 }, borderRadius: 4 }}><Stack spacing={3}>
         <Box><Typography component="h1" variant="h4" sx={{ mb: 1 }}>Upravljanje korisnicima</Typography>

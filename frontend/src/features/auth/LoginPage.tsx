@@ -50,8 +50,8 @@ export function LoginPage() {
   if (auth.status === 'authenticated' && !isSubmitting) return <Navigate replace to={destination} />
 
   return <div className="angler-page">
-    <SiteHeader current="login" action={<Link className="join-button" to="/">Nazad na početnu</Link>} />
-    <Container component="main" id="main" maxWidth="sm" sx={{ py: { xs: 4, md: 7 }, minHeight: '70vh' }}>
+    <SiteHeader action={<Link className="join-button" to="/">Nazad na početnu</Link>} />
+    <Container component="main" id="main" maxWidth="sm" sx={{ py: { xs: 4, md: 7 } }}>
       <Paper variant="outlined" sx={{ p: { xs: 3, sm: 5 }, borderRadius: 4 }}>
         <Stack spacing={3}>
           {auth.passwordChanged && <Alert severity="success">Lozinka je promenjena. Prijavite se ponovo novom lozinkom.</Alert>}
