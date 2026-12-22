@@ -613,8 +613,68 @@ prevents duplicate submissions, renders reasons as text and aborts on identity
 change/unmount. A network/503/unknown response blocks further decisions until a
 successful explicit list check. A conflict also requires a list check; it never
 automatically resubmits. No new migration or dependency is needed beyond the
-existing `author_requests` migration. Images and administrative user deletion
-remain separate work.
+existing `author_requests` migration.
+
+## Administrative user API
+
+Administrators can list users and delete another account through the following
+endpoints. The user-management screen and confirmation dialog are KT1 step 12;
+this step provides the backend API only.
+
+| Method / path under `/api/v1` | Contract |
+| --- | --- |
+| `GET /admin/users?role=all&page=1&page_size=20` | Admin only. Role is `all`, `fisher`, `author` or `admin`. Returns `{items, page, page_size, total}`. |
+| `DELETE /admin/users/{id}?mode=account_only` | Admin only; access CSRF, exact allowed Origin and empty body. Explicit mode must be `account_only` or `with_resources`. Returns `200 {id, mode}` after commit. |
+
+List items contain only `id`, `first_name`, `last_name`, `email`, `role` and UTC
+`created_at`. IDs are decimal unsigned 64-bit strings. Results are ordered by
+`created_at DESC, id DESC`; page is 1–1,000,000 and page size is 1–50. Unknown or
+repeated query fields, invalid pagination/role/mode, missing mode and deletion
+bodies return `422`. Missing/invalid target IDs return `404`. Responses use
+`Cache-Control: no-store`. Existing authentication and CSRF rules apply: an
+invalid session is `401`, insufficient role or Origin/CSRF failure is `403`.
+
+An administrator cannot delete their own account (`403`) or remove the last
+administrator (`409` guard). Deletion locks the actor and target user rows in
+ascending ID order, then rechecks the actor's existence, admin role and
+`auth_version` from SQL. These locks also coordinate with profile and author-role
+writes. Mutual administrator deletion leaves a surviving administrator; two
+deletions of the same target have one committed outcome. Lock/deadlock conflicts
+return `409`, database unavailability returns `503`. An uncertain response must
+be followed by a list check rather than an automatic destructive retry.
+
+- `account_only` deletes the account, profile image, own role-request history,
+  ratings, favorites and follows. Authored locations, catches and comments remain
+  with null owner IDs through existing `ON DELETE SET NULL` constraints; their
+  images remain. Orphan locations display **Autor nije dostupan**, cannot be edited
+  and can be deleted only by an administrator.
+- `with_resources` also deletes the user's catches and comments and their
+  authored locations. C's `delete_user_catches(session, user_id)` runs in the
+  caller's transaction without its own commit/rollback. Existing FK cascades
+  remove images, location joins and all dependent records on deleted locations,
+  including other users' comments/catches there. Other users' content on retained
+  locations and shared species/tag catalogs remain.
+
+Both modes use one SQL unit of work; commit failure restores the account and
+dependent data. Historical decisions on other users' role requests remain with
+`decided_by = NULL` when the deleted user was their administrator. Only after a
+successful commit does the existing ranking cache invalidate both ranking
+generations with `RankingChange.USER_DELETED`. Cache failure is logged and does
+not report the committed deletion as rolled back.
+
+Existing SQL identity checks reject all deleted users' access tokens, refreshes
+and new logins; open WebSockets close with `4401` at their next identity check.
+No per-user Redis SID index, key scan or new WebSocket event is introduced.
+Previously issued SID records keep their existing expiry but no longer grant
+access because the SQL user no longer exists.
+
+`tests/backend/unit/test_admin_users.py` covers service validation, guards,
+transaction ordering and post-commit failures. The backend suite also includes
+`tests/db/test_admin_users_mysql.py`, which exercises migrated MySQL FK/BLOB
+behavior for both modes, rollback, pagination, authorization/CSRF/Origin, stale
+ORM identities, actual row-lock contention and concurrent deletion, HTTP/refresh
+session rejection, a real WebSocket closure and orphan-location permissions.
+No new migration, dependency or frontend change is required for this API.
 
 ## Local deployment
 

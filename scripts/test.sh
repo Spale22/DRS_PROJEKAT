@@ -78,6 +78,7 @@ build() {
 # one migration test, which database collects by excluding only its API test.
 app_db_files=(
     tests/db/test_admin_author_requests_mysql.py
+    tests/db/test_admin_users_mysql.py
     tests/db/test_auth_sessions_mysql.py
     tests/db/test_author_ranking_mysql.py
     tests/db/test_author_requests_mysql.py
