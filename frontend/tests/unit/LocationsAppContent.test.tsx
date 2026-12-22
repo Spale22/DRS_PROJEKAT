@@ -101,3 +101,83 @@ it('requests filtering from the server and resets pagination when the water filt
   ))
   request.mockRestore()
 })
+
+it('returns from page two after removing its last favorite', async () => {
+  let total = 21
+  const request = vi.spyOn(apiClient, 'request').mockImplementation(async (path, options) => {
+    if (options?.method === 'DELETE') {
+      total = 20
+      return { location: { ...location, is_favorite: false } }
+    }
+    const url = new URL(path, 'http://localhost')
+    const page = Number(url.searchParams.get('page') ?? 1)
+    return {
+      items: page === 2 && total === 20 ? [] : [{ ...location, is_favorite: true }],
+      page, page_size: 20, total,
+    }
+  })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={queryClient}><MemoryRouter><LocationsAppContent active page="browse" /></MemoryRouter></QueryClientProvider>)
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Moje omiljene' }))
+  await user.click(await screen.findByRole('button', { name: 'Sledeća' }))
+  await screen.findByText('Stranica 2 · 21 lokacija')
+  await user.click(screen.getByRole('button', { name: '♥ Sačuvano' }))
+  await screen.findByText('Stranica 1 · 20 lokacija')
+  expect(request).toHaveBeenCalledWith('/api/v1/me/favorites?page=1&page_size=20', expect.anything())
+  request.mockRestore()
+})
+
+it('shows popular locations and supports following independently from favorites', async () => {
+  let following = false
+  const request = vi.spyOn(apiClient, 'request').mockImplementation(async (path, options) => {
+    if (path.endsWith('/follow') && options?.method === 'PUT') {
+      following = true
+      return { location: { ...location, is_following: true } }
+    }
+    if (path.includes('/comments')) return { items: [], page: 1, page_size: 20, total: 0 }
+    return {
+      items: [{ ...location, is_following: following }],
+      page: 1, page_size: 20, total: 1,
+    }
+  })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={queryClient}><MemoryRouter><LocationsAppContent active page="browse" /></MemoryRouter></QueryClientProvider>)
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Popularne' }))
+  await screen.findByRole('heading', { name: 'Popularne lokacije' })
+  expect(request).toHaveBeenCalledWith('/api/v1/locations/popular', expect.anything())
+  await user.click(await screen.findByRole('button', { name: 'Detalji' }))
+  await user.click(await screen.findByRole('button', { name: 'Prati lokaciju' }))
+  await screen.findByRole('button', { name: 'Prestani pratiti' })
+  expect(request).toHaveBeenCalledWith('/api/v1/locations/1/follow', expect.objectContaining({ method: 'PUT' }))
+  expect(screen.getByRole('button', { name: '♡ Dodaj u omiljene' })).toBeVisible()
+  request.mockRestore()
+})
+
+it.each([
+  [false, false, 'Komentar je objavljen.'],
+  [true, false, 'Komentar je objavljen, ali obaveštenje autoru nije zakazano.'],
+  [true, true, 'Komentar je objavljen.'],
+])('distinguishes comment email outcome expected=%s queued=%s', async (emailExpected, emailQueued, message) => {
+  const request = vi.spyOn(apiClient, 'request').mockImplementation(async (path, options) => {
+    if (options?.method === 'POST') return {
+      comment: {
+        id: '5', user_id: '43', author_name: 'Ribolovac', title: 'Naslov',
+        body: 'Tekst', created_at: '2026-01-01T00:00:00Z', has_image: false, image_url: null,
+      },
+      email_expected: emailExpected, email_queued: emailQueued,
+    }
+    if (path.includes('/comments')) return { items: [], page: 1, page_size: 20, total: 0 }
+    return { items: [location], page: 1, page_size: 20, total: 1 }
+  })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={queryClient}><MemoryRouter><LocationsAppContent active page="browse" /></MemoryRouter></QueryClientProvider>)
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Detalji' }))
+  await user.type(screen.getByLabelText(/Naslov komentara/), 'Naslov')
+  await user.type(screen.getByLabelText(/Tekst komentara/), 'Tekst')
+  await user.click(screen.getByRole('button', { name: 'Dodaj komentar' }))
+  expect(await screen.findByText(message)).toBeInTheDocument()
+  request.mockRestore()
+})

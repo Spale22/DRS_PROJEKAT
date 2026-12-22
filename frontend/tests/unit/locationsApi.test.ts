@@ -123,21 +123,33 @@ describe('locations API client', () => {
       tags: ['free' as const],
       image: null,
     }
-    await updateLocation('18', values)
+    await updateLocation('18', values, { ...values, name: 'Stari naziv' })
 
     expect(request.mock.calls[0][0]).toBe('/api/v1/locations/18')
     expect(request.mock.calls[0][1]).toMatchObject({
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
     })
-    expect(JSON.parse(request.mock.calls[0][1]?.body as string)).toMatchObject({
-      name: 'Jezero',
-      target_species_ids: [1],
-      latitude: 44.812,
-      longitude: 20.456789,
-    })
-    await expect(updateLocation('18', { ...values, latitude: '44,8,1' })).rejects.toThrow()
+    expect(JSON.parse(request.mock.calls[0][1]?.body as string)).toEqual({ name: 'Jezero' })
+    await expect(updateLocation('18', { ...values, latitude: '44,8,1' }, values)).rejects.toThrow()
     expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends only changed fields with a replacement image', async () => {
+    request.mockResolvedValueOnce({ location })
+    const initial = {
+      name: 'Jezero', latitude: '44.8', longitude: '20.4', waterType: 'Jezero',
+      targetSpeciesIds: [1, 2], recommendedSeason: 'leto', recommendedTimeOfDay: 'jutro',
+      durationMinutes: '90', difficulty: 'beginner' as const, recommendedFisherCount: '2',
+      equipmentBait: 'Oprema', techniqueSteps: 'Tehnika', tags: ['free' as const], image: null,
+    }
+    const image = new File(['image'], 'new.png', { type: 'image/png' })
+    await updateLocation('18', {
+      ...initial, latitude: '44,800', targetSpeciesIds: [2, 1], equipmentBait: 'Novi mamac', image,
+    }, initial)
+    const form = request.mock.calls[0][1]?.body as FormData
+    expect(JSON.parse(form.get('data') as string)).toEqual({ equipment_bait: 'Novi mamac' })
+    expect(form.get('image')).toBe(image)
   })
 
   it('submits the actual comment title and optional image and requests comment pages', async () => {
@@ -146,7 +158,7 @@ describe('locations API client', () => {
         body: 'Dobar ulov', created_at: '2026-01-01T00:00:00Z',
         has_image: true, image_url: '/api/v1/comments/5/image',
       }
-      request.mockResolvedValueOnce({ comment, email_queued: false })
+      request.mockResolvedValueOnce({ comment, email_queued: false, email_expected: false })
       const image = new File(['image'], 'catch.png', { type: 'image/png' })
       await expect(createComment('18', 'Ulovi', 'Dobar ulov', image)).resolves.toMatchObject({
         comment: { title: 'Ulovi' }, emailQueued: false,

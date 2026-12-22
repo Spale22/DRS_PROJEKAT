@@ -24,6 +24,8 @@ function show(
       updateRating={vi.fn()}
       favorites={[]}
       toggleFavorite={vi.fn()}
+      toggleFollow={vi.fn()}
+      followSubmitting={false}
       comments={[]}
       commentsLoading={false}
       commentError={null}
