@@ -12,6 +12,7 @@ import { AuthNotice } from './features/auth/AuthNavigation'
 import { LoginPage } from './features/auth/LoginPage'
 import { ProtectedRoute } from './features/auth/ProtectedRoute'
 import { HomeContent } from './features/home/HomeContent'
+import { UpcomingFeaturePage } from './features/home/UpcomingFeaturePage'
 import { RegisterPage } from './features/auth/RegisterPage'
 import { ProfilePage } from './features/auth/ProfilePage'
 import LocationsAppContent from './features/locations/LocationsAppContent'
@@ -65,14 +66,14 @@ function AppRoutes() {
   const page = pageFromPath(pathname)
   useEffect(() => {
     document.title = appConfig.name
-    const section = pathname === '/dnevnik' ? 'dnevnik' : pathname === '/prognoza' ? 'prognoza' : null
-    const frame = requestAnimationFrame(() => {
-      if (section) document.getElementById(section)?.scrollIntoView()
-      else window.scrollTo(0, 0)
-    })
+    const frame = requestAnimationFrame(() => window.scrollTo(0, 0))
     return () => cancelAnimationFrame(frame)
   }, [pathname])
   if (!knownPaths.includes(pathname)) return <Navigate replace to="/" />
+  if (pathname === '/dnevnik' || pathname === '/prognoza') return <>
+    <UpcomingFeaturePage feature={pathname === '/dnevnik' ? 'catches' : 'forecast'} />
+    <AuthNotice />
+  </>
   return <>
     {page === 'login' && <LoginPage />}
     {page === 'register' && <RegisterPage />}
