@@ -29,6 +29,7 @@ export interface FishingLocation {
   favoriteCount: number
   commentCount: number
   isFavorite?: boolean
+  isFollowing?: boolean
   myRating?: number | null
   canEdit?: boolean
   canDelete?: boolean

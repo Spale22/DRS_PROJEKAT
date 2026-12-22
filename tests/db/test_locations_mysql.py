@@ -113,6 +113,18 @@ def test_location_api_persistence_authorization_filters_and_image_cascades(user_
     assert client.patch(f"/api/v1/locations/{location_id}", json={"name": "Other"}).status_code == 403
     assert client.put(f"/api/v1/locations/{location_id}/rating", json={"score": 4}).status_code == 200
     assert client.put(f"/api/v1/locations/{location_id}/favorite").status_code == 200
+    for _ in range(2):
+        followed = client.put(f"/api/v1/locations/{location_id}/follow")
+        assert followed.status_code == 200
+        assert followed.get_json()["location"]["is_following"] is True
+    following = client.get("/api/v1/me/following?water_type=Jezero&search=Lake").get_json()
+    assert following["total"] == 1 and following["items"][0]["id"] == location_id
+    for _ in range(2):
+        unfollowed = client.delete(f"/api/v1/locations/{location_id}/follow")
+        assert unfollowed.status_code == 200
+        assert unfollowed.get_json()["location"]["is_following"] is False
+    assert client.get("/api/v1/me/following").get_json()["total"] == 0
+    assert client.get("/api/v1/me/favorites").get_json()["total"] == 1
     response = client.post(f"/api/v1/locations/{location_id}/comments", data={
         "data": json.dumps({"title": "My catch", "body": "Good fishing"}),
         "image": (BytesIO(image), "catch.png", "image/png"),
@@ -141,7 +153,15 @@ def test_location_api_persistence_authorization_filters_and_image_cascades(user_
     assert page["items"][0]["water_type"] == "Reka"
 
     identity.user = CurrentUser(str(author_id), "author", "session", 1)
+    original_image = client.get(f"/api/v1/locations/{location_id}/image").data
     assert client.patch(f"/api/v1/locations/{location_id}", json={"name": "Changed"}).status_code == 200
+    result = client.patch(f"/api/v1/locations/{location_id}", data={
+        "data": json.dumps({"technique_steps": "New technique"}),
+    }, content_type="multipart/form-data")
+    assert result.status_code == 200
+    assert result.get_json()["location"]["name"] == "Changed"
+    assert result.get_json()["location"]["technique_steps"] == "New technique"
+    assert client.get(f"/api/v1/locations/{location_id}/image").data == original_image
     assert client.get(f"/api/v1/locations/{location_id}").get_json()["location"]["name"] == "Changed"
     rejected = client.patch(f"/api/v1/locations/{location_id}", json={
         "latitude": "90.0000004", "longitude": "-180.0000004",

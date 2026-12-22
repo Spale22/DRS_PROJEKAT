@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
@@ -13,8 +13,9 @@ import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { appConfig } from '../../app/config'
-import { difficultyLabels, tagOptions } from './locationOptions'
-import { validateLocationForm } from './locationValidation'
+import { difficultyLabels, tagOptions, waterTypes } from './locationOptions'
+import { parseCoordinate, validateLocationForm } from './locationValidation'
+import { LocationPickerMap } from './LocationPickerMap'
 import type {
   LocationDifficulty,
   LocationFormErrors,
@@ -39,18 +40,30 @@ const initialForm: LocationFormValues = {
   image: null,
 }
 
+function ImagePreview({ image }: { image: File }) {
+  const element = useRef<HTMLImageElement>(null)
+  useEffect(() => {
+    const url = URL.createObjectURL(image)
+    if (element.current) element.current.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [image])
+  return <Box component="img" ref={element} alt="Pregled izabrane slike lokacije" sx={{ display: 'block', mt: 2, maxWidth: '100%', maxHeight: 240, objectFit: 'contain' }} />
+}
+
 export function LocationForm({
   onSubmit,
   speciesOptions,
   submitting = false,
   initialValues,
+  existingImageUrl,
   requireImage = true,
   onCancel,
 }: {
-  onSubmit: (values: LocationFormValues) => Promise<boolean>
+  onSubmit: (values: LocationFormValues) => Promise<boolean | LocationFormErrors>
   speciesOptions: SpeciesOption[]
   submitting?: boolean
   initialValues?: LocationFormValues
+  existingImageUrl?: string
   requireImage?: boolean
   onCancel?: () => void
 }) {
@@ -75,7 +88,9 @@ export function LocationForm({
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
 
-    if (await onSubmit(values)) setValues(initialValues ?? initialForm)
+    const result = await onSubmit(values)
+    if (result === true) setValues(initialValues ?? initialForm)
+    else if (typeof result === 'object') setErrors(result)
   }
 
   return (
@@ -106,12 +121,16 @@ export function LocationForm({
           <TextField
             fullWidth
             error={Boolean(errors.waterType)}
-            helperText={errors.waterType}
+            helperText={errors.waterType ?? 'Izaberi predlog ili unesi drugi tip vode.'}
             label="Tip vode"
             onChange={(event) => update('waterType', event.target.value)}
             placeholder="Reka, jezero..."
+            slotProps={{ htmlInput: { list: 'location-water-types' } }}
             value={values.waterType}
           />
+          <datalist id="location-water-types">
+            {waterTypes.map((value) => <option key={value} value={value} />)}
+          </datalist>
         </Grid>
         <Grid size={{ xs: 12, md: 6 }}>
           <TextField
@@ -135,6 +154,19 @@ export function LocationForm({
             type="text"
             value={values.longitude}
             slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+          />
+        </Grid>
+        <Grid size={{ xs: 12 }}>
+          <Typography color="text.secondary" sx={{ mb: 1 }} variant="body2">
+            Izaberite tačku na mapi ili ručno unesite koordinate. Ručni unos radi i bez učitanih pločica mape.
+          </Typography>
+          <LocationPickerMap
+            latitude={parseCoordinate(values.latitude)}
+            longitude={parseCoordinate(values.longitude)}
+            onSelect={(latitude, longitude) => {
+              update('latitude', String(latitude))
+              update('longitude', String(longitude))
+            }}
           />
         </Grid>
         <Grid size={{ xs: 12 }}>
@@ -178,8 +210,12 @@ export function LocationForm({
             helperText={errors.recommendedSeason}
             label="Preporučena sezona"
             onChange={(event) => update('recommendedSeason', event.target.value)}
+            slotProps={{ htmlInput: { list: 'location-seasons' } }}
             value={values.recommendedSeason}
           />
+          <datalist id="location-seasons">
+            {['Proleće', 'Leto', 'Jesen', 'Zima', 'Tokom cele godine'].map((value) => <option key={value} value={value} />)}
+          </datalist>
         </Grid>
         <Grid size={{ xs: 12, md: 6 }}>
           <TextField
@@ -190,8 +226,12 @@ export function LocationForm({
             onChange={(event) =>
               update('recommendedTimeOfDay', event.target.value)
             }
+            slotProps={{ htmlInput: { list: 'location-times' } }}
             value={values.recommendedTimeOfDay}
           />
+          <datalist id="location-times">
+            {['Jutro', 'Podne', 'Veče', 'Noć', 'Tokom celog dana'].map((value) => <option key={value} value={value} />)}
+          </datalist>
         </Grid>
         <Grid size={{ xs: 12, md: 4 }}>
           <TextField
@@ -283,10 +323,11 @@ export function LocationForm({
               />
             ))}
           </Stack>
+          {errors.tags && <FormHelperText error>{errors.tags}</FormHelperText>}
         </Grid>
         <Grid size={{ xs: 12 }}>
           <Button component="label" variant="outlined">
-            Izaberi sliku lokacije
+            {values.image ? 'Zameni izabranu sliku' : 'Izaberi sliku lokacije'}
             <input
               accept="image/jpeg,image/png,image/webp"
               hidden
@@ -302,9 +343,12 @@ export function LocationForm({
               (values.image
                 ? `${values.image.name} · ${(values.image.size / 1024).toFixed(0)} KB`
                 : requireImage
-                  ? `JPEG, PNG ili WebP; najviše ${appConfig.images.maxMiB} MiB`
+                  ? `Slika je obavezna za objavu. JPEG, PNG ili WebP; najviše ${appConfig.images.maxMiB} MiB`
                   : `Opciono: zamenite sliku (JPEG, PNG ili WebP; najviše ${appConfig.images.maxMiB} MiB)`)}
           </Typography>
+          {values.image && !errors.image ? <ImagePreview image={values.image} /> : (
+            !values.image && existingImageUrl ? <Box component="img" src={existingImageUrl} alt="Trenutna slika lokacije" sx={{ display: 'block', mt: 2, maxWidth: '100%', maxHeight: 240, objectFit: 'contain' }} /> : null
+          )}
         </Grid>
       </Grid>
       <Stack

@@ -5,6 +5,12 @@ import { LocationForm } from '../../src/features/locations/LocationForm'
 import { parseCoordinate } from '../../src/features/locations/locationValidation'
 import type { LocationFormValues } from '../../src/features/locations/locationTypes'
 
+vi.mock('../../src/features/locations/LocationPickerMap', () => ({
+  LocationPickerMap: ({ latitude, longitude, onSelect }: {
+    latitude: number | null; longitude: number | null; onSelect: (latitude: number, longitude: number) => void
+  }) => <button type="button" onClick={() => onSelect(44.812, 20.456)}>Mapa: {latitude}, {longitude}</button>,
+}))
+
 const initialValues: LocationFormValues = {
   name: 'Jezero',
   latitude: '44',
@@ -51,6 +57,41 @@ it('preserves both decimal separators and rejects an ambiguous coordinate', asyn
   await user.click(screen.getByRole('button', { name: 'Sačuvaj izmene' }))
   expect(submit).not.toHaveBeenCalled()
   expect(screen.getByText(/Unesi geografsku širinu/)).toBeVisible()
+})
+
+it('keeps map selection and manual coordinates in sync', async () => {
+  render(<LocationForm initialValues={initialValues} onSubmit={vi.fn()} requireImage={false} speciesOptions={[{ id: 1, name: 'Šaran' }]} />)
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Mapa: 44, 20' }))
+  expect(screen.getByLabelText('Geografska širina')).toHaveValue('44.812')
+  expect(screen.getByLabelText('Geografska dužina')).toHaveValue('20.456')
+  await user.clear(screen.getByLabelText('Geografska širina'))
+  await user.type(screen.getByLabelText('Geografska širina'), '45,5')
+  expect(screen.getByRole('button', { name: 'Mapa: 45.5, 20.456' })).toBeVisible()
+})
+
+it('previews the replacement image and releases its URL', async () => {
+  const create = vi.fn().mockReturnValue('blob:preview')
+  const revoke = vi.fn()
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke }))
+  const { unmount } = render(<LocationForm initialValues={initialValues} onSubmit={vi.fn()} requireImage={false} speciesOptions={[{ id: 1, name: 'Šaran' }]} />)
+  const user = userEvent.setup()
+  const first = new File(['image'], 'first.png', { type: 'image/png' })
+  await user.upload(screen.getByLabelText('Izaberi sliku lokacije'), first)
+  expect(screen.getByAltText('Pregled izabrane slike lokacije')).toHaveAttribute('src', 'blob:preview')
+  expect(screen.getByText('Zameni izabranu sliku')).toBeVisible()
+  unmount()
+  expect(revoke).toHaveBeenCalledWith('blob:preview')
+  vi.unstubAllGlobals()
+})
+
+it('preserves entered values and shows field errors returned by the server', async () => {
+  const submit = vi.fn().mockResolvedValue({ name: 'Naziv već postoji.' })
+  render(<LocationForm initialValues={initialValues} onSubmit={submit} requireImage={false} speciesOptions={[{ id: 1, name: 'Šaran' }]} />)
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Sačuvaj izmene' }))
+  expect(await screen.findByText('Naziv već postoji.')).toBeVisible()
+  expect(screen.getByLabelText('Naziv lokacije')).toHaveValue('Jezero')
 })
 
 it.each([

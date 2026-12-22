@@ -1,6 +1,6 @@
 import { ApiError, apiClient } from '../../shared/api/client'
 import { parseCoordinate, validationMessages } from './locationValidation'
-import type { LocationDifficulty, LocationTag } from './locationTypes'
+import type { LocationDifficulty, LocationFormValues, LocationTag } from './locationTypes'
 
 export interface LocationRecord {
   id: string
@@ -25,6 +25,7 @@ export interface LocationRecord {
   comment_count: number
   my_rating: number | null
   is_favorite: boolean
+  is_following: boolean
   has_image: boolean
   image_url: string | null
   can_edit: boolean
@@ -142,6 +143,7 @@ function locationRecord(value: unknown): LocationRecord {
     comment_count: number(item.comment_count),
     my_rating: item.my_rating === null ? null : number(item.my_rating),
     is_favorite: item.is_favorite === true,
+    is_following: item.is_following === true,
     has_image: item.has_image === true,
     image_url: nullableText(item.image_url),
     can_edit: item.can_edit === true,
@@ -198,6 +200,7 @@ export function toFishingLocation(item: LocationRecord) {
     favoriteCount: item.favorite_count,
     commentCount: item.comment_count,
     isFavorite: item.is_favorite,
+    isFollowing: item.is_following,
     myRating: item.my_rating,
     canEdit: item.can_edit,
     canDelete: item.can_delete,
@@ -218,12 +221,18 @@ export async function fetchLocations(
   waterType: string,
   pageNumber: number,
   signal?: AbortSignal,
-  favoritesOnly = false,
+  list: 'all' | 'favorites' | 'following' | 'popular' = 'all',
 ): Promise<Page<LocationRecord>> {
+  if (list === 'popular') {
+    const response = object(await apiClient.request('/api/v1/locations/popular', { signal }))
+    return page(response, locationRecord)
+  }
   const params = new URLSearchParams({ page: String(pageNumber), page_size: '20' })
   if (search.trim()) params.set('search', search.trim())
   if (waterType) params.set('water_type', waterType)
-  const endpoint = favoritesOnly ? '/api/v1/me/favorites' : '/api/v1/locations'
+  const endpoint = list === 'favorites' ? '/api/v1/me/favorites'
+    : list === 'following' ? '/api/v1/me/following'
+      : '/api/v1/locations'
   const response = object(await apiClient.request(`${endpoint}?${params}`, { signal }))
   return page(response, locationRecord)
 }
@@ -240,25 +249,8 @@ export async function fetchComments(
   return page(response, commentRecord)
 }
 
-export async function createLocation(
-  values: {
-    name: string
-    latitude: string
-    longitude: string
-    waterType: string
-    targetSpeciesIds: number[]
-    recommendedSeason: string
-    recommendedTimeOfDay: string
-    durationMinutes: string
-    difficulty: LocationDifficulty
-    recommendedFisherCount: string
-    equipmentBait: string
-    techniqueSteps: string
-    tags: LocationTag[]
-    image: File
-  },
-): Promise<LocationRecord> {
-  const data = {
+function locationData(values: LocationFormValues) {
+  return {
     name: values.name.trim(),
     latitude: coordinate(values.latitude, 'latitude'),
     longitude: coordinate(values.longitude, 'longitude'),
@@ -273,6 +265,12 @@ export async function createLocation(
     technique_steps: values.techniqueSteps.trim(),
     tag_codes: values.tags,
   }
+}
+
+export async function createLocation(
+  values: LocationFormValues & { image: File },
+): Promise<LocationRecord> {
+  const data = locationData(values)
   const form = new FormData()
   form.set('data', JSON.stringify(data))
   form.set('image', values.image)
@@ -285,23 +283,20 @@ export async function createLocation(
 
 export async function updateLocation(
   locationId: string,
-  values: Omit<Parameters<typeof createLocation>[0], 'image'> & { image: File | null },
+  values: LocationFormValues,
+  initialValues: LocationFormValues,
 ): Promise<LocationRecord> {
-  const data = {
-    name: values.name.trim(),
-    latitude: coordinate(values.latitude, 'latitude'),
-    longitude: coordinate(values.longitude, 'longitude'),
-    water_type: values.waterType.trim(),
-    target_species_ids: values.targetSpeciesIds,
-    recommended_season: values.recommendedSeason.trim(),
-    recommended_time_of_day: values.recommendedTimeOfDay.trim(),
-    duration_minutes: Number(values.durationMinutes),
-    difficulty: values.difficulty,
-    recommended_fisher_count: Number(values.recommendedFisherCount),
-    equipment_bait: values.equipmentBait.trim(),
-    technique_steps: values.techniqueSteps.trim(),
-    tag_codes: values.tags,
-  }
+  const current = locationData(values)
+  const initial = locationData(initialValues)
+  const data = Object.fromEntries(
+    Object.entries(current).filter(([key, value]) => {
+      const previous = initial[key as keyof typeof initial]
+      if (Array.isArray(value) && Array.isArray(previous)) {
+        return value.length !== previous.length || value.some((item) => !previous.some((other) => other === item))
+      }
+      return value !== previous
+    }),
+  )
   const options = values.image
     ? (() => {
         const form = new FormData()
@@ -329,6 +324,13 @@ export async function setFavorite(locationId: string, favorite: boolean): Promis
   return locationMutation(await apiClient.request(
     `/api/v1/locations/${encodeURIComponent(locationId)}/favorite`,
     { method: favorite ? 'PUT' : 'DELETE' },
+  ))
+}
+
+export async function setFollow(locationId: string, following: boolean): Promise<LocationRecord> {
+  return locationMutation(await apiClient.request(
+    `/api/v1/locations/${encodeURIComponent(locationId)}/follow`,
+    { method: following ? 'PUT' : 'DELETE' },
   ))
 }
 
@@ -360,8 +362,12 @@ export async function createComment(locationId: string, title: string, body: str
       body: JSON.stringify(data),
     },
   ))
-  if (typeof response.email_queued !== 'boolean') {
+  if (typeof response.email_queued !== 'boolean' || typeof response.email_expected !== 'boolean') {
     throw new ApiError('Odgovor servera nije ispravan.', 502, 'invalid_response')
   }
-  return { comment: commentRecord(response.comment), emailQueued: response.email_queued }
+  return {
+    comment: commentRecord(response.comment),
+    emailQueued: response.email_queued,
+    emailExpected: response.email_expected,
+  }
 }

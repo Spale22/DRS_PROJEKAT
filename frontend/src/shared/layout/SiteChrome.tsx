@@ -19,8 +19,8 @@ export function SiteHeader({ current, action }: { current: Current; action?: Rea
         <nav>
           <Link className={navClass('home')} to="/">Početna</Link>
           <Link className={navClass('locations')} to="/lokacije">Lokacije</Link>
-          <Link to="/dnevnik">Dnevnik ulova</Link>
-          <Link to="/prognoza">Prognoza</Link>
+          <Link to="/dnevnik">Dnevnik ulova (u pripremi)</Link>
+          <Link to="/prognoza">Prognoza (u pripremi)</Link>
           {user && <Link className={navClass('top-authors')} to="/top-autori">Top autori</Link>}
           {user?.role === 'admin' && <Link className={navClass('admin-statistics')} to="/admin/statistika">Statistika</Link>}
         </nav>

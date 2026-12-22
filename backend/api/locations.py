@@ -96,6 +96,7 @@ def location_json(location: LocationSummary) -> dict:
         "comment_count": location.comment_count,
         "my_rating": location.my_rating,
         "is_favorite": location.is_favorite,
+        "is_following": location.is_following,
         "has_image": location.has_image,
         "image_url": f"/api/v1/locations/{location.id}/image" if location.has_image else None,
         "created_at": _utc(location.created_at),
@@ -248,6 +249,17 @@ def locations_blueprint(service: LocationService) -> Blueprint:
         )
         return jsonify(_page_json(result, location_json))
 
+    @blueprint.get("/me/following")
+    def followed_locations():
+        result = service.followed_locations(
+            get_active_user(),
+            page=_page_number("page", 1),
+            page_size=_page_number("page_size", 20),
+            search=request.args.get("search"),
+            water_type=request.args.get("water_type"),
+        )
+        return jsonify(_page_json(result, location_json))
+
     @blueprint.post("/locations")
     @require_role("author")
     def create_location():
@@ -303,6 +315,18 @@ def locations_blueprint(service: LocationService) -> Blueprint:
         location = service.set_favorite(get_active_user(), location_id, False)
         return jsonify(location=location_json(location))
 
+    @blueprint.put("/locations/<location_id>/follow")
+    @require_role("fisher", "author")
+    def follow(location_id: str):
+        location = service.set_follow(get_active_user(), location_id, True)
+        return jsonify(location=location_json(location))
+
+    @blueprint.delete("/locations/<location_id>/follow")
+    @require_role("fisher", "author")
+    def unfollow(location_id: str):
+        location = service.set_follow(get_active_user(), location_id, False)
+        return jsonify(location=location_json(location))
+
     @blueprint.get("/locations/<location_id>/comments")
     def comments(location_id: str):
         result = service.list_comments(
@@ -318,7 +342,7 @@ def locations_blueprint(service: LocationService) -> Blueprint:
     def create_comment(location_id: str):
         payload = _payload(CommentSchema())
         image = _upload("image", required=False)
-        comment, email_job_id = service.create_comment(
+        comment, email_job_id, email_expected = service.create_comment(
             get_active_user(),
             location_id,
             payload["title"],
@@ -328,6 +352,7 @@ def locations_blueprint(service: LocationService) -> Blueprint:
         return jsonify(
             comment=comment_json(comment),
             email_queued=email_job_id is not None,
+            email_expected=email_expected,
         ), 201
 
     @blueprint.get("/comments/<comment_id>/image")

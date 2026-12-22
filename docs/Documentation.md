@@ -12,8 +12,8 @@ The `/`, `/lokacije`, `/dodaj`, `/dnevnik` and `/prognoza` routes are client-sid
 routes. For authenticated users, the home page shows the first page of actual
 locations. Catch journal and forecast are not yet connected. The `/lokacije`
 page reads persistent locations from the Engine API and supports server-side
-search and water-type filtering, pagination, details, ratings, favorites (including
-the current user's list) and
+search and water-type filtering, pagination, details, ratings, favorites,
+followed and popular locations, and
 comments with a title and optional image. `/lokacije`
 requires an authenticated fisher, author or administrator; interaction controls
 are available to fishers and authors. `/dodaj` requires an authenticated author
@@ -21,7 +21,9 @@ and submits a location with a required JPEG, PNG or WebP image.
 Coordinates accept either a decimal point or comma; the database stores six
 decimal places. The map and details display decimals with a comma, omit trailing
 zeros, and separate latitude from longitude with `/`. Existing saved coordinates
-are not automatically changed.
+are not automatically changed. Authors can select coordinates on the map or
+enter them manually. Water-type suggestions do not rewrite existing values;
+search remains available for custom or older values.
 
 The location API is mounted under `/api/v1` and requires an authenticated
 session:
@@ -30,11 +32,12 @@ session:
 | --- | --- | --- |
 | GET | `/fish-species`, `/tags` | Read form catalogs |
 | GET | `/locations?page=&page_size=&search=&water_type=` | Search and paginate locations |
-| GET | `/locations/popular`, `/me/favorites` | Read ranked locations and the current user's favorites |
+| GET | `/locations/popular`, `/me/favorites`, `/me/following` | Read ranked, favorite and followed locations |
 | GET | `/locations/{id}`, `/locations/{id}/image` | Read location details and image |
 | POST | `/locations` | Create a location using multipart `data` (JSON) and required `image` |
 | PATCH / DELETE | `/locations/{id}` | Update an owned location or delete one when permitted |
 | PUT / DELETE | `/locations/{id}/favorite` | Add or remove a favorite |
+| PUT / DELETE | `/locations/{id}/follow` | Follow or unfollow a location |
 | PUT | `/locations/{id}/rating` | Create or replace a rating |
 | GET / POST | `/locations/{id}/comments` | Read comments or create a comment with optional image |
 | GET | `/comments/{id}/image` | Read a comment image |
@@ -47,7 +50,11 @@ after trimming; duration and recommended fisher count must be positive
 32-bit signed integers. Pagination uses pages from 1 through 92233720368547759
 and page sizes from 1 through 100. Location and interaction mutations commit
 through the application unit of work; ranking caches are invalidated only after
-a successful database commit.
+a successful database commit. PATCH requests include only changed fields;
+an existing image is retained unless a replacement is uploaded. Comment
+responses include `email_expected` and `email_queued` to distinguish an
+authorless location from a failed notification enqueue. Following is independent
+of favorites; catch-created notifications still require catch integration.
 
 Apply migrations and run `python -m db.seed` before testing the location form.
 The default seed provides the initial administrator and the species and tag

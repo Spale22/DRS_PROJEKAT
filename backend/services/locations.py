@@ -60,6 +60,7 @@ class LocationSummary:
     can_edit: bool
     can_delete: bool
     can_rate: bool
+    is_following: bool = False
 
 
 @dataclass(frozen=True)
@@ -129,6 +130,11 @@ class LocationRepository(Protocol):
         search: Optional[str], water_type: Optional[str],
     ) -> LocationPage: ...
 
+    def followed_locations(
+        self, user_id: int, *, page: int, page_size: int,
+        search: Optional[str], water_type: Optional[str],
+    ) -> LocationPage: ...
+
     def get_location(
         self, location_id: int, user_id: int, *, lock: bool = False
     ) -> LocationSummary: ...
@@ -151,6 +157,8 @@ class LocationRepository(Protocol):
     def set_rating(self, location_id: int, user_id: int, score: int) -> bool: ...
 
     def set_favorite(self, location_id: int, user_id: int, favorite: bool) -> bool: ...
+
+    def set_follow(self, location_id: int, user_id: int, following: bool) -> bool: ...
 
     def list_comments(
         self, location_id: int, *, page: int, page_size: int
@@ -334,6 +342,20 @@ class LocationService:
             )
         return self._present_page(actor, result)
 
+    def followed_locations(
+        self, actor: CurrentUser, *, page: int = 1, page_size: int = DEFAULT_PAGE_SIZE,
+        search: Optional[str] = None, water_type: Optional[str] = None,
+    ) -> LocationPage:
+        self._validate_page(page, page_size)
+        self._require_interaction_role(actor)
+        with self._uow_factory() as uow:
+            user = self._active_user(uow, actor)
+            result = uow.locations.followed_locations(
+                user.id, page=page, page_size=page_size,
+                search=search.strip() if search else None, water_type=water_type,
+            )
+        return self._present_page(actor, result)
+
     def get_location(self, actor: CurrentUser, location_id: str | int) -> LocationSummary:
         parsed_id = _location_id(location_id)
         with self._uow_factory() as uow:
@@ -430,6 +452,19 @@ class LocationService:
             result = uow.locations.get_location(parsed_id, user.id)
         return self._present(actor, result)
 
+    def set_follow(
+        self, actor: CurrentUser, location_id: str | int, following: bool
+    ) -> LocationSummary:
+        self._require_interaction_role(actor)
+        parsed_id = _location_id(location_id)
+        with self._uow_factory() as uow:
+            user = self._active_user(uow, actor, lock=True)
+            uow.locations.get_location(parsed_id, user.id, lock=True)
+            uow.locations.set_follow(parsed_id, user.id, following)
+            uow.commit()
+            result = uow.locations.get_location(parsed_id, user.id)
+        return self._present(actor, result)
+
     def list_comments(
         self,
         actor: CurrentUser,
@@ -452,7 +487,7 @@ class LocationService:
         title: str,
         body: str,
         image_content: Optional[bytes] = None,
-    ) -> tuple[LocationComment, Optional[str]]:
+    ) -> tuple[LocationComment, Optional[str], bool]:
         self._require_interaction_role(actor)
         self._validate_comment(title, body)
         parsed_id = _location_id(location_id)
@@ -468,7 +503,7 @@ class LocationService:
                 job_id = None
             else:
                 job_id = self._enqueue_comment_email(uow, int(comment.id))
-        return comment, job_id
+        return comment, job_id, author_id is not None
 
     def read_location_image(
         self, actor: CurrentUser, location_id: str | int

@@ -9,6 +9,7 @@ import { ArrowRight, Compass, Search, Waves } from 'lucide-react'
 import { LocationsMap } from '../../shared/map/LocationsMap'
 import { LocationCard } from './LocationCard'
 import { formatCoordinates } from './locationCoordinates'
+import { waterTypes } from './locationOptions'
 import { useFlipAnimation } from './useFlipAnimation'
 import type { FishingLocation } from './locationTypes'
 
@@ -37,6 +38,7 @@ export function LocationExplorer({
   onChangePage,
   loading,
   canInteract,
+  popular = false,
 }: {
   filteredLocations: FishingLocation[]
   favorites: string[]
@@ -55,6 +57,7 @@ export function LocationExplorer({
   onChangePage: (page: number) => void
   loading: boolean
   canInteract: boolean
+  popular?: boolean
 }) {
   const activeLocation =
     filteredLocations.find((location) => location.id === selectedId) ??
@@ -63,12 +66,13 @@ export function LocationExplorer({
   const [order, setOrder] = useState<string[]>([])
 
   const orderedLocations = useMemo(() => {
+    if (popular) return filteredLocations
     const byId = new Map(filteredLocations.map((l) => [l.id, l]))
     return mergeOrder(order, filteredLocations).flatMap((id) => {
       const location = byId.get(id)
       return location ? [location] : []
     })
-  }, [order, filteredLocations])
+  }, [order, filteredLocations, popular])
 
   const cardElements = useFlipAnimation(orderedLocations)
 
@@ -88,7 +92,7 @@ export function LocationExplorer({
 
   return (
     <>
-      <div className="locations-tools">
+      {!popular && <div className="locations-tools">
         <label className="search-box">
           <Search size={18} />
           <input
@@ -99,7 +103,7 @@ export function LocationExplorer({
           />
         </label>
         <div className="filter-row" aria-label="Filtriraj lokacije">
-          {['Sve vode', 'Reka', 'Jezero'].map((type) => (
+          {['Sve vode', ...waterTypes].map((type) => (
             <button
               className={`filter-pill ${waterFilter === type ? 'active' : ''}`}
               key={type}
@@ -109,7 +113,7 @@ export function LocationExplorer({
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       <Stack
         sx={{
@@ -120,7 +124,7 @@ export function LocationExplorer({
         }}
       >
         <Typography component="h2" sx={{ fontWeight: 750 }} variant="h5">
-          Lokacije za istraživanje
+          {popular ? 'Popularne lokacije' : 'Lokacije za istraživanje'}
         </Typography>
         <Typography color="text.secondary" variant="body2">
           {total} lokacija
