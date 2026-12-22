@@ -732,7 +732,8 @@ In local mode, `CLIENT_PORT` is the browser-facing host port. `ENGINE_PORT`,
 the derived addresses, service listeners and health checks all use the new
 values.
 
-From the repository root, initialize or upgrade the database before starting
+For automatic demo setup, follow [Demo dataset](#demo-dataset). With
+`DEMO_SEED=false`, initialize or upgrade the database before starting
 Engine. If Engine is already running, stop it before applying migrations.
 
 ```sh
@@ -749,71 +750,49 @@ after initialization, run `docker compose up -d --wait`.
 
 ## Demo dataset
 
-Use a dedicated demo database and enable the scenarios in the Engine's private
-`.env` before running the migration and seed commands above.
+Use a dedicated database. Keep the administrator and SMTP settings in the
+private `.env`. Replace any legacy per-account demo settings with these keys.
+Fill in both passwords (8–128 characters) before starting Engine.
 
 ```dotenv
-APP_ENV=demo
-DEMO_SEED_ENABLED=true
-DEMO_EMAIL_INBOX=drs.project.mail@gmail.com
+APP_ENV=development
+DEMO_SEED=true
+DEMO_EMAIL_INBOX=
+AUTHOR_DEMO_PSWD=
+FISHER_DEMO_PSWD=
 ```
 
-Set a distinct login email and password for each account. These are app
-credentials. With the shared inbox configured, the login addresses do not need
-mailboxes. Prefer the reserved example addresses in the template. Sign in as
-administrator using the separate `ADMIN_EMAIL` and `ADMIN_PASSWORD` settings.
+Set `DEMO_EMAIL_INBOX` to a mailbox you control before using real SMTP.
+In development, test or demo with seeding enabled, **all** outgoing mail
+goes to that inbox, including messages for newly registered users. The
+original recipient stays in the To header and the sender stays unchanged.
+An empty inbox keeps normal delivery, useful with Mailpit. Other environments
+reject demo startup and never redirect mail.
 
-| Account and role | Email variable and template login | Password variable and template value |
-| --- | --- | --- |
-| Ana Jovanović, author of Zemun and Ada | `DEMO_AUTHOR1_EMAIL` · `author1@demo.example.test` | `DEMO_AUTHOR1_PASSWORD` · `DemoFishingAuthor1!` |
-| Milan Petrović, author of Srebrno jezero | `DEMO_AUTHOR2_EMAIL` · `author2@demo.example.test` | `DEMO_AUTHOR2_PASSWORD` · `DemoFishingAuthor2!` |
-| Jelena Nikolić, author of Drina | `DEMO_AUTHOR3_EMAIL` · `author3@demo.example.test` | `DEMO_AUTHOR3_PASSWORD` · `DemoFishingAuthor3!` |
-| Nikola Stojanović, fisher with a pending request | `DEMO_FISHER1_EMAIL` · `fisher1@demo.example.test` | `DEMO_FISHER1_PASSWORD` · `DemoFishingFisher1!` |
-| Ivana Marković, fisher with a rejected request | `DEMO_FISHER2_EMAIL` · `fisher2@demo.example.test` | `DEMO_FISHER2_PASSWORD` · `DemoFishingFisher2!` |
+From the repository root run `docker compose up -d --build --wait`. Engine
+applies Alembic migrations and runs `python -m db.seed` before starting
+Gunicorn and the dispatcher. Open `http://127.0.0.1:8080` with the default ports.
 
-Configure the SMTP sender separately under [Credentials and SMTP](#credentials-and-smtp).
-With demo seeding enabled and `APP_ENV` set to `demo`, `development` or `test`,
-the SMTP envelope routes mail for those five exact login addresses to
-`DEMO_EMAIL_INBOX`. The message keeps the original sender, **To** address,
-subject and body. Other recipients and production deployments use direct SMTP
-delivery. To use Mailpit locally, set `APP_ENV=development` and leave
-`DEMO_EMAIL_INBOX` empty to see deliveries under their individual demo addresses.
+| Login | Scenario |
+| --- | --- |
+| `ADMIN_EMAIL` | Existing administrator credentials |
+| `author1@demo.example.test` through `author5@demo.example.test` | Shared `AUTHOR_DEMO_PSWD`. Author 5 has an approved request. |
+| `fisher1@demo.example.test` through `fisher10@demo.example.test` | Shared `FISHER_DEMO_PSWD`. Fishers 1 and 3 have pending requests, fisher 2 has a rejection and fisher 10 has no catches. |
 
-The demo includes four locations with illustrations, three author accounts, two
-fishers, ratings, favorites, follows, comments with images, catch records with
-optional images, and author-request history. It uses synthetic names, addresses
-and fishing records. The illustrations are placeholders.
+The [dataset](../db/seed/demo/dataset.json) includes 20 locations, 25 catches,
+80 comments with seven photos, 133 ratings, 96 favorites and 70 follows.
+Klen is added to the demo species catalog. Check the Zemun location for ten
+ratings and six catches. Jelena Nikolić leads the author ranking. The
+[loader](../db/seed/demo/seed_demo.py) reads repository-relative assets from
+the Engine image and stores photos in MySQL using the regular image pipeline.
 
-1. Sign in as Nikola. Browse `/locations`, filter by water type, open Zemun, and
-   inspect its ratings, favorites and comments. Post a new comment to Zemun to
-   send a notification to Ana when SMTP is configured. For local delivery,
-   use Mailpit and open its inbox.
-2. Sign in as Ana in a separate browser profile or private window. Edit an
-   owned location or create one through `/locations/new`. View the top authors
-   ranking at `/authors/top`.
-3. Sign in as administrator. Open `/admin/statistics` and generate a PDF.
-   The seeded dataset starts with 3 authors, 2 fishers, 4 locations and 6 catches,
-   including 3 carp. Values change as you exercise the demo.
-
-The seed adds rows in one transaction. Repeating it preserves ratings and
-matching fixture rows. If you change a demo password in `.env`, rerun the seed
-to apply it and invalidate the account's existing sessions. Changing a login
-email creates a new demo identity. To reuse users from a previous demo setup,
-set each email variable to that user's existing login address. To change where
-notifications arrive, update `DEMO_EMAIL_INBOX` and recreate Engine so it loads
-the new environment. This leaves the database credentials untouched.
-
-To update the scenario, edit [demo_data.py](../db/seed/demo_data.py). Its fixture
-keys connect users, locations and interactions without fixed database IDs.
-When a migration adds a required field or changes how rows are written, update
-[demo.py](../db/seed/demo.py) and run `bash scripts/test.sh` to check the seed.
-
-The current UI can show location, rating, favorite, comment, ranking and report
-flows. Catch and author-request fixtures support the existing persistence and
-reporting paths. In this checkout, the catch journal, forecast page, follow
-management, author-request decisions, account deletion, and profile-image
-upload are not wired end to end. Loading fixtures does not enqueue email or
-publish WebSocket events.
+Restarting reuses records and preserves existing ratings and decisions.
+Changing a shared password and recreating Engine rotates that group's demo
+passwords. Keep login addresses and creation times stable. If a login belongs
+to another account, including an older fixture with a different creation time,
+the transaction fails. Use a separate database for a fresh demo. No database
+is reset. Disabling demo mode leaves existing rows in place and restores the
+manual migration and seed workflow.
 
 ## Three-computer LAN deployment
 
@@ -849,8 +828,9 @@ DB_HOST=192.168.1.30
 REDIS_HOST=${DB_HOST}
 ```
 
-After the Data host is ready, run the same explicit initialization steps on
-Engine from the repository root.
+After the Data host is ready, demo deployments can run just the final
+`up` command below with the [demo settings](#demo-dataset) on Engine.
+With `DEMO_SEED=false`, run the full sequence from the repository root.
 
 ```sh
 docker compose -f compose.app.yaml stop engine

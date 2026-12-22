@@ -1,6 +1,6 @@
 import type { LocationDifficulty, LocationTag } from './locationTypes'
 
-export const waterTypes = ['Reka', 'Jezero', 'Kanal', 'More', 'Šljunkara'] as const
+export const waterTypes = ['Reka', 'Jezero', 'Kanal', 'More'] as const
 
 export const tagOptions: { code: LocationTag; label: string }[] = [
   { code: 'night_fishing', label: 'Noćni ribolov' },

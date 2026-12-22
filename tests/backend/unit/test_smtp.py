@@ -11,13 +11,8 @@ SMTP_PASSWORD = "example-app-password"
 RECIPIENT = "recipient@example.test"
 DEMO_MAIL = {
     "APP_ENV": "demo",
-    "DEMO_SEED_ENABLED": "true",
+    "DEMO_SEED": "true",
     "DEMO_EMAIL_INBOX": "showcase@example.test",
-    "DEMO_AUTHOR1_EMAIL": "author1@example.test",
-    "DEMO_AUTHOR2_EMAIL": "author2@example.test",
-    "DEMO_AUTHOR3_EMAIL": "author3@example.test",
-    "DEMO_FISHER1_EMAIL": "fisher1@example.test",
-    "DEMO_FISHER2_EMAIL": "fisher2@example.test",
 }
 
 
@@ -61,7 +56,7 @@ class SmtpMailSenderTests(unittest.TestCase):
         self.assertEqual(message.get_content(), "Your request was approved.\n")
 
     def test_demo_redirect_changes_only_the_envelope_recipient(self, smtp):
-        recipient = DEMO_MAIL["DEMO_AUTHOR1_EMAIL"]
+        recipient = "author1@demo.example.test"
         with patch.dict(os.environ, DEMO_MAIL):
             SmtpMailSender.from_env().send(recipient, "New comment", "Comment text")
 
@@ -75,17 +70,17 @@ class SmtpMailSenderTests(unittest.TestCase):
         self.assertEqual(message["Subject"], "New comment")
         self.assertEqual(message.get_content(), "Comment text\n")
 
-    def test_demo_redirect_does_not_match_regular_or_alias_addresses(self, smtp):
+    def test_demo_redirect_includes_regular_and_alias_addresses(self, smtp):
         with patch.dict(os.environ, DEMO_MAIL):
             sender = SmtpMailSender.from_env()
             for recipient in (RECIPIENT, "author1+personal@example.test"):
                 sender.send(recipient, "Test", "Test message")
-                self.assertEqual(smtp.return_value.send_message.call_args.kwargs["to_addrs"], [recipient])
+                self.assertEqual(smtp.return_value.send_message.call_args.kwargs["to_addrs"], [DEMO_MAIL["DEMO_EMAIL_INBOX"]])
 
     def test_demo_redirect_is_off_in_production_or_without_opt_in(self, smtp):
-        recipient = DEMO_MAIL["DEMO_AUTHOR1_EMAIL"]
+        recipient = "author1@demo.example.test"
         for override in (
-            {"APP_ENV": "production"}, {"DEMO_SEED_ENABLED": "false"}, {"DEMO_EMAIL_INBOX": ""},
+            {"APP_ENV": "production"}, {"DEMO_SEED": "false"}, {"DEMO_EMAIL_INBOX": ""},
         ):
             with self.subTest(override=override), patch.dict(os.environ, {**DEMO_MAIL, **override}):
                 SmtpMailSender.from_env().send(recipient, "Test", "Test message")

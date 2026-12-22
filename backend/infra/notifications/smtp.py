@@ -3,10 +3,10 @@ import os
 import smtplib
 import ssl
 from email.message import EmailMessage
-from typing import Mapping, Optional
+from typing import Optional
 
 from backend.bootstrap.config import SmtpSettings
-from backend.bootstrap.demo_config import demo_mail_destinations
+from backend.bootstrap.demo_config import demo_inbox
 from backend.services.mail import MailSender
 
 
@@ -25,7 +25,7 @@ class SmtpMailSender(MailSender):
         password: str,
         sender: str,
         timeout: float = SmtpSettings.timeout,
-        delivery_destinations: Optional[Mapping[str, str]] = None,
+        delivery_inbox: Optional[str] = None,
     ) -> None:
         if not all((host, sender)) or not 1 <= port <= 65535:
             raise ValueError("Configure a valid SMTP endpoint and sender.")
@@ -47,7 +47,7 @@ class SmtpMailSender(MailSender):
         self._username = username
         self._password = password
         self._sender = sender
-        self._delivery_destinations = dict(delivery_destinations or {})
+        self._delivery_inbox = delivery_inbox
 
     @classmethod
     def from_env(cls) -> "SmtpMailSender":
@@ -60,7 +60,7 @@ class SmtpMailSender(MailSender):
             password=settings.password,
             sender=settings.sender,
             timeout=settings.timeout,
-            delivery_destinations=demo_mail_destinations(),
+            delivery_inbox=demo_inbox(),
         )
 
     def send(self, recipient: str, subject: str, text: str) -> None:
@@ -69,7 +69,7 @@ class SmtpMailSender(MailSender):
         message["To"] = recipient
         message["Subject"] = subject
         message.set_content(text)
-        destination = self._delivery_destinations.get(recipient.strip().lower(), recipient)
+        destination = self._delivery_inbox or recipient
 
         tls_context = ssl.create_default_context()
         accepted = False

@@ -5,6 +5,7 @@ import sys
 import time
 from typing import Dict
 
+from backend.bootstrap.demo_config import demo_enabled
 from backend.bootstrap.config import (
     ENGINE_FINAL_WAIT_TIMEOUT,
     ENGINE_POLL_INTERVAL,
@@ -44,11 +45,27 @@ def stop_processes(processes: Dict[str, subprocess.Popen], signum: int) -> None:
         process.wait(timeout=ENGINE_FINAL_WAIT_TIMEOUT)
 
 
+def initialize_demo() -> None:
+    if not demo_enabled():
+        return
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "-c", "db/alembic.ini", "upgrade", "head"],
+        check=True,
+    )
+    subprocess.run([sys.executable, "-m", "db.seed"], check=True)
+
+
 def main() -> int:
     app = os.environ.get("ENGINE_APP", "").strip()
     worker_module = os.environ.get("WORKER_MODULE", "").strip()
     if not app or not worker_module:
         print("Set ENGINE_APP and WORKER_MODULE before starting Engine.", file=sys.stderr)
+        return 1
+
+    try:
+        initialize_demo()
+    except (ValueError, subprocess.CalledProcessError) as error:
+        print(f"Demo initialization failed. {error}", file=sys.stderr)
         return 1
 
     shutdown_signal = None
