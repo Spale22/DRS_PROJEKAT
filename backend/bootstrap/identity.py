@@ -38,6 +38,9 @@ from backend.services.author_requests import AuthorRequestService
 from backend.api.admin_author_requests import admin_author_request_blueprint
 from backend.infra.persistence.admin_author_requests import SqlAlchemyAdminAuthorRequestUnitOfWork
 from backend.services.admin_author_requests import AdminAuthorRequestService
+from backend.api.admin_users import admin_user_blueprint
+from backend.infra.persistence.admin_users import SqlAlchemyAdminUserUnitOfWork
+from backend.services.admin_users import AdminUserService
 
 
 def configure_identity(api: Blueprint, database: Database, allowed_origins: tuple[str, ...]) -> None:
@@ -87,6 +90,8 @@ def configure_authentication(
         invalidate_ranking,
     )
     api.register_blueprint(admin_author_request_blueprint(admin_requests, allowed_origins))
+    admin_users = AdminUserService(lambda: SqlAlchemyAdminUserUnitOfWork(database.sessions), invalidate_ranking)
+    api.register_blueprint(admin_user_blueprint(admin_users, allowed_origins))
     images = ProfileImageService(
         lambda: SqlAlchemyProfileImageUnitOfWork(
             database.sessions, lambda session: SqlAlchemyUserImages(session, ProfileImage),
