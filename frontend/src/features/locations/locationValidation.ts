@@ -17,11 +17,12 @@ export const validationMessages = {
   required: 'Ovo polje je obavezno.',
   nameTooLong: 'Naziv može imati najviše 150 karaktera.',
   waterTypeTooLong: 'Tip vode može imati najviše 50 karaktera.',
+  recommendationTooLong: 'Polje može imati najviše 100 karaktera.',
   latitude: 'Unesi geografsku širinu od −90 do 90.',
   longitude: 'Unesi geografsku dužinu od −180 do 180.',
   targetSpecies: 'Izaberi bar jednu ciljnu vrstu ribe.',
-  durationMinutes: 'Trajanje mora biti pozitivan broj minuta.',
-  recommendedFisherCount: 'Broj ribolovaca mora biti pozitivan ceo broj.',
+  durationMinutes: 'Trajanje mora biti ceo broj od 1 do 2147483647 minuta.',
+  recommendedFisherCount: 'Broj ribolovaca mora biti ceo broj od 1 do 2147483647.',
   imageRequired: 'Slika lokacije je obavezna.',
   imageFormat: 'Dozvoljene su slike JPEG, PNG ili WebP formata.',
   imageSize: `Slika može imati najviše ${appConfig.images.maxMiB} MiB.`,
@@ -53,6 +54,9 @@ export function validateLocationForm(
   if (values.waterType.trim().length > 50) {
     errors.waterType = validationMessages.waterTypeTooLong
   }
+  for (const field of ['recommendedSeason', 'recommendedTimeOfDay'] as const) {
+    if (values[field].trim().length > 100) errors[field] = validationMessages.recommendationTooLong
+  }
 
   const latitude = parseCoordinate(values.latitude)
   if (
@@ -79,13 +83,13 @@ export function validateLocationForm(
   const durationMinutes = Number(values.durationMinutes)
   if (
     !Number.isInteger(durationMinutes) ||
-    durationMinutes <= 0
+    durationMinutes <= 0 || durationMinutes > 2147483647
   ) {
     errors.durationMinutes = validationMessages.durationMinutes
   }
 
   const fisherCount = Number(values.recommendedFisherCount)
-  if (!Number.isInteger(fisherCount) || fisherCount <= 0) {
+  if (!Number.isInteger(fisherCount) || fisherCount <= 0 || fisherCount > 2147483647) {
     errors.recommendedFisherCount = validationMessages.recommendedFisherCount
   }
 

@@ -40,6 +40,8 @@ export function LocationDetailsDialog({
   onEdit,
   deleteSubmitting,
   canInteract,
+  toggleFollow,
+  followSubmitting,
 }: {
   selectedLocation: FishingLocation | null
   setSelectedLocation: (location: FishingLocation | null) => void
@@ -60,6 +62,8 @@ export function LocationDetailsDialog({
   onEdit: () => void
   deleteSubmitting: boolean
   canInteract: boolean
+  toggleFollow: (locationId: string) => void
+  followSubmitting: boolean
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [title, setTitle] = useState('')
@@ -103,6 +107,15 @@ export function LocationDetailsDialog({
                 <Typography color="text.secondary" variant="body2">
                   Objavio/la {selectedLocation.author}
                 </Typography>
+                {canInteract && (
+                  <Button
+                    aria-pressed={Boolean(selectedLocation.isFollowing)}
+                    disabled={followSubmitting}
+                    onClick={() => toggleFollow(selectedLocation.id)}
+                  >
+                    {selectedLocation.isFollowing ? 'Prestani pratiti' : 'Prati lokaciju'}
+                  </Button>
+                )}
               </Box>
               <Chip label={selectedLocation.waterType} />
             </Stack>
