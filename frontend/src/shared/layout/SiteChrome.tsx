@@ -5,7 +5,7 @@ import { AuthNavigation } from '../../features/auth/AuthNavigation'
 import { AuthContext } from '../../features/auth/authContext'
 import './angler.css'
 
-type Current = 'home' | 'locations' | 'create' | 'register' | 'login' | 'profile' | 'admin' | 'top-authors' | 'admin-statistics'
+type Current = 'home' | 'locations' | 'create' | 'register' | 'login' | 'profile' | 'admin' | 'top-authors' | 'admin-statistics' | 'upcoming'
 
 export function SiteHeader({ current, action }: { current: Current; action?: ReactNode }) {
   const user = useContext(AuthContext)?.user
@@ -19,8 +19,6 @@ export function SiteHeader({ current, action }: { current: Current; action?: Rea
         <nav>
           <Link className={navClass('home')} to="/">Početna</Link>
           <Link className={navClass('locations')} to="/lokacije">Lokacije</Link>
-          <Link to="/dnevnik">Dnevnik ulova</Link>
-          <Link to="/prognoza">Prognoza</Link>
           {user && <Link className={navClass('top-authors')} to="/top-autori">Top autori</Link>}
           {user?.role === 'admin' && <Link className={navClass('admin-statistics')} to="/admin/statistika">Statistika</Link>}
         </nav>
