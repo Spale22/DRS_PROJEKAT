@@ -13,6 +13,7 @@ from backend.infra.persistence.models import (
     Comment,
     CommentImage,
     Favorite,
+    Follow,
     FishSpecies,
     Location,
     LocationImage,
@@ -114,6 +115,12 @@ class SqlAlchemyLocations:
                 Favorite.user_id == user_id,
             )
         )
+        viewer_follow = exists(
+            select(1).where(
+                Follow.location_id == Location.id,
+                Follow.user_id == user_id,
+            )
+        )
         image_exists = exists(
             select(1).where(LocationImage.owner_id == Location.id)
         )
@@ -129,6 +136,7 @@ class SqlAlchemyLocations:
                 viewer_rating,
                 viewer_favorite,
                 image_exists,
+                viewer_follow,
             )
             .select_from(Location)
             .outerjoin(User, User.id == Location.author_id)
@@ -184,6 +192,7 @@ class SqlAlchemyLocations:
             can_edit=False,
             can_delete=False,
             can_rate=False,
+            is_following=bool(row[10]),
         )
 
     @staticmethod
@@ -273,20 +282,32 @@ class SqlAlchemyLocations:
         self, user_id: int, *, page: int, page_size: int,
         search: Optional[str], water_type: Optional[str],
     ) -> LocationPage:
-        favorite_ids = (
-            select(Favorite.location_id)
-            .where(Favorite.user_id == user_id)
-            .subquery()
+        return self._saved_locations(
+            Favorite, user_id, page=page, page_size=page_size, search=search, water_type=water_type
         )
+
+    def followed_locations(
+        self, user_id: int, *, page: int, page_size: int,
+        search: Optional[str], water_type: Optional[str],
+    ) -> LocationPage:
+        return self._saved_locations(
+            Follow, user_id, page=page, page_size=page_size, search=search, water_type=water_type
+        )
+
+    def _saved_locations(
+        self, model: type[Favorite] | type[Follow], user_id: int, *, page: int, page_size: int,
+        search: Optional[str], water_type: Optional[str],
+    ) -> LocationPage:
+        saved_ids = select(model.location_id).where(model.user_id == user_id).subquery()
         with location_persistence_errors():
             matching_ids = self._filters(
-                select(Location.id).join(favorite_ids, favorite_ids.c.location_id == Location.id),
+                select(Location.id).join(saved_ids, saved_ids.c.location_id == Location.id),
                 search=search, water_type=water_type,
             )
             total = int(self._session.scalar(select(func.count()).select_from(matching_ids.subquery())) or 0)
             rows = self._session.execute(
                 self._filters(
-                    self._summary_query(user_id).join(favorite_ids, favorite_ids.c.location_id == Location.id),
+                    self._summary_query(user_id).join(saved_ids, saved_ids.c.location_id == Location.id),
                     search=search, water_type=water_type,
                 )
                 .order_by(Location.id.desc())
@@ -428,6 +449,19 @@ class SqlAlchemyLocations:
                 self._session.flush()
                 return True
             if not favorite and row is not None:
+                self._session.delete(row)
+                self._session.flush()
+                return True
+        return False
+
+    def set_follow(self, location_id: int, user_id: int, following: bool) -> bool:
+        with location_persistence_errors():
+            row = self._session.get(Follow, (user_id, location_id))
+            if following and row is None:
+                self._session.add(Follow(user_id=user_id, location_id=location_id))
+                self._session.flush()
+                return True
+            if not following and row is not None:
                 self._session.delete(row)
                 self._session.flush()
                 return True

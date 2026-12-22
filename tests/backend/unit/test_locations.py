@@ -11,11 +11,12 @@ from sqlalchemy.exc import IntegrityError, OperationalError, TimeoutError
 
 from backend.api.errors import register_error_handlers
 from backend.api.locations import locations_blueprint
-from backend.infra.persistence.locations import SqlAlchemyLocationsUnitOfWork
+from backend.infra.persistence.locations import SqlAlchemyLocations, SqlAlchemyLocationsUnitOfWork
+from backend.infra.persistence.models import Follow
 from backend.services.authentication import CurrentUser
 from backend.services.errors import Conflict, Forbidden, Unavailable, ValidationError
 from backend.domain.locations import LocationDetails, LocationDifficulty
-from backend.services.locations import CommentPage, LocationPage, LocationService, LocationSummary
+from backend.services.locations import CommentPage, LocationComment, LocationPage, LocationService, LocationSummary
 from backend.services.ranking_cache import Ranking, RankingChange
 
 
@@ -196,6 +197,33 @@ def test_storage_limits_return_field_errors_over_http():
     uow.commit.assert_not_called()
 
 
+@pytest.mark.parametrize(("author_id", "queued", "expected"), [
+    (None, None, False),
+    (42, None, True),
+    (42, "job-1", True),
+])
+def test_comment_response_distinguishes_orphan_from_failed_enqueue(author_id, queued, expected):
+    service, uow, _, _, _, _ = wired(actor=FISHER)
+    comment = LocationComment("1", "43", "Fisher", "Title", "Body", datetime(2026, 1, 1), False)
+    uow.locations.create_comment.return_value = (comment, author_id)
+    service._enqueue_comment_email.return_value = queued
+    app = Flask(__name__)
+    register_error_handlers(app)
+    app.extensions["authentication"] = SimpleNamespace(current=lambda: SimpleNamespace(user=FISHER))
+    app.register_blueprint(locations_blueprint(service))
+
+    response = app.test_client().post("/locations/100/comments", json={"title": "Title", "body": "Body"})
+
+    assert response.status_code == 201
+    assert response.json["email_expected"] is expected
+    assert response.json["email_queued"] is (queued is not None)
+    if author_id is None:
+        uow.commit.assert_called_once()
+        service._enqueue_comment_email.assert_not_called()
+    else:
+        service._enqueue_comment_email.assert_called_once()
+
+
 @pytest.mark.parametrize(
     ("failure", "expected"),
     [
@@ -215,13 +243,14 @@ def test_locations_uow_translates_commit_errors_and_closes_session(failure, expe
 
 @pytest.mark.parametrize(
     "path",
-    ["/locations", "/me/favorites", "/locations/100/comments"],
+    ["/locations", "/me/favorites", "/me/following", "/locations/100/comments"],
 )
 def test_pagination_rejects_out_of_range_values_and_accepts_boundaries(path):
     service, uow, _, _, _, _ = wired(actor=FISHER)
     maximum_page = (2**63 - 1) // 100 + 1
     uow.locations.list_locations.return_value = LocationPage((), maximum_page, 100, 0)
     uow.locations.favorites.return_value = LocationPage((), maximum_page, 100, 0)
+    uow.locations.followed_locations.return_value = LocationPage((), maximum_page, 100, 0)
     uow.locations.list_comments.return_value = CommentPage((), maximum_page, 100, 0)
     app = Flask(__name__)
     register_error_handlers(app)
@@ -251,6 +280,37 @@ def test_locations_uow_commit_succeeds_normally():
         uow.commit()
     session.commit.assert_called_once()
     session.close.assert_called_once()
+
+
+def test_follow_is_independent_from_favorites_and_requires_interaction_role():
+    service, uow, _, invalidate, _, _ = wired(actor=FISHER)
+    service.set_follow(FISHER, "100", True)
+    uow.users.account.assert_called_with(FISHER, lock=True)
+    uow.locations.set_follow.assert_called_once_with(100, 43, True)
+    uow.locations.set_favorite.assert_not_called()
+    uow.commit.assert_called_once()
+    invalidate.assert_not_called()
+
+    admin_service, admin_uow, _, _, _, _ = wired(actor=ADMIN)
+    with pytest.raises(Forbidden):
+        admin_service.set_follow(ADMIN, "100", True)
+    admin_uow.__enter__.assert_not_called()
+
+
+def test_follow_persistence_is_idempotent():
+    session = MagicMock()
+    repository = SqlAlchemyLocations(session)
+    session.get.return_value = None
+    assert repository.set_follow(100, 43, True) is True
+    created = session.add.call_args.args[0]
+    assert isinstance(created, Follow)
+    assert (created.user_id, created.location_id) == (43, 100)
+    session.get.return_value = created
+    assert repository.set_follow(100, 43, True) is False
+    assert repository.set_follow(100, 43, False) is True
+    session.delete.assert_called_once_with(created)
+    session.get.return_value = None
+    assert repository.set_follow(100, 43, False) is False
 
 
 def test_rating_and_favorite_invalidations_follow_only_real_committed_changes():
