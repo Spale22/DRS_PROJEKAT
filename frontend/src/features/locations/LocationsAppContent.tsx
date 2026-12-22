@@ -245,10 +245,7 @@ export default function LocationsAppContent({ page, active }: Props) {
   return (
     <ThemeProvider theme={locationsTheme}>
       <div className="angler-page" hidden={!active}>
-        <SiteHeader
-          current={page === 'browse' ? 'locations' : 'create'}
-          action={<AuthorAction />}
-        />
+        <SiteHeader action={<AuthorAction />} />
         <div className="notice-strip">
           <span className="notice-dot" />
           Istraži mesta za ribolov.
@@ -286,12 +283,12 @@ export default function LocationsAppContent({ page, active }: Props) {
                   </p>
                 </div>
               </div>
-              <div className="filter-row" aria-label="Izbor liste lokacija">
-                <button className={`filter-pill ${list === 'all' ? 'active' : ''}`} onClick={() => { setList('all'); setPageNumber(1) }}>Sve lokacije</button>
-                <button className={`filter-pill ${list === 'popular' ? 'active' : ''}`} onClick={() => { setList('popular'); setPageNumber(1) }}>Popularne</button>
+              <div className="filter-row location-list-selector" role="group" aria-label="Izbor liste lokacija">
+                <button className="filter-pill" aria-pressed={list === 'all'} onClick={() => { setList('all'); setPageNumber(1) }}>Sve lokacije</button>
+                <button className="filter-pill" aria-pressed={list === 'popular'} onClick={() => { setList('popular'); setPageNumber(1) }}>Popularne</button>
                 {canInteract && <>
-                  <button className={`filter-pill ${list === 'favorites' ? 'active' : ''}`} onClick={() => { setList('favorites'); setPageNumber(1) }}>Moje omiljene</button>
-                  <button className={`filter-pill ${list === 'following' ? 'active' : ''}`} onClick={() => { setList('following'); setPageNumber(1) }}>Moje praćene</button>
+                  <button className="filter-pill" aria-pressed={list === 'favorites'} onClick={() => { setList('favorites'); setPageNumber(1) }}>Moje omiljene</button>
+                  <button className="filter-pill" aria-pressed={list === 'following'} onClick={() => { setList('following'); setPageNumber(1) }}>Moje praćene</button>
                 </>}
               </div>
               {locationsQuery.isError ? (

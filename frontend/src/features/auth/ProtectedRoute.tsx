@@ -11,8 +11,8 @@ export function ProtectedRoute({ children, roles, enabled = true }: { children: 
   if (!enabled) return children
   if (auth.status === 'anonymous') return <Navigate replace to="/prijava" state={{ from: location.pathname }} />
   if (auth.status === 'authenticated' && auth.user && (!roles || roles.includes(auth.user.role))) return children
-  return <div className="angler-page"><SiteHeader current="create" />
-    <Container component="main" id="main" maxWidth="sm" sx={{ py: 8, minHeight: '65vh' }}>
+  return <div className="angler-page"><SiteHeader />
+    <Container component="main" id="main" maxWidth="sm" sx={{ py: { xs: 4, md: 8 } }}>
       <Stack spacing={3}>
         {auth.status === 'checking' ? <Typography role="status">Očekujemo potvrdu prijave…</Typography>
           : auth.status === 'unavailable' ? <><Alert severity="warning">Sesija trenutno ne može da se proveri.</Alert>

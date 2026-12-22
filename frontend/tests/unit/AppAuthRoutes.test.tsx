@@ -1,5 +1,5 @@
 import { ThemeProvider } from '@mui/material/styles'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from '../../src/App'
@@ -9,7 +9,7 @@ import { author, expired, fisher, other, reply } from './authFixtures'
 vi.mock('../../src/features/home/HomeContent', async () => {
   const { SiteHeader } = await import('../../src/shared/layout/SiteChrome')
   return { HomeContent: () => <>
-    <SiteHeader current="home" />
+    <SiteHeader />
     <h1>Javna početna</h1>
   </> }
 })
@@ -58,7 +58,10 @@ it('opens the actual admin request page and navigation for a SQL-confirmed admin
   show('/admin/zahtevi')
   expect(await screen.findByRole('heading', { name: 'Zahtevi za ulogu autora' })).toBeVisible()
   expect(await screen.findByText('Nema zahteva na ovoj strani.')).toBeVisible()
-  expect(screen.getByRole('link', { name: 'Zahtevi za autora' })).toHaveAttribute('href', '/admin/zahtevi')
+  const account = screen.getByRole('navigation', { name: 'Korisnički nalog' })
+  const requestsLink = within(account).getByRole('link', { name: 'Zahtevi za autora' })
+  expect(requestsLink).toHaveAttribute('href', '/admin/zahtevi')
+  expect(requestsLink).toHaveAttribute('aria-current', 'page')
 })
 
 it('returns an administrator to the requested admin page after signing in', async () => {

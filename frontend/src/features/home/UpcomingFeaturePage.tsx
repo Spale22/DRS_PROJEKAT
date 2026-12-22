@@ -6,8 +6,8 @@ export function UpcomingFeaturePage({ feature }: { feature: 'catches' | 'forecas
   const title = feature === 'catches' ? 'Dnevnik ulova' : 'Prognoza'
 
   return <div className="angler-page">
-    <SiteHeader current="upcoming" />
-    <Container component="main" id="main" maxWidth="md" sx={{ py: 8, minHeight: '65vh' }}>
+    <SiteHeader />
+    <Container component="main" id="main" maxWidth="md" sx={{ py: { xs: 4, md: 8 } }}>
       <Stack spacing={2} sx={{ alignItems: 'flex-start' }}>
         <Typography component="h1" variant="h4">{title}</Typography>
         <Typography>Ova funkcionalnost je u pripremi i trenutno nije dostupna.</Typography>

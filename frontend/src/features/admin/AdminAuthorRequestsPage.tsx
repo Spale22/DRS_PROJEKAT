@@ -110,8 +110,8 @@ function AdminRequests() {
     }
   }
 
-  return <div className="angler-page"><SiteHeader current="admin" />
-    <Container component="main" id="main" maxWidth="md" sx={{ py: 5, minHeight: '70vh' }}>
+  return <div className="angler-page"><SiteHeader />
+    <Container component="main" id="main" maxWidth="md" sx={{ py: 5 }}>
       <Paper variant="outlined" sx={{ p: { xs: 3, sm: 5 }, borderRadius: 4 }}><Stack spacing={3}>
         <Typography component="h1" variant="h4">Zahtevi za ulogu autora</Typography>
         <TextField select label="Status zahteva" value={status} disabled={pending || busy || needsRefresh}

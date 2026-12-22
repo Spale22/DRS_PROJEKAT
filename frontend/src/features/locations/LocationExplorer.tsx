@@ -102,10 +102,11 @@ export function LocationExplorer({
             value={search}
           />
         </label>
-        <div className="filter-row" aria-label="Filtriraj lokacije">
+        <div className="filter-row" role="group" aria-label="Filtriraj lokacije">
           {['Sve vode', ...waterTypes].map((type) => (
             <button
-              className={`filter-pill ${waterFilter === type ? 'active' : ''}`}
+              className="filter-pill"
+              aria-pressed={waterFilter === type}
               key={type}
               onClick={() => setWaterFilter(type)}
             >
@@ -149,7 +150,7 @@ export function LocationExplorer({
                     if (element) cardElements.current.set(location.id, element)
                     else cardElements.current.delete(location.id)
                   }}
-                  size={{ xs: 6 }}
+                  size={{ xs: 12, sm: 6 }}
                   sx={{ willChange: 'transform' }}
                 >
                   <LocationCard

@@ -9,7 +9,7 @@ import { author, fisher, reply } from './authFixtures'
 
 vi.mock('../../src/features/home/HomeContent', async () => {
   const { SiteHeader } = await import('../../src/shared/layout/SiteChrome')
-  return { HomeContent: () => <><SiteHeader current="home" /><h1>Početna stranica</h1></> }
+  return { HomeContent: () => <><SiteHeader /><h1>Početna stranica</h1></> }
 })
 vi.mock('../../src/features/locations/LocationsAppContent', () => ({
   default: ({ active }: { active: boolean }) => active ? <h1>Lista lokacija</h1> : null,
@@ -47,6 +47,7 @@ it.each([
   vi.stubGlobal('fetch', fetch)
   show(path)
   expect(await screen.findByRole('heading', { name: title })).toBeVisible()
+  expect(screen.getByRole('link', { name: `${title} (u pripremi)` })).toHaveAttribute('aria-current', 'page')
   expect(screen.getByText('Ova funkcionalnost je u pripremi i trenutno nije dostupna.')).toBeVisible()
   await screen.findByRole('button', { name: 'Odjavi se' })
   expect(fetch.mock.calls).toHaveLength(1)

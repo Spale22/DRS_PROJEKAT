@@ -60,8 +60,8 @@ export function RegisterPage() {
 
   return (
     <div className="angler-page">
-      <SiteHeader current="register" action={<Link className="join-button" to="/">Nazad na početnu</Link>} />
-      <Container component="main" id="main" maxWidth="md" sx={{ py: { xs: 4, md: 7 }, minHeight: '70vh' }}>
+      <SiteHeader action={<Link className="join-button" to="/">Nazad na početnu</Link>} />
+      <Container component="main" id="main" maxWidth="md" sx={{ py: { xs: 4, md: 7 } }}>
         <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 4, md: 5 }, borderRadius: 4, bgcolor: 'background.paper' }}>
           {created ? (
             <Stack spacing={3} role="status">

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
@@ -91,11 +91,17 @@ it('requests filtering from the server and resets pagination when the water filt
   await waitFor(() => expect(request).toHaveBeenCalledWith(
     expect.stringContaining('page=2'), expect.anything(),
   ))
-  await user.click(await screen.findByRole('button', { name: 'Reka' }))
+  const waterFilters = screen.getByRole('group', { name: 'Filtriraj lokacije' })
+  const riverFilter = within(waterFilters).getByRole('button', { name: 'Reka' })
+  await user.click(riverFilter)
+  expect(riverFilter).toHaveAttribute('aria-pressed', 'true')
   await waitFor(() => expect(request).toHaveBeenCalledWith(
     '/api/v1/locations?page=1&page_size=20&water_type=Reka', expect.anything(),
   ))
-  await user.click(screen.getByRole('button', { name: 'Moje omiljene' }))
+  const lists = screen.getByRole('group', { name: 'Izbor liste lokacija' })
+  const favoritesList = within(lists).getByRole('button', { name: 'Moje omiljene' })
+  await user.click(favoritesList)
+  expect(favoritesList).toHaveAttribute('aria-pressed', 'true')
   await waitFor(() => expect(request).toHaveBeenCalledWith(
     '/api/v1/me/favorites?page=1&page_size=20&water_type=Reka', expect.anything(),
   ))
@@ -152,6 +158,9 @@ it('shows popular locations and supports following independently from favorites'
   await screen.findByRole('button', { name: 'Prestani pratiti' })
   expect(request).toHaveBeenCalledWith('/api/v1/locations/1/follow', expect.objectContaining({ method: 'PUT' }))
   expect(screen.getByRole('button', { name: '♡ Dodaj u omiljene' })).toBeVisible()
+  const dialog = screen.getByRole('dialog', { name: location.name })
+  await user.click(within(dialog).getByRole('button', { name: 'Zatvori detalje lokacije' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   request.mockRestore()
 })
 

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { X } from 'lucide-react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -8,6 +9,7 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import Divider from '@mui/material/Divider'
 import Grid from '@mui/material/Grid'
+import IconButton from '@mui/material/IconButton'
 import Rating from '@mui/material/Rating'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
@@ -89,38 +91,52 @@ export function LocationDetailsDialog({
       onClose={() => setSelectedLocation(null)}
       open={Boolean(selectedLocation)}
       scroll="paper"
+      slotProps={{
+        paper: {
+          sx: {
+            '& .MuiButtonBase-root:focus-visible': {
+              outline: '2px solid', outlineColor: 'primary.dark', outlineOffset: 2,
+            },
+          },
+        },
+      }}
     >
       {selectedLocation && (
         <>
-          <DialogTitle sx={{ pb: 1 }}>
-            <Stack
-              sx={{
-                alignItems: 'flex-start',
-                flexDirection: 'row',
-                justifyContent: 'space-between',
-              }}
+          <Stack direction="row" sx={{ alignItems: 'flex-start', flexShrink: 0, pr: 1 }}>
+            <DialogTitle
+              variant="h5"
+              sx={{ flex: 1, fontWeight: 800, minWidth: 0, overflowWrap: 'anywhere', px: { xs: 2, sm: 3 } }}
             >
-              <Box>
-                <Typography component="h2" sx={{ fontWeight: 800 }} variant="h5">
-                  {selectedLocation.name}
-                </Typography>
-                <Typography color="text.secondary" variant="body2">
-                  Objavio/la {selectedLocation.author}
-                </Typography>
-                {canInteract && (
-                  <Button
-                    aria-pressed={Boolean(selectedLocation.isFollowing)}
-                    disabled={followSubmitting}
-                    onClick={() => toggleFollow(selectedLocation.id)}
-                  >
-                    {selectedLocation.isFollowing ? 'Prestani pratiti' : 'Prati lokaciju'}
-                  </Button>
-                )}
-              </Box>
+              {selectedLocation.name}
+            </DialogTitle>
+            <IconButton
+              aria-label="Zatvori detalje lokacije"
+              onClick={() => setSelectedLocation(null)}
+              sx={{ mt: 1, width: 44, height: 44 }}
+            >
+              <X size={20} aria-hidden="true" />
+            </IconButton>
+          </Stack>
+          <DialogContent dividers sx={{ overflowWrap: 'anywhere', px: { xs: 2, sm: 3 } }}>
+            <Stack
+              direction="row"
+              sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 2 }}
+            >
+              <Typography color="text.secondary" variant="body2">
+                Objavio/la {selectedLocation.author}
+              </Typography>
               <Chip label={selectedLocation.waterType} />
+              {canInteract && (
+                <Button
+                  aria-pressed={Boolean(selectedLocation.isFollowing)}
+                  disabled={followSubmitting}
+                  onClick={() => toggleFollow(selectedLocation.id)}
+                >
+                  {selectedLocation.isFollowing ? 'Prestani pratiti' : 'Prati lokaciju'}
+                </Button>
+              )}
             </Stack>
-          </DialogTitle>
-          <DialogContent dividers>
             <LocationArtwork
               large
               imageUrl={selectedLocation.imagePreviewUrl}
@@ -285,7 +301,7 @@ export function LocationDetailsDialog({
                   </Box>
                 ))}
                 {commentTotal > commentPageSize && (
-                  <Stack sx={{ alignItems: 'center', flexDirection: 'row', gap: 1 }}>
+                  <Stack sx={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 1 }}>
                     <Button disabled={commentPage <= 1 || commentsLoading} onClick={() => setCommentPage(commentPage - 1)}>Prethodni</Button>
                     <Typography variant="caption">Stranica {commentPage}</Typography>
                     <Button disabled={commentPage * commentPageSize >= commentTotal || commentsLoading} onClick={() => setCommentPage(commentPage + 1)}>Sledeći</Button>
@@ -303,10 +319,24 @@ export function LocationDetailsDialog({
                       onChange={(event) => setBody(event.target.value)}
                       size="small" slotProps={{ htmlInput: { maxLength: 5000 } }} sx={{ mt: 1 }}
                     />
-                    <Button component="label" disabled={commentSubmitting} sx={{ mt: 1 }}>
+                    <Button
+                      component="label"
+                      role={undefined}
+                      tabIndex={-1}
+                      disabled={commentSubmitting}
+                      sx={{
+                        mt: 1,
+                        '&:focus-within': { outline: '2px solid', outlineColor: 'primary.dark', outlineOffset: 2 },
+                      }}
+                    >
                       Izaberi sliku (opciono)
-                      <input
-                        key={imageInputKey} type="file" hidden accept="image/jpeg,image/png,image/webp"
+                      <Box
+                        component="input"
+                        key={imageInputKey}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={commentSubmitting}
+                        sx={{ position: 'absolute', width: '1px', height: '1px', clipPath: 'inset(50%)', overflow: 'hidden' }}
                         onChange={(event) => {
                           const file = event.target.files?.[0] ?? null
                           setImage(file)
@@ -317,7 +347,7 @@ export function LocationDetailsDialog({
                       />
                     </Button>
                     {(image || imageError) && (
-                      <Typography color={imageError ? 'error' : 'text.secondary'} variant="caption" sx={{ display: 'block' }}>
+                      <Typography role={imageError ? 'alert' : undefined} color={imageError ? 'error' : 'text.secondary'} variant="caption" sx={{ display: 'block' }}>
                         {imageError || image?.name}
                         {image && <Button size="small" onClick={() => { setImage(null); setImageError(''); setImageInputKey((key) => key + 1) }}>Ukloni</Button>}
                       </Typography>
