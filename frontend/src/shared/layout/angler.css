@@ -10,7 +10,7 @@
 .angler-page em{color:var(--green)}
 .angler-skip{position:absolute;left:-999px}
 .angler-skip:focus{left:8px;top:8px;background:var(--card);padding:8px;z-index:10}
-.angler-header,.notice-strip,.explorer,.field-notes,.angler-footer{padding-inline:max(20px,calc((100% - 1240px)/2))}
+.angler-header,.explorer,.field-notes,.angler-footer{padding-inline:max(20px,calc((100% - 1240px)/2))}
 .angler-header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"brand nav account";align-items:center;gap:14px 20px;padding-block:20px 14px;background:var(--bg);border-bottom:1px solid var(--app-border)}
 .angler-header>.angler-brand{grid-area:brand;justify-self:start;max-width:100%}
 .angler-brand{display:flex;align-items:center;gap:12px;font:1.4rem var(--serif)}
@@ -24,17 +24,9 @@
 .angler-header-actions{grid-area:account;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
 .angler-page a.join-button{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--green);border-radius:99px;padding:8px 16px;background:var(--green);color:var(--app-white)}
 .angler-page a.profile-button{max-width:240px;overflow-wrap:anywhere}
-.notice-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-block:8px;background:var(--ink);color:var(--app-white);font-size:.75rem}
-.notice-dot{width:7px;height:7px;border-radius:50%;background:var(--gold)}
-.home-page{position:relative}
-.home-page>.angler-header{position:absolute;inset:0 0 auto;z-index:2;animation:home-header-enter .75s ease-out .25s backwards}
-.home-page>.angler-header:focus-within{animation:none}
-@keyframes home-header-enter{from{transform:translateY(-100%)}to{transform:translateY(0)}}
-@media(prefers-reduced-motion:reduce){.home-page>.angler-header{animation:none}}
 .angler-hero{display:grid;grid-template-columns:minmax(0,1fr);min-height:calc(100vh - var(--home-header-height,0px));min-height:calc(100dvh - var(--home-header-height,0px));color:var(--app-white)}
 .angler-hero>*{grid-area:1/1}
 .hero-copy{z-index:1;align-self:center;padding:56px max(20px,calc((100% - 1240px)/2))}
-.home-page .hero-copy{padding-block:180px 70px}
 .hero-copy p{max-width:460px;font-size:1.1rem;line-height:1.6}
 .angler-page .hero-copy em{color:var(--gold)}
 .hero-aside{display:none}
@@ -45,7 +37,6 @@
 .photo-caption{position:absolute;right:max(20px,calc((100% - 1240px)/2));bottom:20px;display:flex;gap:24px;font-size:.72rem}
 .photo-mark{display:none}
 .explorer{padding-block:56px;background:var(--app-section)}
-.section-heading{display:flex;justify-content:space-between;align-items:end;margin-bottom:24px}
 .content-heading{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:24px;margin-bottom:24px}
 .content-heading-page{padding-bottom:28px;border-bottom:1px solid var(--app-borderStrong);margin-bottom:28px}
 .content-heading-copy{max-width:680px;min-width:0}
@@ -55,14 +46,12 @@
 .angler-page .content-heading h1{font-size:clamp(2.2rem,4.4vw,3.8rem)}
 .angler-page .content-heading h2{font-size:clamp(2rem,4vw,3.2rem)}
 .angler-page .content-heading-description{max-width:600px;margin:16px 0 0;color:var(--app-muted);font-size:.95rem;line-height:1.7}
-.sample-label{font-size:.65rem;letter-spacing:.14em;border-bottom:1px solid;padding-bottom:4px}
 .explorer-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 .search-box{display:flex;align-items:center;gap:10px;background:var(--app-white);border:1px solid var(--line);padding:12px}
 .search-box input{flex:1;min-width:0;border:0;font:inherit;background:none}
 .filter-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
 .angler-page .filter-pill{border:1px solid var(--line);border-radius:99px;padding:5px 14px;font-size:.8rem}
 .angler-page .filter-pill[aria-pressed="true"]{background:var(--ink);color:var(--app-white)}
-.spot-count{margin-left:auto;font-size:.75rem}
 .spot-list{display:grid;gap:10px}
 .spot-card{position:relative;background:var(--app-white);border:1px solid var(--line);scroll-margin-block:24px}
 .spot-card.selected{border-color:var(--green);box-shadow:inset 3px 0 var(--green)}
@@ -72,9 +61,6 @@
 .spot-info strong{font:1.15rem var(--serif)}
 .spot-tag{color:var(--green);font-weight:700;font-size:.68rem}
 .spot-region,.spot-meta{display:flex;flex-wrap:wrap;gap:5px 14px;align-items:center}
-.angler-page .save-button{position:absolute;top:10px;right:10px;color:var(--green)}
-.empty-spots{padding:24px;border:1px dashed var(--line)}
-.demo-note,.heuristic-note{font-size:.68rem;margin-top:12px}
 .map-panel{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line)}
 .map-topline{display:flex;justify-content:space-between;gap:8px;padding:12px;font-size:.65rem;letter-spacing:.1em}
 .map-topline span{display:flex;align-items:center;gap:6px}
@@ -86,10 +72,6 @@
 .forecast-card,.catch-card{display:flex;flex-direction:column;padding:22px;background:var(--card)}
 .catch-card{background:var(--gold)}
 .mini-label span{margin-left:auto}
-.weather-metrics{display:flex;justify-content:space-between;gap:8px;margin-top:auto}
-.weather-metrics span{display:grid}.weather-metrics b{font:1.5rem var(--serif)}
-.catch-stat{margin:auto 0;padding:24px 0;display:grid}.catch-stat strong{font:4.5rem var(--serif)}
-.catch-footer{display:flex;justify-content:space-between;border-top:1px solid;padding-top:10px;font-size:.72rem}
 .angler-footer{margin-block-start:auto;background:var(--ink);color:var(--bg)}
 .angler-footer-content{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:40px;padding-block:56px}
 .angler-footer-about p,.angler-footer-note p:not(.angler-footer-label){max-width:360px;margin:18px 0 0;color:var(--app-footerText);font-size:.9rem;line-height:1.7}
@@ -125,7 +107,7 @@
 @media(min-width:900px){
   .explorer-grid>.map-panel{position:sticky;top:16px;align-self:start;height:calc(100dvh - 32px)}
 }
-.spot-card,.map-panel,.forecast-card,.catch-card,.empty-spots{border-radius:18px}
+.spot-card,.map-panel,.forecast-card,.catch-card{border-radius:18px}
 .map-panel,.spot-card{overflow:hidden}
 .spot-image,.location-art{border-radius:12px}
 .search-box,.angler-page .hero-link{border-radius:99px}
