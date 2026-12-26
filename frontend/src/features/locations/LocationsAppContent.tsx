@@ -3,6 +3,9 @@ import { useDeferredValue, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
+import Dialog from '@mui/material/Dialog'
+import DialogContent from '@mui/material/DialogContent'
+import DialogTitle from '@mui/material/DialogTitle'
 import Snackbar from '@mui/material/Snackbar'
 import { createTheme, ThemeProvider } from '@mui/material/styles'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -56,6 +59,8 @@ type Props = {
   active: boolean
   homeSelectedId?: string | null
   onCloseHomeDetails?: () => void
+  externalSelectedId?: string | null
+  onCloseExternalDetails?: () => void
 }
 
 function errorMessage(error: unknown) {
@@ -100,7 +105,9 @@ function formValues(location: FishingLocation): LocationFormValues {
   }
 }
 
-export default function LocationsAppContent({ page, active, homeSelectedId = null, onCloseHomeDetails }: Props) {
+export default function LocationsAppContent({
+  page, active, homeSelectedId = null, onCloseHomeDetails, externalSelectedId = null, onCloseExternalDetails,
+}: Props) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const auth = useAuth()
@@ -117,22 +124,24 @@ export default function LocationsAppContent({ page, active, homeSelectedId = nul
   const [list, setList] = useState<'all' | 'favorites' | 'following' | 'popular'>('all')
   const canInteract = auth.user?.role === 'fisher' || auth.user?.role === 'author'
   const enabled = active && auth.status === 'authenticated'
-  const speciesQuery = useSpecies(auth.client, enabled && (page === 'create' || editingLocation !== null))
+  const speciesQuery = useSpecies(auth.client, (enabled && page === 'create')
+    || (auth.status === 'authenticated' && editingLocation !== null))
   const deferredSearch = useDeferredValue(search)
   const locationsQuery = useLocations(auth.client, deferredSearch, waterFilter === 'Sve vode' ? '' : waterFilter, pageNumber, enabled && page === 'browse' && !routeDetailId, list, true)
   const homeLocationsQuery = useLocations(auth.client, '', '', 1, !active && homeSelectedId !== null && auth.status === 'authenticated')
-  const detailId = active ? routeDetailId ?? selectedId : homeSelectedId
+  const detailId = active ? routeDetailId ?? selectedId : externalSelectedId ?? homeSelectedId
+  const detailFetchId = routeDetailId ?? externalSelectedId
   const detail = useQuery({
-    queryKey: [...locationKeys.all, 'detail', routeDetailId],
-    queryFn: ({ signal }) => fetchLocation(auth.client, routeDetailId!, signal),
-    enabled: enabled && !!routeDetailId,
+    queryKey: [...locationKeys.all, 'detail', detailFetchId],
+    queryFn: ({ signal }) => fetchLocation(auth.client, detailFetchId!, signal),
+    enabled: auth.status === 'authenticated' && !!detailFetchId,
     retry: false,
   })
   const detailReady = detail.isSuccess && (detail.isFetchedAfterMount || !detail.isFetching)
   const commentPage = commentPagination.locationId === detailId ? commentPagination.page : 1
   const commentsQuery = useLocationComments(auth.client, detailId, commentPage,
-    ((enabled && page === 'browse') || (!active && homeSelectedId !== null && auth.status === 'authenticated'))
-      && (!routeDetailId || detailReady))
+    ((enabled && page === 'browse') || (!active && detailId !== null && auth.status === 'authenticated'))
+      && (!detailFetchId || detailReady))
   const createMutation = useCreateLocation(auth.client)
   const updateMutation = useUpdateLocation(auth.client)
   const favoriteMutation = useSetFavorite(auth.client)
@@ -144,7 +153,7 @@ export default function LocationsAppContent({ page, active, homeSelectedId = nul
   const locations = useMemo(() => (locationsQuery.data?.items ?? []).map(toFishingLocation), [locationsQuery.data?.items])
   const homeLocations = useMemo(() => (homeLocationsQuery.data?.items ?? []).map(toFishingLocation), [homeLocationsQuery.data?.items])
   const detailLocations = active ? locations : homeLocations
-  const selectedLocation: FishingLocation | null = routeDetailId
+  const selectedLocation: FishingLocation | null = detailFetchId
     ? detailReady ? toFishingLocation(detail.data) : null
     : detailLocations.find((location) => location.id === detailId) ?? null
   const favoriteIds = detailLocations.filter((location) => location.isFavorite).map((location) => location.id)
@@ -156,6 +165,7 @@ export default function LocationsAppContent({ page, active, homeSelectedId = nul
   function closeDetails() {
     setCommentPage(1)
     if (active) setSelectedId(null)
+    else if (externalSelectedId) onCloseExternalDetails?.()
     else onCloseHomeDetails?.()
     if (routeDetailId) navigate('/locations', { replace: true })
   }
@@ -417,8 +427,39 @@ export default function LocationsAppContent({ page, active, homeSelectedId = nul
         <SiteFooter />
       </div>
 
+      <Dialog open={Boolean(externalSelectedId && !detailReady)}
+        onClose={closeDetails} fullWidth maxWidth="sm" aria-labelledby="external-location-heading">
+        <DialogTitle id="external-location-heading">Detalji lokacije</DialogTitle>
+        <DialogContent>
+          {detail.isError
+            ? <Alert severity="error" action={<Button onClick={() => void detail.refetch()}>Pokušaj ponovo</Button>}>{errorMessage(detail.error)}</Alert>
+            : <p role="status">Učitavanje lokacije…</p>}
+          <Button onClick={closeDetails}>Zatvori</Button>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(onCloseExternalDetails && editingLocation)} fullWidth maxWidth="md"
+        onClose={() => { if (!updateMutation.isPending) setEditingLocation(null) }} aria-labelledby="external-location-edit-heading">
+        <DialogTitle id="external-location-edit-heading">Izmena lokacije</DialogTitle>
+        <DialogContent>
+          {speciesQuery.isError && <Alert severity="error"
+            action={<Button onClick={() => void speciesQuery.refetch()}>Pokušaj ponovo</Button>}>
+            {errorMessage(speciesQuery.error)}
+          </Alert>}
+          {editingLocation && <LocationForm key={editingLocation.id}
+            existingImageUrl={editingLocation.imagePreviewUrl}
+            initialValues={formValues(editingLocation)}
+            onCancel={() => setEditingLocation(null)}
+            onSubmit={saveLocationChanges}
+            requireImage={false}
+            speciesOptions={speciesQuery.data ?? []}
+            submitting={updateMutation.isPending || speciesQuery.isPending} />}
+        </DialogContent>
+      </Dialog>
+
       <LocationDetailsDialog
         key={selectedLocation?.id ?? 'no-location'}
+        closeLabel={externalSelectedId ? 'Nazad na profil autora' : undefined}
         addComment={addComment}
         catchesContent={selectedLocation
           ? <LocationCatches key={selectedLocation.id} location={{ id: selectedLocation.id, name: selectedLocation.name }} />
@@ -439,7 +480,7 @@ export default function LocationsAppContent({ page, active, homeSelectedId = nul
           if (selectedLocation) {
             setEditingLocation(selectedLocation)
             closeDetails()
-            if (!active) navigate('/locations')
+            if (!active && !onCloseExternalDetails) navigate('/locations')
           }
         }}
         ratingSubmitting={ratingMutation.isPending}

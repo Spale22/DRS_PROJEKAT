@@ -9,6 +9,7 @@ import { deferred, expired, fisher, reply } from './authFixtures'
 
 vi.mock('../../src/shared/realtime/connectRealtime', () => ({ connectRealtime: () => () => undefined }))
 vi.mock('../../src/shared/map/LocationsMap', () => ({ LocationsMap: () => null }))
+vi.mock('../../src/features/locations/LocationPickerMap', () => ({ LocationPickerMap: () => null }))
 
 const profile = {
   id: '7', first_name: 'Ana', last_name: 'Primer', created_at: '2025-04-05T12:00:00Z',
@@ -51,11 +52,12 @@ it('loads a direct profile with initials and distinct empty states', async () =>
   expect(screen.getByText('AP')).toBeVisible()
   expect(screen.getByText('Još nema ocena.')).toBeVisible()
   expect(screen.getByText('Još nema zabeleženih ulova.')).toBeVisible()
+  expect(screen.queryByText('Ulovi na lokacijama')).not.toBeInTheDocument()
   expect(screen.getByText('Autor još nema objavljenih lokacija.')).toBeVisible()
   expect(screen.getByText(new Date(profile.created_at).toLocaleDateString('sr-Latn-RS'))).toBeVisible()
 })
 
-it('retries a failed read and links both the record and paginated cards to location details', async () => {
+it('retries a failed read and displays the record and paginated cards', async () => {
   let failed = false
   show(async (path) => {
     if (!failed) { failed = true; return reply(503) }
@@ -71,10 +73,10 @@ it('retries a failed read and links both the record and paginated cards to locat
   await userEvent.click(await screen.findByRole('button', { name: 'Pokušaj ponovo' }))
   expect(await screen.findByText('4,50 / 5')).toBeVisible()
   expect(screen.getByRole('img', { name: 'Ana Primer' })).toHaveAttribute('src', '/api/v1/users/7/image')
-  expect(screen.getByText('Šaran · 9,125 kg')).toBeVisible()
+  expect(screen.getByText('9,125 kg')).toBeVisible()
   expect(screen.getByText('03.06.2025.')).toBeVisible()
   expect(screen.getByRole('link', { name: 'Sava' })).toHaveAttribute('href', '/locations/8')
-  expect(screen.getByRole('link', { name: /Dunav/ })).toHaveAttribute('href', '/locations/9')
+  expect(screen.getByRole('button', { name: /Dunav/ })).toBeVisible()
   await userEvent.click(screen.getByRole('button', { name: 'Sledeća' }))
   expect(await screen.findByRole('heading', { name: 'Sava' })).toBeVisible()
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')))
@@ -96,26 +98,36 @@ it.each([
   expect(screen.queryByRole('heading', { name: 'Ana Primer' })).toBeNull()
 })
 
-it('navigates from a profile card to the live dialog and back without fetching the location list', async () => {
+it('opens location details over the author profile and retries a failed detail read', async () => {
+  let detailReads = 0
   const fetch = show(async (path) => {
     if (path === '/api/v1/authors/7') return reply(200, {
       ...profile, locations: { ...profile.locations, total: 1, items: [location] },
     })
+    if (path === '/api/v1/locations/9' && ++detailReads === 1) return reply(503)
     if (path === '/api/v1/locations/9') return reply(200, { location: {
       ...location, author_id: '7', author_name: 'Ana Primer', latitude: 44, longitude: 20,
       target_species: [], tags: [], recommended_season: 'leto', recommended_time_of_day: 'jutro',
       duration_minutes: 60, difficulty: 'beginner', recommended_fisher_count: 1, equipment_bait: 'Mamci',
       technique_steps: 'Zabacivanje', average_rating: null, rating_count: 0,
-      favorite_count: 0, comment_count: 0, my_rating: null,
+      favorite_count: 0, comment_count: 0, my_rating: null, can_edit: true,
     } })
     if (path.endsWith('/record')) return reply(200, { record: null })
     return reply(200, { items: [], page: 1, page_size: 20, total: 0 })
   })
-  await userEvent.click(await screen.findByRole('link', { name: /Dunav/ }))
+  await userEvent.click(await screen.findByRole('button', { name: /Dunav/ }))
+  expect(await screen.findByRole('dialog', { name: 'Detalji lokacije' })).toBeVisible()
+  await userEvent.click(await screen.findByRole('button', { name: 'Pokušaj ponovo' }))
   expect(await screen.findByRole('dialog', { name: 'Dunav' })).toBeVisible()
-  expect(window.location.pathname).toBe('/locations/9')
+  expect(window.location.pathname).toBe('/authors/7')
   expect(fetch.mock.calls.some(([path]) => path.startsWith('/api/v1/locations?'))).toBe(false)
-  await userEvent.click(screen.getByRole('link', { name: 'Ana Primer' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Nazad na profil autora' }))
   expect(await screen.findByRole('heading', { name: 'Ana Primer' })).toBeVisible()
   expect(window.location.pathname).toBe('/authors/7')
+  await userEvent.click(screen.getByRole('button', { name: /Dunav/ }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Izmeni lokaciju' }))
+  expect(await screen.findByRole('dialog', { name: 'Izmena lokacije' })).toBeVisible()
+  expect(window.location.pathname).toBe('/authors/7')
+  await userEvent.click(await screen.findByRole('button', { name: 'Otkaži' }))
+  expect(await screen.findByRole('heading', { name: 'Ana Primer' })).toBeVisible()
 })

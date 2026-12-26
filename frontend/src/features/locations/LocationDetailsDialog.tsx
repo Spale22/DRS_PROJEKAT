@@ -26,6 +26,7 @@ import type { FishingLocation } from './locationTypes'
 import './LocationDetailsDialog.css'
 
 export function LocationDetailsDialog({
+  closeLabel = 'Sve lokacije',
   selectedLocation,
   setSelectedLocation,
   updateRating,
@@ -49,6 +50,7 @@ export function LocationDetailsDialog({
   followSubmitting,
   catchesContent,
 }: {
+  closeLabel?: string
   selectedLocation: FishingLocation | null
   setSelectedLocation: (location: FishingLocation | null) => void
   updateRating: (locationId: string, value: number | null) => void
@@ -112,7 +114,7 @@ export function LocationDetailsDialog({
         <>
           <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, px: { xs: 2, sm: 3 }, py: 1 }}>
             <Button startIcon={<ArrowLeft size={16} />} onClick={() => setSelectedLocation(null)} sx={{ textTransform: 'none' }}>
-              Sve lokacije
+              {closeLabel}
             </Button>
             <IconButton
               aria-label="Zatvori detalje lokacije"
