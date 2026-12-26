@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { ApiClient } from '../../shared/api/client'
 import {
   createComment,
   createLocation,
@@ -20,34 +21,34 @@ export const locationKeys = {
   species: ['locations', 'species'] as const,
 }
 
-export function useLocations(search: string, waterType: string, page: number, enabled: boolean, list: 'all' | 'favorites' | 'following' | 'popular' = 'all') {
+export function useLocations(client: ApiClient, search: string, waterType: string, page: number, enabled: boolean, list: 'all' | 'favorites' | 'following' | 'popular' = 'all') {
   return useQuery({
     queryKey: locationKeys.list(search, waterType, page, list),
-    queryFn: ({ signal }) => fetchLocations(search, waterType, page, signal, list),
+    queryFn: ({ signal }) => fetchLocations(client, search, waterType, page, signal, list),
     enabled,
   })
 }
 
-export function useSpecies(enabled: boolean) {
+export function useSpecies(client: ApiClient, enabled: boolean) {
   return useQuery({
     queryKey: locationKeys.species,
-    queryFn: ({ signal }) => fetchSpecies(signal),
+    queryFn: ({ signal }) => fetchSpecies(client, signal),
     enabled,
   })
 }
 
-export function useLocationComments(locationId: string | null, page: number, enabled: boolean) {
+export function useLocationComments(client: ApiClient, locationId: string | null, page: number, enabled: boolean) {
   return useQuery({
     queryKey: [...locationKeys.comments(locationId), page],
-    queryFn: ({ signal }) => fetchComments(locationId ?? '', page, signal),
+    queryFn: ({ signal }) => fetchComments(client, locationId ?? '', page, signal),
     enabled: enabled && locationId !== null,
   })
 }
 
-export function useCreateLocation() {
+export function useCreateLocation(client: ApiClient) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: createLocation,
+    mutationFn: (values: Parameters<typeof createLocation>[1]) => createLocation(client, values),
     onSuccess: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: locationKeys.all }),
       queryClient.invalidateQueries({ queryKey: ['authors-top'] }),
@@ -55,7 +56,7 @@ export function useCreateLocation() {
   })
 }
 
-export function useUpdateLocation() {
+export function useUpdateLocation(client: ApiClient) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({
@@ -64,9 +65,9 @@ export function useUpdateLocation() {
       initialValues,
     }: {
       locationId: string
-      values: Parameters<typeof updateLocation>[1]
-      initialValues: Parameters<typeof updateLocation>[2]
-    }) => updateLocation(locationId, values, initialValues),
+      values: Parameters<typeof updateLocation>[2]
+      initialValues: Parameters<typeof updateLocation>[3]
+    }) => updateLocation(client, locationId, values, initialValues),
     onSuccess: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: locationKeys.all }),
       queryClient.invalidateQueries({ queryKey: ['authors-top'] }),
@@ -74,29 +75,29 @@ export function useUpdateLocation() {
   })
 }
 
-export function useSetFavorite() {
+export function useSetFavorite(client: ApiClient) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ locationId, favorite }: { locationId: string; favorite: boolean }) =>
-      setFavorite(locationId, favorite),
+      setFavorite(client, locationId, favorite),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: locationKeys.all }),
   })
 }
 
-export function useSetFollow() {
+export function useSetFollow(client: ApiClient) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ locationId, following }: { locationId: string; following: boolean }) =>
-      setFollow(locationId, following),
+      setFollow(client, locationId, following),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: locationKeys.all }),
   })
 }
 
-export function useRateLocation() {
+export function useRateLocation(client: ApiClient) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ locationId, score }: { locationId: string; score: number }) =>
-      rateLocation(locationId, score),
+      rateLocation(client, locationId, score),
     onSuccess: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: locationKeys.all }),
       queryClient.invalidateQueries({ queryKey: ['authors-top'] }),
@@ -104,10 +105,10 @@ export function useRateLocation() {
   })
 }
 
-export function useDeleteLocation() {
+export function useDeleteLocation(client: ApiClient) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: deleteLocation,
+    mutationFn: (locationId: string) => deleteLocation(client, locationId),
     onSuccess: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: locationKeys.all }),
       queryClient.invalidateQueries({ queryKey: ['authors-top'] }),
@@ -115,12 +116,12 @@ export function useDeleteLocation() {
   })
 }
 
-export function useCreateComment() {
+export function useCreateComment(client: ApiClient) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ locationId, title, body, image }: {
       locationId: string; title: string; body: string; image: File | null
-    }) => createComment(locationId, title, body, image),
+    }) => createComment(client, locationId, title, body, image),
     onSuccess: async (_comment, variables) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: locationKeys.comments(variables.locationId) }),

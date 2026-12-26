@@ -39,8 +39,8 @@ it('preserves both decimal separators and rejects an ambiguous coordinate', asyn
     />,
   )
   const user = userEvent.setup()
-  const latitude = screen.getByLabelText('Geografska širina')
-  const longitude = screen.getByLabelText('Geografska dužina')
+  const latitude = screen.getByRole('textbox', { name: /Geografska širina/ })
+  const longitude = screen.getByRole('textbox', { name: /Geografska dužina/ })
   await user.clear(latitude)
   await user.type(latitude, '44,812')
   await user.clear(longitude)
@@ -63,10 +63,10 @@ it('keeps map selection and manual coordinates in sync', async () => {
   render(<LocationForm initialValues={initialValues} onSubmit={vi.fn()} requireImage={false} speciesOptions={[{ id: 1, name: 'Šaran' }]} />)
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Mapa: 44, 20' }))
-  expect(screen.getByLabelText('Geografska širina')).toHaveValue('44.812')
-  expect(screen.getByLabelText('Geografska dužina')).toHaveValue('20.456')
-  await user.clear(screen.getByLabelText('Geografska širina'))
-  await user.type(screen.getByLabelText('Geografska širina'), '45,5')
+  expect(screen.getByRole('textbox', { name: /Geografska širina/ })).toHaveValue('44.812')
+  expect(screen.getByRole('textbox', { name: /Geografska dužina/ })).toHaveValue('20.456')
+  await user.clear(screen.getByRole('textbox', { name: /Geografska širina/ }))
+  await user.type(screen.getByRole('textbox', { name: /Geografska širina/ }), '45,5')
   expect(screen.getByRole('button', { name: 'Mapa: 45.5, 20.456' })).toBeVisible()
 })
 
@@ -91,7 +91,25 @@ it('preserves entered values and shows field errors returned by the server', asy
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Sačuvaj izmene' }))
   expect(await screen.findByText('Naziv već postoji.')).toBeVisible()
-  expect(screen.getByLabelText('Naziv lokacije')).toHaveValue('Jezero')
+  const name = screen.getByRole('textbox', { name: /Naziv lokacije/ })
+  expect(name).toHaveValue('Jezero')
+  expect(document.activeElement).toBe(name)
+})
+
+it('focuses the first invalid field after local validation', async () => {
+  const submit = vi.fn()
+  render(
+    <LocationForm
+      onSubmit={submit}
+      requireImage={false}
+      speciesOptions={[{ id: 1, name: 'Šaran' }]}
+    />,
+  )
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Sačuvaj izmene' }))
+
+  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: /Naziv lokacije/ }))
+  expect(submit).not.toHaveBeenCalled()
 })
 
 it.each([

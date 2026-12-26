@@ -273,11 +273,6 @@ class SqlAlchemyLocations:
         locations = {row[0].id: self._summary(row) for row in rows}
         return [locations[value] for value in location_ids if value in locations]
 
-    def popular_locations(self, user_id: int) -> list[LocationSummary]:
-        return self.locations_by_ids(
-            user_id, tuple(int(value) for value in self.popular_location_ids())
-        )
-
     def favorites(
         self, user_id: int, *, page: int, page_size: int,
         search: Optional[str], water_type: Optional[str],

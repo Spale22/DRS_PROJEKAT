@@ -117,8 +117,6 @@ class LocationRepository(Protocol):
         water_type: Optional[str],
     ) -> LocationPage: ...
 
-    def popular_locations(self, user_id: int) -> list[LocationSummary]: ...
-
     def popular_location_ids(self) -> list[str]: ...
 
     def locations_by_ids(
@@ -241,7 +239,7 @@ class LocationService:
         *,
         process_image: Callable[[bytes], ImagePayload],
         invalidate: Callable[[RankingChange], bool],
-        enqueue_comment_email: Callable[[LocationUnitOfWork, int], Optional[str]],
+        enqueue_comment_email: Callable[[int], Optional[str]],
         ranking_cache: RankingCache,
     ) -> None:
         self._uow_factory = uow_factory
@@ -389,6 +387,12 @@ class LocationService:
         image_content: Optional[bytes] = None,
     ) -> LocationSummary:
         parsed_id = _location_id(location_id)
+        if image_content is not None:
+            with self._uow_factory() as uow:
+                user = self._active_user(uow, actor)
+                location = uow.locations.get_location(parsed_id, user.id)
+                if not self._can_edit(actor, location):
+                    raise Forbidden("Možete menjati samo lokaciju koju ste objavili.")
         image = self._process_image(image_content) if image_content is not None else None
         with self._uow_factory() as uow:
             user = self._active_user(uow, actor, lock=True)
@@ -431,10 +435,10 @@ class LocationService:
             if location.author_id == actor.id:
                 raise Forbidden("Ne možete oceniti lokaciju koju ste objavili.")
             changed = uow.locations.set_rating(parsed_id, user.id, score)
-            uow.commit()
-            if changed:
-                self._invalidate(RankingChange.RATING)
             result = uow.locations.get_location(parsed_id, user.id)
+            uow.commit()
+        if changed:
+            self._invalidate(RankingChange.RATING)
         return self._present(actor, result)
 
     def set_favorite(
@@ -446,10 +450,10 @@ class LocationService:
             user = self._active_user(uow, actor, lock=True)
             uow.locations.get_location(parsed_id, user.id, lock=True)
             changed = uow.locations.set_favorite(parsed_id, user.id, favorite)
-            uow.commit()
-            if changed:
-                self._invalidate(RankingChange.FAVORITE)
             result = uow.locations.get_location(parsed_id, user.id)
+            uow.commit()
+        if changed:
+            self._invalidate(RankingChange.FAVORITE)
         return self._present(actor, result)
 
     def set_follow(
@@ -461,8 +465,8 @@ class LocationService:
             user = self._active_user(uow, actor, lock=True)
             uow.locations.get_location(parsed_id, user.id, lock=True)
             uow.locations.set_follow(parsed_id, user.id, following)
-            uow.commit()
             result = uow.locations.get_location(parsed_id, user.id)
+            uow.commit()
         return self._present(actor, result)
 
     def list_comments(
@@ -498,11 +502,12 @@ class LocationService:
             comment, author_id = uow.locations.create_comment(
                 parsed_id, user.id, title.strip(), body.strip(), image
             )
-            if author_id is None:
-                uow.commit()
-                job_id = None
-            else:
-                job_id = self._enqueue_comment_email(uow, int(comment.id))
+            uow.commit()
+        job_id = (
+            self._enqueue_comment_email(int(comment.id))
+            if author_id is not None
+            else None
+        )
         return comment, job_id, author_id is not None
 
     def read_location_image(

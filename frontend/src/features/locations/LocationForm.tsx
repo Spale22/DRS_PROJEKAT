@@ -67,8 +67,15 @@ export function LocationForm({
   requireImage?: boolean
   onCancel?: () => void
 }) {
+  const formElement = useRef<HTMLFormElement>(null)
   const [values, setValues] = useState(() => initialValues ?? initialForm)
   const [errors, setErrors] = useState<LocationFormErrors>({})
+
+  function focusFirstError() {
+    requestAnimationFrame(() => {
+      formElement.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+    })
+  }
 
   function update<K extends keyof LocationFormValues>(
     field: K,
@@ -86,17 +93,25 @@ export function LocationForm({
     event.preventDefault()
     const nextErrors = validateLocationForm(values, requireImage)
     setErrors(nextErrors)
-    if (Object.keys(nextErrors).length > 0) return
+    if (Object.keys(nextErrors).length > 0) {
+      focusFirstError()
+      return
+    }
 
     const result = await onSubmit(values)
     if (result === true) setValues(initialValues ?? initialForm)
-    else if (typeof result === 'object') setErrors(result)
+    else if (typeof result === 'object') {
+      setErrors(result)
+      focusFirstError()
+    }
   }
 
   return (
     <Box
       component="form"
+      noValidate
       onSubmit={handleSubmit}
+      ref={formElement}
       sx={{ bgcolor: '#fbfaf5', border: '1px solid', borderColor: 'divider', borderRadius: 1.5, p: { xs: 2, md: 4 } }}
     >
       <Typography component="h2" gutterBottom variant="h4">
@@ -114,6 +129,7 @@ export function LocationForm({
             helperText={errors.name}
             label="Naziv lokacije"
             onChange={(event) => update('name', event.target.value)}
+            required
             value={values.name}
           />
         </Grid>
@@ -125,6 +141,7 @@ export function LocationForm({
             label="Tip vode"
             onChange={(event) => update('waterType', event.target.value)}
             placeholder="Reka, jezero..."
+            required
             slotProps={{ htmlInput: { list: 'location-water-types' } }}
             value={values.waterType}
           />
@@ -139,6 +156,7 @@ export function LocationForm({
             helperText={errors.latitude ?? 'Od −90 do 90, npr. 44,812 ili 44.812'}
             label="Geografska širina"
             onChange={(event) => update('latitude', event.target.value)}
+            required
             type="text"
             value={values.latitude}
             slotProps={{ htmlInput: { inputMode: 'decimal' } }}
@@ -151,6 +169,7 @@ export function LocationForm({
             helperText={errors.longitude ?? 'Od −180 do 180, npr. 20,456 ili 20.456'}
             label="Geografska dužina"
             onChange={(event) => update('longitude', event.target.value)}
+            required
             type="text"
             value={values.longitude}
             slotProps={{ htmlInput: { inputMode: 'decimal' } }}
@@ -170,12 +189,14 @@ export function LocationForm({
           />
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <FormControl error={Boolean(errors.targetSpeciesIds)} fullWidth>
+          <FormControl error={Boolean(errors.targetSpeciesIds)} fullWidth required>
             <InputLabel id="target-species-label">Ciljne vrste riba</InputLabel>
             <Select
               label="Ciljne vrste riba"
               labelId="target-species-label"
               multiple
+              aria-describedby="target-species-helper"
+              aria-invalid={Boolean(errors.targetSpeciesIds)}
               onChange={(event) => {
                 const selected = event.target.value
                 update(
@@ -198,7 +219,7 @@ export function LocationForm({
                 </MenuItem>
               ))}
             </Select>
-            <FormHelperText>
+            <FormHelperText id="target-species-helper">
               {errors.targetSpeciesIds ?? 'Izaberi jednu ili više vrsta.'}
             </FormHelperText>
           </FormControl>
@@ -210,6 +231,7 @@ export function LocationForm({
             helperText={errors.recommendedSeason}
             label="Preporučena sezona"
             onChange={(event) => update('recommendedSeason', event.target.value)}
+            required
             slotProps={{ htmlInput: { list: 'location-seasons' } }}
             value={values.recommendedSeason}
           />
@@ -226,6 +248,7 @@ export function LocationForm({
             onChange={(event) =>
               update('recommendedTimeOfDay', event.target.value)
             }
+            required
             slotProps={{ htmlInput: { list: 'location-times' } }}
             value={values.recommendedTimeOfDay}
           />
@@ -240,6 +263,7 @@ export function LocationForm({
             helperText={errors.durationMinutes}
             label="Trajanje (minuti)"
             onChange={(event) => update('durationMinutes', event.target.value)}
+            required
             type="number"
             value={values.durationMinutes}
           />
@@ -270,6 +294,7 @@ export function LocationForm({
             onChange={(event) =>
               update('recommendedFisherCount', event.target.value)
             }
+            required
             type="number"
             value={values.recommendedFisherCount}
           />
@@ -283,6 +308,7 @@ export function LocationForm({
             onChange={(event) => update('equipmentBait', event.target.value)}
             multiline
             minRows={2}
+            required
             value={values.equipmentBait}
           />
         </Grid>
@@ -295,6 +321,7 @@ export function LocationForm({
             onChange={(event) => update('techniqueSteps', event.target.value)}
             multiline
             minRows={3}
+            required
             value={values.techniqueSteps}
           />
         </Grid>
@@ -326,16 +353,23 @@ export function LocationForm({
           {errors.tags && <FormHelperText error>{errors.tags}</FormHelperText>}
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <Button component="label" variant="outlined">
+          <Button
+            aria-describedby={errors.image ? 'location-image-error' : undefined}
+            aria-invalid={Boolean(errors.image)}
+            component="label"
+            variant="outlined"
+          >
             {values.image ? 'Zameni izabranu sliku' : 'Izaberi sliku lokacije'}
             <input
               accept="image/jpeg,image/png,image/webp"
               hidden
               onChange={handleImageChange}
+              required={requireImage && !values.image}
               type="file"
             />
           </Button>
           <Typography
+            id={errors.image ? 'location-image-error' : undefined}
             color={errors.image ? 'error' : 'text.secondary'}
             sx={{ ml: 1 }}
           >

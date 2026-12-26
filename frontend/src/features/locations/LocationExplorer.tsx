@@ -39,6 +39,9 @@ export function LocationExplorer({
   loading,
   canInteract,
   popular = false,
+  emptyMessage,
+  emptyActionLabel,
+  onEmptyAction,
 }: {
   filteredLocations: FishingLocation[]
   favorites: string[]
@@ -58,6 +61,9 @@ export function LocationExplorer({
   loading: boolean
   canInteract: boolean
   popular?: boolean
+  emptyMessage: string
+  emptyActionLabel?: string
+  onEmptyAction: () => void
 }) {
   const activeLocation =
     filteredLocations.find((location) => location.id === selectedId) ??
@@ -135,9 +141,11 @@ export function LocationExplorer({
       {loading ? (
         <Alert severity="info" role="status">Učitavanje lokacija…</Alert>
       ) : filteredLocations.length === 0 ? (
-        <Alert severity="info">
-          Nema lokacija koje odgovaraju pretrazi. Pokušaj sa drugim pojmom ili
-          ukloni filter.
+        <Alert
+          action={emptyActionLabel && <Button color="inherit" onClick={onEmptyAction}>{emptyActionLabel}</Button>}
+          severity="info"
+        >
+          {emptyMessage}
         </Alert>
       ) : (
         <Grid container spacing={2.5}>

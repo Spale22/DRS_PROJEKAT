@@ -10,7 +10,7 @@ vi.mock('../../src/features/home/HomeContent', async () => {
   const { SiteHeader } = await import('../../src/shared/layout/SiteChrome')
   return { HomeContent: () => <>
     <SiteHeader />
-    <h1>Javna početna</h1>
+    <main id="main"><h1>Javna početna</h1></main>
   </> }
 })
 vi.mock('../../src/features/locations/LocationsAppContent', () => ({
@@ -34,6 +34,19 @@ it('guards the actual /locations/new route before rendering its form', async () 
   expect(await screen.findByRole('heading', { name: 'Dobro došli nazad' })).toBeVisible()
   expect(window.location.pathname).toBe('/login')
   expect(screen.queryByRole('heading', { name: 'Forma lokacije' })).not.toBeInTheDocument()
+})
+
+it('sets route titles and moves focus on navigation but not initial page load', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => expired()))
+  show('/login')
+  await screen.findByRole('heading', { name: 'Dobro došli nazad' })
+  expect(document.title).toContain('Prijava')
+  expect(document.activeElement).not.toBe(screen.getByRole('main'))
+
+  await userEvent.click(screen.getByRole('link', { name: 'Nazad na početnu' }))
+  await screen.findByRole('heading', { name: 'Javna početna' })
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')))
+  expect(document.title).not.toContain('Prijava')
 })
 
 it('renders the actual protected route for the SQL-confirmed author', async () => {

@@ -217,11 +217,40 @@ def test_comment_response_distinguishes_orphan_from_failed_enqueue(author_id, qu
     assert response.status_code == 201
     assert response.json["email_expected"] is expected
     assert response.json["email_queued"] is (queued is not None)
+    uow.commit.assert_called_once()
     if author_id is None:
-        uow.commit.assert_called_once()
         service._enqueue_comment_email.assert_not_called()
     else:
-        service._enqueue_comment_email.assert_called_once()
+        service._enqueue_comment_email.assert_called_once_with(1)
+
+
+def test_comment_is_committed_before_enqueue_callback():
+    service, uow, _, _, _, _ = wired(actor=FISHER)
+    uow.locations.create_comment.return_value = (
+        LocationComment("1", "43", "Fisher", "Title", "Body", datetime(2026, 1, 1), False),
+        42,
+    )
+    order = []
+    uow.commit.side_effect = lambda: order.append("commit")
+    service._enqueue_comment_email.side_effect = lambda _comment_id: order.append("enqueue") or "job-1"
+
+    service.create_comment(FISHER, "100", "Title", "Body")
+
+    assert order == ["commit", "enqueue"]
+
+
+def test_comment_is_not_enqueued_when_commit_fails():
+    service, uow, _, _, _, _ = wired(actor=FISHER)
+    uow.locations.create_comment.return_value = (
+        LocationComment("1", "43", "Fisher", "Title", "Body", datetime(2026, 1, 1), False),
+        42,
+    )
+    uow.commit.side_effect = RuntimeError("commit failed")
+
+    with pytest.raises(RuntimeError, match="commit failed"):
+        service.create_comment(FISHER, "100", "Title", "Body")
+
+    service._enqueue_comment_email.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -394,12 +423,67 @@ def test_update_invalidates_only_after_successful_commit():
     [
         ("rate_location", (4,), RankingChange.RATING),
         ("set_favorite", (True,), RankingChange.FAVORITE),
+        ("set_follow", (True,), None),
     ],
 )
-def test_committed_interactions_invalidate_even_if_response_read_fails(method, args, event):
+def test_interaction_response_is_read_before_commit(method, args, event):
     service, uow, _, _, _, events = wired(actor=FISHER)
     uow.locations.get_location.side_effect = [summary(), RuntimeError("read failed")]
     with pytest.raises(RuntimeError, match="read failed"):
         getattr(service, method)(FISHER, "100", *args)
-    uow.commit.assert_called_once()
-    assert events == [event]
+    uow.commit.assert_not_called()
+    assert events == []
+
+
+@pytest.mark.parametrize(
+    ("method", "args", "event"),
+    [
+        ("rate_location", (4,), RankingChange.RATING),
+        ("set_favorite", (True,), RankingChange.FAVORITE),
+        ("set_follow", (True,), None),
+    ],
+)
+def test_interaction_response_is_prepared_and_change_invalidated_after_commit(method, args, event):
+    service, uow, _, _, _, events = wired(actor=FISHER)
+    result = summary(is_favorite=True, is_following=True, my_rating=4)
+    uow.locations.get_location.side_effect = [summary(), result]
+    order = []
+    uow.commit.side_effect = lambda: order.append("commit")
+    invalidate = service._invalidate
+    service._invalidate = lambda change: order.append("invalidate") or invalidate(change)
+
+    response = getattr(service, method)(FISHER, "100", *args)
+
+    assert response.is_favorite is True
+    assert response.is_following is True
+    assert response.my_rating == 4
+    assert uow.locations.get_location.call_count == 2
+    assert uow.commit.call_count == 1
+    assert order == (["commit", "invalidate"] if event is not None else ["commit"])
+    assert events == ([] if event is None else [event])
+
+
+def test_update_rejects_unauthorized_image_before_processing():
+    service, uow, processor, _, _, _ = wired(actor=FISHER)
+
+    with pytest.raises(Forbidden):
+        service.update_location(FISHER, "100", {"name": "Changed"}, b"image")
+
+    processor.assert_not_called()
+    uow.locations.update_location.assert_not_called()
+    uow.commit.assert_not_called()
+
+
+def test_update_rechecks_image_permission_under_lock_after_processing():
+    service, uow, processor, _, _, _ = wired(actor=AUTHOR)
+    uow.locations.get_location.side_effect = [
+        summary(author_id=AUTHOR.id),
+        summary(author_id="another-author"),
+    ]
+
+    with pytest.raises(Forbidden):
+        service.update_location(AUTHOR, "100", {"name": "Changed"}, b"image")
+
+    processor.assert_called_once_with(b"image")
+    uow.locations.update_location.assert_not_called()
+    uow.commit.assert_not_called()

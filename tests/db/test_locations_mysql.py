@@ -69,8 +69,7 @@ def test_location_api_persistence_authorization_filters_and_image_cascades(user_
     cache.get_or_load.side_effect = lambda _ranking, loader: loader()
     invalidations = []
 
-    def enqueue(uow, comment_id):
-        uow.commit()
+    def enqueue(comment_id):
         return f"job-{comment_id}"
 
     service = LocationService(

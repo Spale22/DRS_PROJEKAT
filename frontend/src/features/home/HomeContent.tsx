@@ -13,7 +13,7 @@ import { LocationsMap } from '../../shared/map/LocationsMap'
 export function HomeContent() {
   const auth = useAuth()
   const [selected, setSelected] = useState<string>()
-  const locationsQuery = useLocations('', '', 1, auth.status === 'authenticated')
+  const locationsQuery = useLocations(auth.client, '', '', 1, auth.status === 'authenticated')
   const locations = (locationsQuery.data?.items ?? []).map(toFishingLocation)
   const active = locations.find((spot) => spot.id === selected) ?? locations[0]
 
