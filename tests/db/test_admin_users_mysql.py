@@ -130,9 +130,12 @@ def resources(admin_app):
 def test_both_modes_apply_real_fk_image_and_personal_resource_rules(admin_app, resources, mode):
     app, client, admin, admin_id, database, redis = admin_app
     r = resources
+    profile_path = f"/api/v1/authors/{r.owner}"
+    assert admin.get(profile_path).status_code == 200
     before = [int(value or 0) for value in redis.mget([generation_key(item) for item in Ranking])]
     response = remove(admin, r.owner, mode)
     assert response.status_code == 200 and response.json == {"id": str(r.owner), "mode": mode}
+    assert admin.get(profile_path).status_code == 404
     assert response.headers["Cache-Control"] == "no-store"
     with database.sessions() as session:
         assert session.get(User, r.owner) is None and session.get(UserImage, r.owner) is None
@@ -434,7 +437,7 @@ def test_account_only_orphan_is_visible_not_editable_and_only_admin_can_delete_i
     shown = reader.get(path)
     assert shown.status_code == 200
     assert shown.json["location"]["author_id"] is None
-    assert shown.json["location"]["author_name"] == "Autor nije dostupan"
+    assert shown.json["location"]["author_name"] == "Obrisani korisnik"
     assert shown.json["location"]["can_edit"] is False
     assert shown.json["location"]["can_delete"] is False
     assert admin.get(path).json["location"]["can_delete"] is True

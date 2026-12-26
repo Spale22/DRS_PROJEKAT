@@ -4,6 +4,7 @@ from typing import Callable, Optional, Sequence
 
 from flask import Blueprint, Flask
 
+from backend.api.author_profiles import author_profiles_blueprint
 from backend.api.author_ranking import author_ranking_blueprint
 from backend.api.errors import register_error_handlers
 from backend.api.health import health_blueprint
@@ -15,6 +16,7 @@ from backend.bootstrap.identity import configure_authentication, configure_ident
 from backend.bootstrap.locations import configure_locations
 from backend.bootstrap.redis import build_redis, redis_is_ready
 from backend.infra.notifications.connections import Connections
+from backend.infra.persistence.author_profiles import SqlAlchemyAuthorProfiles
 from backend.infra.persistence.author_ranking import SqlAlchemyAuthorRankings
 from backend.infra.persistence.catch_queries import SqlAlchemyCatchQueries
 from backend.infra.persistence.database import Database, build_engine
@@ -24,6 +26,7 @@ from backend.infra.redis.cache import RedisCache
 from backend.infra.redis.jobs import RqJobQueue
 from backend.infra.redis.ranking_generations import RedisRankingGenerations
 from backend.infra.redis.realtime import RedisEventListener, RedisEventPublisher
+from backend.services.author_profiles import AuthorProfiles
 from backend.services.author_ranking import AuthorRanking
 from backend.services.ranking_cache import RankingCache
 from backend.services.realtime import FollowerReader
@@ -93,9 +96,14 @@ def create_app(
             SqlAlchemyAuthorRankings(database.sessions).top,
             ranking_cache,
         )))
+        catches = SqlAlchemyCatchQueries(database.sessions)
+        api.register_blueprint(author_profiles_blueprint(AuthorProfiles(
+            SqlAlchemyAuthorProfiles(database.sessions).read,
+            catches.get_author_location_record,
+        )))
         api.register_blueprint(reports_blueprint(
             SqlAlchemySiteStatistics(database.sessions).read,
-            partial(read_catch_statistics, SqlAlchemyCatchQueries(database.sessions)),
+            partial(read_catch_statistics, catches),
             Reports(job_queue, job_queue.owned_report_status, ReportPdfStore(cache, settings.jobs.status_ttl)),
         ))
         configure_locations(
