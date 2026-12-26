@@ -108,6 +108,8 @@ it('preserves the API order of authors with tied scores on the top authors route
   const [, first, second] = screen.getAllByRole('row')
   expect(first).toHaveTextContent('Zoran Primer')
   expect(second).toHaveTextContent('Ana Primer')
+  expect(within(first).getByRole('link', { name: 'Zoran Primer' })).toHaveAttribute('href', '/authors/8')
+  expect(within(second).getByRole('link', { name: 'Ana Primer' })).toHaveAttribute('href', '/authors/3')
 })
 
 it('blocks the admin statistics route for fishers without fetching the data', async () => {

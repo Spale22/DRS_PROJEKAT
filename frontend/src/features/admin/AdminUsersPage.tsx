@@ -115,7 +115,7 @@ function AdminUsers() {
   const pages = Math.max(1, Math.min(1000000, Math.ceil((users.data?.total ?? 0) / adminUsersPageSize)))
 
   async function invalidateRelated() {
-    await Promise.all([['admin', 'requests'], ['admin', 'statistics'], ['authors-top'], ['locations']]
+    await Promise.all([['admin', 'requests'], ['admin', 'statistics'], ['authors-top'], ['author'], ['locations']]
       .map((queryKey) => cache.invalidateQueries({ queryKey })))
   }
 

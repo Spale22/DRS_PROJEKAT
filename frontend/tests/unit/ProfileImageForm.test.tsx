@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthValue } from '../../src/features/auth/authContext'
 import { ProfileImageForm } from '../../src/features/auth/ProfileImageForm'
 import { ApiClient } from '../../src/shared/api/client'
-import { deferred, fisher, reply } from './authFixtures'
+import { author, deferred, fisher, reply } from './authFixtures'
 
 const IMAGE_PATH = '/api/v1/users/42/image'
 const WRITE_PATH = '/api/v1/me/image'
@@ -34,7 +34,7 @@ const select = (file = new File([bytes], 'photo.png', { type: 'image/png' })) =>
   fireEvent.change(screen.getByLabelText('Izaberite profilnu sliku'), { target: { files: [file] } })
 }
 
-it('shows confirmed absence and sends only image multipart with the shared CSRF client', async () => {
+it.each([fisher, author])('sends image multipart with CSRF and refreshes public images for $role', async (user) => {
   let stored = false
   const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (path, options) => {
     if (options?.method === 'PUT') { stored = true; return reply(200, { image_url: IMAGE_PATH }) }
@@ -42,7 +42,8 @@ it('shows confirmed absence and sends only image multipart with the shared CSRF 
     return stored ? binary() : reply(404)
   })
   vi.stubGlobal('fetch', fetch)
-  show()
+  const { cache } = show({ user })
+  const invalidate = vi.spyOn(cache, 'invalidateQueries')
   expect(await screen.findByText('Nemate profilnu sliku.')).toBeVisible()
   select()
   expect(screen.getByRole('img', { name: 'Pregled izabrane slike' })).toBeVisible()
@@ -50,6 +51,7 @@ it('shows confirmed absence and sends only image multipart with the shared CSRF 
   await userEvent.click(screen.getByRole('button', { name: 'Sačuvaj sliku' }))
   expect(await screen.findByText('Profilna slika je sačuvana.')).toBeVisible()
   expect(await screen.findByRole('img', { name: 'Sačuvana profilna slika' })).toBeVisible()
+  expect(invalidate.mock.calls.some(([filters]) => filters?.queryKey?.[0] === 'author')).toBe(user.role === 'author')
   const [path, options] = fetch.mock.calls.find(([, options]) => options?.method === 'PUT')!
   expect(path).toBe(WRITE_PATH)
   expect(options?.body).toBeInstanceOf(FormData)

@@ -191,7 +191,8 @@ export function toFishingLocation(item: LocationRecord) {
     equipmentBait: item.equipment_bait,
     techniqueSteps: item.technique_steps,
     tags: item.tags.map(({ code }) => code),
-    author: item.author_name ?? 'Nepoznat autor',
+    author: item.author_id ? item.author_name ?? 'Autor nije dostupan' : 'Obrisani korisnik',
+    authorId: item.author_name ? item.author_id : null,
     imagePreviewUrl: item.image_url ?? undefined,
     rating: item.average_rating ?? 0,
     ratingCount: item.rating_count,
@@ -207,6 +208,12 @@ export function toFishingLocation(item: LocationRecord) {
 }
 
 export const fetchSpecies = fetchFishSpecies
+
+export async function fetchLocation(client: ApiClient, id: string, signal: AbortSignal) {
+  const item = locationMutation(await client.request(`/api/v1/locations/${encodeURIComponent(id)}`, { signal }))
+  if (item.id !== id) throw new ApiError('Podaci lokacije nisu ispravni.', 502, 'invalid_response')
+  return item
+}
 
 export async function fetchLocations(
   client: ApiClient,

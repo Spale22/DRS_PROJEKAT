@@ -1,4 +1,5 @@
 from backend.bootstrap.config import RANKING_TTL_SECONDS
+from backend.infra.persistence.author_profiles import SqlAlchemyAuthorProfiles
 from backend.infra.persistence.author_ranking import SqlAlchemyAuthorRankings
 from backend.infra.persistence.models import Location, Rating, User
 from backend.infra.redis.keys import redis_key
@@ -54,6 +55,15 @@ def test_ranking_weights_locations_equally_and_breaks_ties(user_database):
     assert [(row["id"], row["average_rating"], row["rated_location_count"]) for row in rows] == [
         (str(highest), 4.5, 1), (str(earlier), 4.0, 2), (str(later), 4.0, 2), (str(one_location), 4.0, 1),
     ]
+    profiles = SqlAlchemyAuthorProfiles(user_database.sessions)
+    first = profiles.read(earlier, 1, 2)
+    second = profiles.read(earlier, 2, 2)
+    assert first.average_rating == second.average_rating == rows[1]["average_rating"]
+    assert first.total == second.total == 3
+    assert len(first.locations) == 2 and len(second.locations) == 1
+    assert int(first.locations[0].id) > int(first.locations[1].id) > int(second.locations[0].id)
+    assert profiles.read(unrated, 1, 20).average_rating is None
+    assert profiles.read(former_author, 1, 20) is None
 
 
 def test_top_route_caches_twenty_and_report_reads_the_same_order_fresh(session_app):
@@ -80,6 +90,8 @@ def test_top_route_caches_twenty_and_report_reads_the_same_order_fresh(session_a
         assert set(items[0]) == {"id", "first_name", "last_name", "average_rating", "rated_location_count"}
         assert 0 < redis.ttl(redis_key("rank:authors:0")) <= 300
         assert ranking.report_authors() == items[:5]
+        outside = SqlAlchemyAuthorProfiles(database.sessions).read(author_ids[-1], 1, 20)
+        assert outside.average_rating == 4 and outside.total == 1
 
         with database.sessions.begin() as session:
             session.get(User, author_ids[0]).first_name = "Novo ime"

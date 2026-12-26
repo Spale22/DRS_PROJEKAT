@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { ApiClient } from '../../shared/api/client'
+import { authorKey } from '../authors/authorProfilesApi'
 import {
   createComment,
   createLocation,
@@ -49,14 +50,19 @@ export function useLocationComments(client: ApiClient, locationId: string | null
   })
 }
 
+function refreshLocationAndRankings(cache: QueryClient, authorId: string | null) {
+  return Promise.all([
+    cache.invalidateQueries({ queryKey: locationKeys.all }),
+    cache.invalidateQueries({ queryKey: ['authors-top'] }),
+    authorId && cache.invalidateQueries({ queryKey: authorKey(authorId) }),
+  ])
+}
+
 export function useCreateLocation(client: ApiClient) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (values: Parameters<typeof createLocation>[1]) => createLocation(client, values),
-    onSuccess: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: locationKeys.all }),
-      queryClient.invalidateQueries({ queryKey: ['authors-top'] }),
-    ]),
+    onSuccess: (location) => refreshLocationAndRankings(queryClient, location.author_id),
   })
 }
 
@@ -72,10 +78,7 @@ export function useUpdateLocation(client: ApiClient) {
       values: Parameters<typeof updateLocation>[2]
       initialValues: Parameters<typeof updateLocation>[3]
     }) => updateLocation(client, locationId, values, initialValues),
-    onSuccess: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: locationKeys.all }),
-      queryClient.invalidateQueries({ queryKey: ['authors-top'] }),
-    ]),
+    onSuccess: (location) => refreshLocationAndRankings(queryClient, location.author_id),
   })
 }
 
@@ -102,21 +105,15 @@ export function useRateLocation(client: ApiClient) {
   return useMutation({
     mutationFn: ({ locationId, score }: { locationId: string; score: number }) =>
       rateLocation(client, locationId, score),
-    onSuccess: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: locationKeys.all }),
-      queryClient.invalidateQueries({ queryKey: ['authors-top'] }),
-    ]),
+    onSuccess: (location) => refreshLocationAndRankings(queryClient, location.author_id),
   })
 }
 
 export function useDeleteLocation(client: ApiClient) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (locationId: string) => deleteLocation(client, locationId),
-    onSuccess: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: locationKeys.all }),
-      queryClient.invalidateQueries({ queryKey: ['authors-top'] }),
-    ]),
+    mutationFn: ({ locationId }: { locationId: string; authorId: string | null }) => deleteLocation(client, locationId),
+    onSuccess: (_, { authorId }) => refreshLocationAndRankings(queryClient, authorId),
   })
 }
 

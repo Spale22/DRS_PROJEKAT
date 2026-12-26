@@ -56,7 +56,8 @@ it.each([fisher, author])('creates a catch from the personal diary for $role and
     }
     throw new Error('Unexpected request: ' + path)
   })
-  show(<CatchDiaryPage />, client, actor)
+  const cache = show(<CatchDiaryPage />, client, actor)
+  cache.setQueryData(['author', '42', 2], { largest_catch: null })
   const user = userEvent.setup()
   await screen.findByText('Još nema zabeleženih ulova.')
   await user.click(screen.getByRole('button', { name: 'Dodaj ulov' }))
@@ -69,6 +70,7 @@ it.each([fisher, author])('creates a catch from the personal diary for $role and
   await user.click(within(dialog).getByRole('button', { name: 'Sačuvaj ulov' }))
   expect(await screen.findByText('Ulov je sačuvan.')).toBeVisible()
   expect(await screen.findByRole('heading', { name: 'Šaran' })).toBeVisible()
+  expect(cache.getQueryState(['author', '42', 2])?.isInvalidated).toBe(true)
   const create = request.mock.calls.find(([, options]) => options?.method === 'POST')
   expect(JSON.parse(String(create?.[1]?.body))).toMatchObject({
     species_id: speciesId, weight_kg: 2.125, length_cm: 35.5,
@@ -90,6 +92,8 @@ it('shows the real record and list, refreshes after editing and deleting, and pr
     throw new Error(path)
   })
   const cache = show(<LocationCatches location={location} />, client)
+  const profileKey = ['author', '42']
+  cache.setQueryData(profileKey, { largest_catch: item })
   const user = userEvent.setup()
   expect(await screen.findByRole('heading', { name: 'Rekord lokacije' })).toBeVisible()
   await user.click(await screen.findByRole('button', { name: 'Izmeni' }))
@@ -104,9 +108,12 @@ it('shows the real record and list, refreshes after editing and deleting, and pr
     method: 'PATCH', body: '{"weight_kg":4}',
   }))
   expect(cache.getQueriesData({ queryKey: catchKeys.record('10') })).toHaveLength(1)
+  expect(cache.getQueryState(profileKey)?.isInvalidated).toBe(true)
+  cache.setQueryData(profileKey, { largest_catch: rows[0] })
   await user.click(screen.getByRole('button', { name: 'Obriši' }))
   await user.click(within(screen.getByRole('dialog', { name: 'Obriši ulov?' })).getByRole('button', { name: 'Potvrdi brisanje' }))
   expect(await screen.findByText('Još nema rekorda na ovoj lokaciji.')).toBeVisible()
+  expect(cache.getQueryState(profileKey)?.isInvalidated).toBe(true)
   expect(await screen.findByText('Još nema zabeleženih ulova.')).toBeVisible()
 })
 

@@ -90,6 +90,7 @@ describe('frontend session and guards', () => {
     const { cache } = show(<Status />)
     await screen.findByText(`authenticated:${fisher.email}`)
     cache.setQueryData(['me', 'favorites'], ['private-first-user-data'])
+    cache.setQueryData(['author', '42', 2], { first_name: 'Ana' })
     cache.getMutationCache().build(cache, { mutationKey: ['private-mutation'] })
     const oldKey = screen.getByTestId('key').textContent
     await userEvent.click(screen.getByRole('button', { name: 'Drugi nalog' }))
@@ -118,6 +119,7 @@ describe('frontend session and guards', () => {
     const { cache } = show(<Status />)
     await screen.findByText(`authenticated:${fisher.email}`)
     cache.setQueryData(['private'], 'value')
+    cache.setQueryData(['author', '42'], { first_name: 'Ana' })
     const logout = screen.getByRole('button', { name: 'Odjavi se' })
     expect(logout).toHaveStyle({ textTransform: 'none' })
     await userEvent.click(logout)
@@ -142,6 +144,7 @@ describe('frontend session and guards', () => {
     const { cache } = show(<Status />)
     await screen.findByText(`authenticated:${fisher.email}`)
     cache.setQueryData(['private'], 'value')
+    cache.setQueryData(['author', '42'], { first_name: 'Ana' })
     valid = false
     await userEvent.click(screen.getByRole('button', { name: 'Osveži identitet' }))
     await screen.findByText('anonymous:')

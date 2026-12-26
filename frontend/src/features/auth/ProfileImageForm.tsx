@@ -81,6 +81,7 @@ export function ProfileImageForm() {
       setFile(null)
       if (input.current) input.current.value = ''
       setSuccess(remove ? 'Profilna slika je uklonjena.' : 'Profilna slika je sačuvana.')
+      if (user?.role === 'author') void cache.invalidateQueries({ queryKey: ['author', user.id] })
       if (remove) cache.setQueryData(key, null)
       else await cache.invalidateQueries({ queryKey: key })
     } catch (failure) {

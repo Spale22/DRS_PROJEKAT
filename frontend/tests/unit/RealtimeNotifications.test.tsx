@@ -71,7 +71,7 @@ function show(user: SessionUser | null = admin, client = new ApiClient()) {
   }
 
   const result = render(view(user, 0))
-  return { ...result, loadRequests, loadCatches, loadRecord,
+  return { ...result, cache, loadRequests, loadCatches, loadRecord,
     changeSession: (next: SessionUser | null) => result.rerender(view(next, 1)) }
 }
 
@@ -149,7 +149,8 @@ it('stops after a rejected refresh instead of retrying the socket', async () => 
 })
 
 it('uses the same socket for catch notifications and cleans up on logout', async () => {
-  const { changeSession, loadCatches, loadRecord } = show(fisher)
+  const { changeSession, cache, loadCatches, loadRecord } = show(fisher)
+  cache.setQueryData(['author', '19'], { largest_catch: null })
   await tick(0)
   expect(TestSocket.sockets).toHaveLength(1)
   const [socket] = TestSocket.sockets
@@ -159,6 +160,7 @@ it('uses the same socket for catch notifications and cleans up on logout', async
   })
   expect(loadCatches).not.toHaveBeenCalled()
   expect(loadRecord).not.toHaveBeenCalled()
+  expect(cache.getQueryState(['author', '19'])?.isInvalidated).toBe(true)
   expect(screen.queryByText('Novi zahtev za ulogu autora.')).not.toBeInTheDocument()
   await act(async () => {
     socket.onmessage?.({ data: JSON.stringify({ type: 'catch.created', data: { location_id: '7', catch_id: '16' } }) })

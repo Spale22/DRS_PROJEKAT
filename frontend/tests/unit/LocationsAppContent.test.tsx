@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { HomeContent } from '../../src/features/home/HomeContent'
 import LocationsAppContent from '../../src/features/locations/LocationsAppContent'
+import { useCreateLocation, useDeleteLocation, useRateLocation, useUpdateLocation } from '../../src/features/locations/useLocationsApi'
+import { ApiClient } from '../../src/shared/api/client'
 
 const { client, user } = vi.hoisted(() => ({
   client: { request: vi.fn() },
@@ -382,4 +384,57 @@ it.each([
   await user.click(screen.getByRole('button', { name: 'Dodaj komentar' }))
   expect(await screen.findByText(message)).toBeInTheDocument()
   request.mockReset()
+})
+
+it.each([
+  { author_id: '2', author_name: 'Ana Primer', label: 'Ana Primer' },
+  { author_id: null, author_name: 'Staro ime', label: 'Obrisani korisnik' },
+  { author_id: '3', author_name: null, label: 'Autor nije dostupan' },
+])('opens a direct location outside the list and handles $label', async ({ author_id, author_name, label }) => {
+  client.request.mockImplementation(async (path) => {
+    if (path === '/api/v1/locations/1') return { location: { ...location, author_id, author_name } }
+    if (path.endsWith('/record')) return { record: null }
+    return { items: [], page: 1, page_size: 20, total: 0 }
+  })
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={cache}><MemoryRouter initialEntries={['/locations/1']}>
+    <LocationsAppContent active page="browse" />
+  </MemoryRouter></QueryClientProvider>)
+  const dialog = within(await screen.findByRole('dialog', { name: 'Jezero' }))
+  if (author_id && author_name) {
+    expect(dialog.getByRole('link', { name: label })).toHaveAttribute('href', '/authors/2')
+  } else {
+    expect(dialog.getByText(label)).toBeVisible()
+    expect(dialog.queryByRole('link', { name: label })).toBeNull()
+  }
+  await userEvent.click(dialog.getByRole('button', { name: 'Zatvori detalje lokacije' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
+it.each(['create', 'update', 'rate', 'delete'])('invalidates only the affected author after location %s', async (operation) => {
+  const api = new ApiClient()
+  vi.spyOn(api, 'request').mockResolvedValue(operation === 'delete' ? null : { location })
+  const cache = new QueryClient()
+  const affected = [['author', '2'], ['author', '2', 3], ['authors-top'], ['locations', 'list']]
+  for (const key of [...affected, ['author', '3']]) cache.setQueryData(key, {})
+  const { result } = renderHook(() => ({
+    create: useCreateLocation(api), update: useUpdateLocation(api),
+    rate: useRateLocation(api), remove: useDeleteLocation(api),
+  }), { wrapper: ({ children }) => <QueryClientProvider client={cache}>{children}</QueryClientProvider> })
+  const values = {
+    name: 'Jezero', latitude: '44', longitude: '20', waterType: 'Jezero', targetSpeciesIds: [1],
+    recommendedSeason: 'leto', recommendedTimeOfDay: 'jutro', durationMinutes: '60',
+    difficulty: 'beginner' as const, recommendedFisherCount: '1', equipmentBait: 'Mamci',
+    techniqueSteps: 'Zabacivanje', tags: [], image: null,
+  }
+  await act(async () => {
+    if (operation === 'create') await result.current.create.mutateAsync({ ...values, image: new File(['photo'], 'lake.png') })
+    if (operation === 'update') await result.current.update.mutateAsync({
+      locationId: '1', values, initialValues: { ...values, name: 'Staro ime' },
+    })
+    if (operation === 'rate') await result.current.rate.mutateAsync({ locationId: '1', score: 4 })
+    if (operation === 'delete') await result.current.remove.mutateAsync({ locationId: '1', authorId: '2' })
+  })
+  for (const key of affected) expect(cache.getQueryState(key)?.isInvalidated).toBe(true)
+  expect(cache.getQueryState(['author', '3'])?.isInvalidated).toBe(false)
 })

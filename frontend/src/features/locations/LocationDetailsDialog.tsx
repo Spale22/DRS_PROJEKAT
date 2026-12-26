@@ -1,5 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowLeft, Fish, MapPin, Star, X } from 'lucide-react'
+import { Link as RouterLink } from 'react-router-dom'
+import Link from '@mui/material/Link'
+import { authorPath } from '../../app/pageRoutes'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -323,7 +326,7 @@ export function LocationDetailsDialog({
                   </div>
                   <div className="location-details-side-card location-details-author">
                     <h3>Dodao/la</h3>
-                    <div><span aria-hidden="true">{selectedLocation.author.charAt(0).toUpperCase()}</span><strong>{selectedLocation.author}</strong></div>
+                    <div><span aria-hidden="true">{selectedLocation.author.charAt(0).toUpperCase()}</span>{selectedLocation.authorId ? <Link component={RouterLink} to={authorPath(selectedLocation.authorId)} color="primary.dark">{selectedLocation.author}</Link> : <strong>{selectedLocation.author}</strong>}</div>
                   </div>
                 </aside>
               </Grid>

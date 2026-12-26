@@ -59,7 +59,7 @@ class CommentSchema(Schema):
     body = fields.String(required=True)
 
 
-def _utc(value: datetime) -> str:
+def utc_timestamp(value: datetime) -> str:
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -99,8 +99,8 @@ def location_json(location: LocationSummary) -> dict:
         "is_following": location.is_following,
         "has_image": location.has_image,
         "image_url": f"/api/v1/locations/{location.id}/image" if location.has_image else None,
-        "created_at": _utc(location.created_at),
-        "updated_at": _utc(location.updated_at),
+        "created_at": utc_timestamp(location.created_at),
+        "updated_at": utc_timestamp(location.updated_at),
         "can_edit": location.can_edit,
         "can_delete": location.can_delete,
         "can_rate": location.can_rate,
@@ -114,7 +114,7 @@ def comment_json(comment: LocationComment) -> dict:
         "author_name": comment.author_name,
         "title": comment.title,
         "body": comment.body,
-        "created_at": _utc(comment.created_at),
+        "created_at": utc_timestamp(comment.created_at),
         "has_image": comment.has_image,
         "image_url": f"/api/v1/comments/{comment.id}/image" if comment.has_image else None,
     }
@@ -129,7 +129,7 @@ def _page_json(page: LocationPage | CommentPage, item_json) -> dict:
     }
 
 
-def _page_number(name: str, default: int) -> int:
+def page_number(name: str, default: int) -> int:
     raw = request.args.get(name)
     if raw is None:
         return default
@@ -226,8 +226,8 @@ def locations_blueprint(service: LocationService) -> Blueprint:
     def list_locations():
         result = service.list_locations(
             get_active_user(),
-            page=_page_number("page", 1),
-            page_size=_page_number("page_size", 20),
+            page=page_number("page", 1),
+            page_size=page_number("page_size", 20),
             search=request.args.get("search"),
             water_type=request.args.get("water_type"),
         )
@@ -242,8 +242,8 @@ def locations_blueprint(service: LocationService) -> Blueprint:
     def favorites():
         result = service.favorites(
             get_active_user(),
-            page=_page_number("page", 1),
-            page_size=_page_number("page_size", 20),
+            page=page_number("page", 1),
+            page_size=page_number("page_size", 20),
             search=request.args.get("search"),
             water_type=request.args.get("water_type"),
         )
@@ -253,8 +253,8 @@ def locations_blueprint(service: LocationService) -> Blueprint:
     def followed_locations():
         result = service.followed_locations(
             get_active_user(),
-            page=_page_number("page", 1),
-            page_size=_page_number("page_size", 20),
+            page=page_number("page", 1),
+            page_size=page_number("page_size", 20),
             search=request.args.get("search"),
             water_type=request.args.get("water_type"),
         )
@@ -332,8 +332,8 @@ def locations_blueprint(service: LocationService) -> Blueprint:
         result = service.list_comments(
             get_active_user(),
             location_id,
-            page=_page_number("page", 1),
-            page_size=_page_number("page_size", 20),
+            page=page_number("page", 1),
+            page_size=page_number("page_size", 20),
         )
         return jsonify(_page_json(result, comment_json))
 
