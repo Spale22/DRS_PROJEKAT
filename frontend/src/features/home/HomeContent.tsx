@@ -6,7 +6,6 @@ import { useAuth } from '../auth/authContext'
 import { toFishingLocation } from '../locations/locationsApi'
 import { formatCoordinates } from '../locations/locationCoordinates'
 import { useLocations } from '../locations/useLocationsApi'
-import { LocationForecast } from '../forecast/LocationForecast'
 import { SiteFooter, SiteHeader } from '../../shared/layout/SiteChrome'
 import { LocationsMap } from '../../shared/map/LocationsMap'
 
@@ -72,21 +71,8 @@ export function HomeContent() {
         <section className="field-notes" id="dnevnik">
           <div id="community-note"><div className="eyebrow"><span className="eyebrow-line" /> DNEVNIK KRAJ VODE</div><h2>Više od mesta.<br /><em>Trenuci koje nosiš.</em></h2><p>Ulovi, beleške i uslovi sa terena — složeni u jedan pregledan dnevnik.</p></div>
           <div className="field-cards">
-            <article className="forecast-card" id="prognoza">
-              <div className="mini-label"><Wind size={14} /> USLOVI NA VODI</div>
-              <h3>Prognoza</h3>
-              {active && auth.status === 'authenticated'
-                ? <LocationForecast compact locationId={active.id} />
-                : <><p>Izaberite lokaciju na mapi da biste videli prognozu.</p><Link to="/forecast">Otvori prognozu</Link></>}
-            </article>
-            <article className="catch-card">
-              <div className="mini-label"><Fish size={14} /> IZ DNEVNIKA</div>
-              <h3>Dnevnik ulova</h3>
-              <p>Beležite ulove i pratite rekord svake lokacije.</p>
-              <Link to={active && auth.status === 'authenticated' ? `/catches?location_id=${encodeURIComponent(active.id)}` : '/catches'}>
-                Otvori dnevnik ulova
-              </Link>
-            </article>
+            <article className="forecast-card" id="prognoza"><div className="mini-label"><Wind size={14} /> USLOVI NA VODI</div><h3>Prognoza</h3><p>Prikaz prognoze je u pripremi.</p></article>
+            <article className="catch-card"><div className="mini-label"><Fish size={14} /> IZ DNEVNIKA</div><h3>Dnevnik ulova</h3><p>Prikaz ulova je u pripremi.</p></article>
           </div>
         </section>
       </main>

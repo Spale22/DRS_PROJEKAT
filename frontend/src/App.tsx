@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import {
   BrowserRouter,
   Navigate,
@@ -24,6 +24,20 @@ import { AdminStatisticsPage } from './features/reports/AdminStatisticsPage'
 import { TopAuthorsPage } from './features/reports/TopAuthorsPage'
 
 type Page = 'home' | 'browse' | 'create' | 'register' | 'login' | 'profile' | 'admin' | 'admin-users' | 'top-authors' | 'admin-statistics'
+
+const pageTitles: Record<string, string> = {
+  '/locations': 'Lokacije',
+  '/locations/new': 'Nova lokacija',
+  '/catches': 'Dnevnik ulova',
+  '/forecast': 'Prognoza',
+  '/register': 'Registracija',
+  '/login': 'Prijava',
+  '/profile': 'Moj profil',
+  '/authors/top': 'Najbolje ocenjeni autori',
+  '/admin/author-requests': 'Zahtevi za ulogu autora',
+  '/admin/users': 'Upravljanje korisnicima',
+  '/admin/statistics': 'Statistika',
+}
 
 const queryClient = new QueryClient()
 
@@ -60,10 +74,19 @@ function LocationPages({ page }: { page: Page }) {
 function AppRoutes() {
   const { pathname, search, hash, state } = useLocation()
   const { sessionKey } = useAuth()
+  const previousPath = useRef(pathname)
   const page = pageFromPath(pathname)
   useEffect(() => {
-    document.title = appConfig.name
-    const frame = requestAnimationFrame(() => window.scrollTo(0, 0))
+    const title = pageTitles[pathname]
+    document.title = title ? `${title} | ${appConfig.name}` : appConfig.name
+    if (previousPath.current === pathname) return
+    previousPath.current = pathname
+    const frame = requestAnimationFrame(() => {
+      window.scrollTo(0, 0)
+      const main = document.getElementById('main')
+      main?.setAttribute('tabindex', '-1')
+      main?.focus({ preventScroll: true })
+    })
     return () => cancelAnimationFrame(frame)
   }, [pathname])
   const canonicalPath = legacyPagePaths.get(pathname)
