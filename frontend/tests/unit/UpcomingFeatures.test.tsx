@@ -36,9 +36,26 @@ it.each([fisher, author, { ...fisher, role: 'admin' }])(
     else expect(screen.getByRole('link', { name: 'Dnevnik ulova' })).toHaveAttribute('href', '/catches')
     expect(screen.getByRole('link', { name: 'Prognoza (u pripremi)' })).toHaveAttribute('href', '/forecast')
     expect(screen.getByRole('link', { name: 'Lokacije' })).toHaveAttribute('href', '/locations')
-    expect(screen.getByRole('link', { name: 'Moj profil' })).toHaveAttribute('href', '/profile')
+    const profile = screen.getByRole('link', { name: `Moj profil: ${user.first_name} ${user.last_name}` })
+    expect(profile).toHaveAttribute('href', '/profile')
+    expect(profile).toHaveTextContent(`${user.first_name} ${user.last_name}`)
+    expect(screen.getAllByText(`${user.first_name} ${user.last_name}`)).toHaveLength(1)
   },
 )
+
+it('opens the profile when the user name is clicked', async () => {
+  const profile = { ...fisher, birth_date: '2000-05-20', gender: 'muski', country: 'Srbija',
+    street: 'Primer', street_number: '12A', created_at: '2026-12-18T10:00:00Z' }
+  vi.stubGlobal('fetch', vi.fn(async (path: string) =>
+    path.includes('/author-requests')
+      ? reply(200, { items: [], page: 1, page_size: 10, total: 0, has_pending: false })
+      : path.endsWith('/image') ? reply(404) : reply(200, { user: profile })))
+  show('/')
+
+  await userEvent.click(await screen.findByRole('link', { name: `Moj profil: ${fisher.first_name} ${fisher.last_name}` }))
+  expect(await screen.findByRole('heading', { name: 'Moj profil' })).toBeVisible()
+  expect(window.location.pathname).toBe('/profile')
+})
 
 it('explains the unavailable forecast and allows returning to locations', async () => {
   const path = '/forecast'
