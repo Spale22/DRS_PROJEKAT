@@ -5,6 +5,7 @@ import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
 from alembic import command
 from flask import Flask
 from PIL import Image
@@ -28,6 +29,7 @@ def png():
     return stream.getvalue()
 
 
+@pytest.mark.mysql_only
 def test_location_media_upgrade_and_downgrade_preserves_existing_data(empty_mysql):
     database, config = empty_mysql
     with database.engine.begin() as connection:

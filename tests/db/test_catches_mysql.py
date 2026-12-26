@@ -16,6 +16,8 @@ from backend.infra.persistence.catches import delete_user_catches
 from backend.infra.persistence.models import Catch, CatchImage, FishSpecies, Location, User
 from test_users import profile
 
+pytestmark = pytest.mark.mysql_only
+
 
 TEST_IMAGE = b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQbVgAAAITAUaabJ5vAAAAAElFTkSuQmCC"

@@ -75,27 +75,6 @@ build() {
     fi
 }
 
-# Files that use Flask or Redis go to backend. The location file also contains
-# one migration test, which database collects by excluding only its API test.
-app_db_files=(
-    tests/db/test_admin_author_requests_mysql.py
-    tests/db/test_admin_users_mysql.py
-    tests/db/test_auth_sessions_mysql.py
-    tests/db/test_author_ranking_mysql.py
-    tests/db/test_author_requests_mysql.py
-    tests/db/test_catch_api_mysql.py
-    tests/db/test_follower_notifications_mysql.py
-    tests/db/test_forecast_api_mysql.py
-    tests/db/test_password_change_mysql.py
-    tests/db/test_profile_mysql.py
-    tests/db/test_profile_images_mysql.py
-    tests/db/test_ranking_cache_mysql.py
-    tests/db/test_registration_mysql.py
-    tests/db/test_reports_mysql.py
-    tests/db/test_weather_dispatch_mysql.py
-)
-location_api_test=tests/db/test_locations_mysql.py::test_location_api_persistence_authorization_filters_and_image_cascades
-
 prepare_test_schema() {
     # Use the same disposable server, with a separate schema for data-only cases.
     compose exec -T db sh -es "$test_schema" <<'SH'
@@ -112,17 +91,10 @@ SH
 }
 
 python_tests() {
-    local paths=()
+    local selection=()
     case "$suite" in
-        all) paths=(tests/db tests/backend) ;;
-        backend) paths=("${app_db_files[@]}" "$location_api_test" tests/backend) ;;
-        database)
-            local path
-            for path in "${app_db_files[@]}"; do
-                paths+=(--ignore "$path")
-            done
-            paths+=(--deselect "$location_api_test" tests/db)
-            ;;
+        backend) selection=(-m "not mysql_only") ;;
+        database) selection=(-m mysql_only) ;;
     esac
 
     # Reuse Engine's Compose environment and the same MySQL/Redis containers.
@@ -141,8 +113,8 @@ YAML
         --entrypoint sh engine -ec '
             export TEST_DATABASE_URL="$DATABASE_URL"
             export TEST_REDIS_URL="$REDIS_URL"
-            exec python -m pytest -p no:cacheprovider -ra "$@"
-        ' sh "${paths[@]}" 2>&1 | tee "$scratch/pytest.log" || status=$?
+            exec python -m pytest -p no:cacheprovider --strict-markers -ra "$@" tests/db tests/backend
+        ' sh "${selection[@]}" 2>&1 | tee "$scratch/pytest.log" || status=$?
     if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
         local result
         result=$(awk '/^=+ .* in [0-9.]+s =+$/ { result = $0 } END { print result }' "$scratch/pytest.log")

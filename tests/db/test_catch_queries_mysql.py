@@ -14,6 +14,8 @@ from backend.services.report_statistics import SiteStatistics, read_catch_statis
 from test_catches_mysql import TEST_IMAGE
 from test_users import profile
 
+pytestmark = pytest.mark.mysql_only
+
 
 @pytest.fixture
 def catch_data(user_database):

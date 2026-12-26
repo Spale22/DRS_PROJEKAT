@@ -9,6 +9,8 @@ from sqlalchemy.exc import DatabaseError, IntegrityError
 
 from backend.infra.persistence.models import User
 
+pytestmark = pytest.mark.mysql_only
+
 
 def profile(**changes):
     values = dict(

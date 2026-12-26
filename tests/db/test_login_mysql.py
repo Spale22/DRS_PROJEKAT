@@ -14,6 +14,8 @@ from backend.services.errors import Unavailable
 from backend.services.identity import RegistrationService
 from backend.services.login import InvalidCredentials, LoginService
 
+pytestmark = pytest.mark.mysql_only
+
 
 @pytest.fixture
 def account(user_database):

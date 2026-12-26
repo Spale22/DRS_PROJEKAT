@@ -20,6 +20,8 @@ from backend.infra.persistence.models import (
 from db.seed import TAGS
 from db.seed.users import AdminCredentials, seed_admin
 
+pytestmark = pytest.mark.mysql_only
+
 
 def test_admin_seed_is_idempotent_and_preserves_existing_password(user_database):
     with user_database.sessions.begin() as session:

@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from io import BytesIO
 
+import pytest
 from PIL import Image
 from sqlalchemy import inspect
 from sqlalchemy.dialects.mysql import BIGINT, MEDIUMBLOB
@@ -10,6 +11,8 @@ from backend.infra.persistence.models import User, UserImage
 from backend.infra.persistence.user_images import SqlAlchemyUserImages
 
 from test_users import profile
+
+pytestmark = pytest.mark.mysql_only
 
 
 @dataclass(frozen=True)
