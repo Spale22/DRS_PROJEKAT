@@ -110,17 +110,17 @@ export default function LocationsAppContent({ page, active }: Props) {
   const [list, setList] = useState<'all' | 'favorites' | 'following' | 'popular'>('all')
   const canInteract = auth.user?.role === 'fisher' || auth.user?.role === 'author'
   const enabled = active && auth.status === 'authenticated'
-  const speciesQuery = useSpecies(enabled && (page === 'create' || editingLocation !== null))
+  const speciesQuery = useSpecies(auth.client, enabled && (page === 'create' || editingLocation !== null))
   const deferredSearch = useDeferredValue(search)
-  const locationsQuery = useLocations(deferredSearch, waterFilter === 'Sve vode' ? '' : waterFilter, pageNumber, enabled && page === 'browse', list)
-  const commentsQuery = useLocationComments(selectedId, commentPage, enabled && page === 'browse')
-  const createMutation = useCreateLocation()
-  const updateMutation = useUpdateLocation()
-  const favoriteMutation = useSetFavorite()
-  const followMutation = useSetFollow()
-  const ratingMutation = useRateLocation()
-  const commentMutation = useCreateComment()
-  const deleteMutation = useDeleteLocation()
+  const locationsQuery = useLocations(auth.client, deferredSearch, waterFilter === 'Sve vode' ? '' : waterFilter, pageNumber, enabled && page === 'browse', list)
+  const commentsQuery = useLocationComments(auth.client, selectedId, commentPage, enabled && page === 'browse')
+  const createMutation = useCreateLocation(auth.client)
+  const updateMutation = useUpdateLocation(auth.client)
+  const favoriteMutation = useSetFavorite(auth.client)
+  const followMutation = useSetFollow(auth.client)
+  const ratingMutation = useRateLocation(auth.client)
+  const commentMutation = useCreateComment(auth.client)
+  const deleteMutation = useDeleteLocation(auth.client)
 
   const locations = (locationsQuery.data?.items ?? []).map(toFishingLocation)
   const selectedLocation: FishingLocation | null =
@@ -241,6 +241,25 @@ export default function LocationsAppContent({ page, active }: Props) {
   const currentPage = locationsQuery.data?.page ?? pageNumber
   const total = locationsQuery.data?.total ?? 0
   const pageSize = locationsQuery.data?.page_size ?? 20
+  const hasLocationFilters = Boolean(search.trim() || waterFilter !== 'Sve vode')
+  const emptyMessage = list === 'favorites'
+    ? hasLocationFilters
+      ? 'Nema omiljenih lokacija koje odgovaraju filterima.'
+      : 'Još nema lokacija u omiljenim.'
+    : list === 'following'
+      ? hasLocationFilters
+        ? 'Nema praćenih lokacija koje odgovaraju filterima.'
+        : 'Još ne pratiš nijednu lokaciju.'
+      : list === 'popular'
+        ? 'Trenutno nema popularnih lokacija.'
+        : hasLocationFilters
+          ? 'Nema lokacija koje odgovaraju pretrazi. Pokušaj sa drugim pojmom ili ukloni filter.'
+          : 'Još nema objavljenih lokacija.'
+  const emptyActionLabel = list !== 'all'
+    ? 'Prikaži sve lokacije'
+    : hasLocationFilters
+      ? 'Ukloni filtere'
+      : undefined
 
   return (
     <ThemeProvider theme={locationsTheme}>
@@ -253,9 +272,15 @@ export default function LocationsAppContent({ page, active }: Props) {
 
         <main className="locations-main" id={active ? 'main' : undefined}>
           {page === 'browse' && editingLocation ? (
-            speciesQuery.isError ? (
-              <Alert severity="error">{errorMessage(speciesQuery.error)}</Alert>
-            ) : (
+            <>
+              {speciesQuery.isError && (
+                <Alert
+                  action={<Button onClick={() => void speciesQuery.refetch()}>Pokušaj ponovo</Button>}
+                  severity="error"
+                >
+                  {errorMessage(speciesQuery.error)}
+                </Alert>
+              )}
               <LocationForm
                 key={editingLocation.id}
                 existingImageUrl={editingLocation.imagePreviewUrl}
@@ -266,7 +291,7 @@ export default function LocationsAppContent({ page, active }: Props) {
                 speciesOptions={speciesQuery.data ?? []}
                 submitting={updateMutation.isPending || speciesQuery.isPending}
               />
-            )
+            </>
           ) : page === 'browse' ? (
             <>
               <div className="section-heading">
@@ -315,6 +340,14 @@ export default function LocationsAppContent({ page, active }: Props) {
                   onToggleFavorite={(id) => void toggleFavorite(id)}
                   page={currentPage}
                   popular={list === 'popular'}
+                  emptyMessage={emptyMessage}
+                  emptyActionLabel={emptyActionLabel}
+                  onEmptyAction={() => {
+                    if (list !== 'all') setList('all')
+                    setSearch('')
+                    setWaterFilter('Sve vode')
+                    setPageNumber(1)
+                  }}
                   search={search}
                   selectedId={mapSelectedId}
                   setSearch={(value) => {
@@ -330,14 +363,27 @@ export default function LocationsAppContent({ page, active }: Props) {
                 />
               )}
             </>
-          ) : speciesQuery.isError ? (
-            <Alert severity="error">{errorMessage(speciesQuery.error)}</Alert>
           ) : (
-            <LocationForm
-              onSubmit={addLocation}
-              speciesOptions={speciesQuery.data ?? []}
-              submitting={createMutation.isPending || speciesQuery.isPending}
-            />
+            <>
+              {speciesQuery.isError && (
+                <Alert
+                  action={
+                    <>
+                      <Button onClick={() => void speciesQuery.refetch()}>Pokušaj ponovo</Button>
+                      <Button onClick={() => navigate('/locations')}>Nazad na lokacije</Button>
+                    </>
+                  }
+                  severity="error"
+                >
+                  {errorMessage(speciesQuery.error)}
+                </Alert>
+              )}
+              <LocationForm
+                onSubmit={addLocation}
+                speciesOptions={speciesQuery.data ?? []}
+                submitting={createMutation.isPending || speciesQuery.isPending}
+              />
+            </>
           )}
         </main>
         <SiteFooter />

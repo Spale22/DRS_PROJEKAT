@@ -2,13 +2,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { HomeContent } from '../../src/features/home/HomeContent'
 import LocationsAppContent from '../../src/features/locations/LocationsAppContent'
-import { apiClient } from '../../src/shared/api/client'
+
+const { client } = vi.hoisted(() => ({ client: { request: vi.fn() } }))
+beforeEach(() => client.request.mockReset())
 
 vi.mock('../../src/features/auth/authContext', () => ({
-  useAuth: () => ({ status: 'authenticated', user: { role: 'fisher' } }),
+  useAuth: () => ({ status: 'authenticated', user: { role: 'fisher' }, client }),
 }))
 vi.mock('../../src/features/auth/AuthNavigation', () => ({ AuthorAction: () => null }))
 vi.mock('../../src/shared/layout/SiteChrome', () => ({
@@ -32,7 +34,8 @@ const location = {
 }
 
 it.each(['home', 'browse'] as const)('shows exact coordinates without misleading trailing zeros on the %s map', async (page) => {
-  const request = vi.spyOn(apiClient, 'request').mockResolvedValue({
+  const request = vi.mocked(client.request)
+  request.mockResolvedValue({
     items: [location],
     page: 1, page_size: 20, total: 1,
   })
@@ -45,11 +48,12 @@ it.each(['home', 'browse'] as const)('shows exact coordinates without misleading
     </QueryClientProvider>,
   )
   expect(await screen.findByText('34 / -20,456789')).toBeVisible()
-  request.mockRestore()
+  request.mockReset()
 })
 
 it('keeps locations beyond the first four in the same list', async () => {
-  const request = vi.spyOn(apiClient, 'request').mockResolvedValue({
+  const request = vi.mocked(client.request)
+  request.mockResolvedValue({
     items: Array.from({ length: 6 }, (_, index) => ({
       ...location, id: String(index + 1), name: `Lokacija ${index + 1}`,
     })),
@@ -67,11 +71,12 @@ it('keeps locations beyond the first four in the same list', async () => {
     .closest('.MuiCard-root')?.parentElement?.parentElement
   expect(first).toBeTruthy()
   expect(sixth).toBe(first)
-  request.mockRestore()
+  request.mockReset()
 })
 
 it('requests filtering from the server and resets pagination when the water filter changes', async () => {
-  const request = vi.spyOn(apiClient, 'request').mockImplementation(async (path) => {
+  const request = vi.mocked(client.request)
+  request.mockImplementation(async (path) => {
     const url = new URL(path, 'http://localhost')
     return {
       items: [],
@@ -105,12 +110,13 @@ it('requests filtering from the server and resets pagination when the water filt
   await waitFor(() => expect(request).toHaveBeenCalledWith(
     '/api/v1/me/favorites?page=1&page_size=20&water_type=Reka', expect.anything(),
   ))
-  request.mockRestore()
+  request.mockReset()
 })
 
 it('returns from page two after removing its last favorite', async () => {
   let total = 21
-  const request = vi.spyOn(apiClient, 'request').mockImplementation(async (path, options) => {
+  const request = vi.mocked(client.request)
+  request.mockImplementation(async (path, options) => {
     if (options?.method === 'DELETE') {
       total = 20
       return { location: { ...location, is_favorite: false } }
@@ -131,12 +137,13 @@ it('returns from page two after removing its last favorite', async () => {
   await user.click(screen.getByRole('button', { name: '♥ Sačuvano' }))
   await screen.findByText('Stranica 1 · 20 lokacija')
   expect(request).toHaveBeenCalledWith('/api/v1/me/favorites?page=1&page_size=20', expect.anything())
-  request.mockRestore()
+  request.mockReset()
 })
 
 it('shows popular locations and supports following independently from favorites', async () => {
   let following = false
-  const request = vi.spyOn(apiClient, 'request').mockImplementation(async (path, options) => {
+  const request = vi.mocked(client.request)
+  request.mockImplementation(async (path, options) => {
     if (path.endsWith('/follow') && options?.method === 'PUT') {
       following = true
       return { location: { ...location, is_following: true } }
@@ -161,7 +168,100 @@ it('shows popular locations and supports following independently from favorites'
   const dialog = screen.getByRole('dialog', { name: location.name })
   await user.click(within(dialog).getByRole('button', { name: 'Zatvori detalje lokacije' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-  request.mockRestore()
+  request.mockReset()
+})
+
+it('keeps a location draft and retry control when the species catalog fails', async () => {
+  let catalogRequests = 0
+  const request = vi.mocked(client.request)
+  request.mockImplementation(async (path) => {
+    if (path === '/api/v1/fish-species') {
+      catalogRequests++
+      if (catalogRequests === 1) throw new Error('Unavailable')
+      return { items: [{ id: 1, name: 'Šaran' }] }
+    }
+    throw new Error(`Unexpected request: ${path}`)
+  })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter><LocationsAppContent active page="create" /></MemoryRouter>
+    </QueryClientProvider>,
+  )
+  const user = userEvent.setup()
+  const name = screen.getByRole('textbox', { name: /Naziv lokacije/ })
+  await user.type(name, 'Moj nacrt')
+  await screen.findByRole('button', { name: 'Pokušaj ponovo' })
+  expect(name).toHaveValue('Moj nacrt')
+
+  await user.click(screen.getByRole('button', { name: 'Pokušaj ponovo' }))
+  await waitFor(() => expect(catalogRequests).toBe(2))
+  expect(screen.getByRole('textbox', { name: /Naziv lokacije/ })).toHaveValue('Moj nacrt')
+  request.mockReset()
+})
+
+it('preserves an edit draft and Cancel through a catalog retry', async () => {
+  let catalogRequests = 0
+  const request = vi.mocked(client.request)
+  request.mockImplementation(async (path) => {
+    if (path === '/api/v1/fish-species') {
+      catalogRequests++
+      if (catalogRequests === 2) throw new Error('Unavailable')
+      return { items: [{ id: 1, name: 'Šaran' }] }
+    }
+    if (path.includes('/comments')) return { items: [], page: 1, page_size: 20, total: 0 }
+    if (path.startsWith('/api/v1/locations')) {
+      return { items: [{ ...location, can_edit: true }], page: 1, page_size: 20, total: 1 }
+    }
+    throw new Error(`Unexpected request: ${path}`)
+  })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter><LocationsAppContent active page="browse" /></MemoryRouter>
+    </QueryClientProvider>,
+  )
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Detalji' }))
+  await user.click(screen.getByRole('button', { name: 'Izmeni lokaciju' }))
+  const name = await screen.findByRole('textbox', { name: /Naziv lokacije/ })
+  await user.clear(name)
+  await user.type(name, 'Izmenjen nacrt')
+
+  await queryClient.invalidateQueries({ queryKey: ['locations', 'species'] })
+  await screen.findByRole('alert')
+  expect(screen.getByRole('textbox', { name: /Naziv lokacije/ })).toHaveValue('Izmenjen nacrt')
+  expect(screen.getByRole('button', { name: 'Otkaži' })).toBeVisible()
+
+  await user.click(screen.getByRole('button', { name: 'Pokušaj ponovo' }))
+  await waitFor(() => expect(catalogRequests).toBe(3))
+  expect(screen.getByRole('textbox', { name: /Naziv lokacije/ })).toHaveValue('Izmenjen nacrt')
+  await user.click(screen.getByRole('button', { name: 'Otkaži' }))
+  expect(await screen.findByRole('button', { name: 'Detalji' })).toBeVisible()
+  request.mockReset()
+})
+
+it.each([
+  ['Moje omiljene', '/api/v1/me/favorites', 'Još nema lokacija u omiljenim.'],
+  ['Moje praćene', '/api/v1/me/following', 'Još ne pratiš nijednu lokaciju.'],
+])('gives the %s list a specific empty state and a route back to all locations', async (label, endpoint, message) => {
+  const request = vi.mocked(client.request)
+  request.mockImplementation(async (path) => {
+    if (path.startsWith(endpoint)) return { items: [], page: 1, page_size: 20, total: 0 }
+    return { items: [location], page: 1, page_size: 20, total: 1 }
+  })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter><LocationsAppContent active page="browse" /></MemoryRouter>
+    </QueryClientProvider>,
+  )
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: label }))
+  expect(await screen.findByText(message)).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Prikaži sve lokacije' }))
+  expect(await screen.findByRole('heading', { name: 'Jezero' })).toBeVisible()
+  request.mockReset()
 })
 
 it.each([
@@ -169,7 +269,8 @@ it.each([
   [true, false, 'Komentar je objavljen, ali obaveštenje autoru nije zakazano.'],
   [true, true, 'Komentar je objavljen.'],
 ])('distinguishes comment email outcome expected=%s queued=%s', async (emailExpected, emailQueued, message) => {
-  const request = vi.spyOn(apiClient, 'request').mockImplementation(async (path, options) => {
+  const request = vi.mocked(client.request)
+  request.mockImplementation(async (path, options) => {
     if (options?.method === 'POST') return {
       comment: {
         id: '5', user_id: '43', author_name: 'Ribolovac', title: 'Naslov',
@@ -188,5 +289,5 @@ it.each([
   await user.type(screen.getByLabelText(/Tekst komentara/), 'Tekst')
   await user.click(screen.getByRole('button', { name: 'Dodaj komentar' }))
   expect(await screen.findByText(message)).toBeInTheDocument()
-  request.mockRestore()
+  request.mockReset()
 })

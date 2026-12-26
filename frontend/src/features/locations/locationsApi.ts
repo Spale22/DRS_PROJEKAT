@@ -1,4 +1,5 @@
-import { ApiError, apiClient } from '../../shared/api/client'
+import { ApiError, type ApiClient } from '../../shared/api/client'
+import { fetchFishSpecies } from '../../shared/api/catalogs'
 import { parseCoordinate, validationMessages } from './locationValidation'
 import type { LocationDifficulty, LocationFormValues, LocationTag } from './locationTypes'
 
@@ -51,10 +52,7 @@ export interface Page<T> {
   total: number
 }
 
-export interface SpeciesOption {
-  id: number
-  name: string
-}
+export type { SpeciesOption } from '../../shared/api/catalogs'
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -208,15 +206,10 @@ export function toFishingLocation(item: LocationRecord) {
   }
 }
 
-export async function fetchSpecies(signal?: AbortSignal): Promise<SpeciesOption[]> {
-  const response = object(await apiClient.request('/api/v1/fish-species', { signal }))
-  return array(response.items, (entry) => {
-    const item = object(entry)
-    return { id: catalogId(item.id), name: text(item.name) }
-  })
-}
+export const fetchSpecies = fetchFishSpecies
 
 export async function fetchLocations(
+  client: ApiClient,
   search: string,
   waterType: string,
   pageNumber: number,
@@ -224,7 +217,7 @@ export async function fetchLocations(
   list: 'all' | 'favorites' | 'following' | 'popular' = 'all',
 ): Promise<Page<LocationRecord>> {
   if (list === 'popular') {
-    const response = object(await apiClient.request('/api/v1/locations/popular', { signal }))
+    const response = object(await client.request('/api/v1/locations/popular', { signal }))
     return page(response, locationRecord)
   }
   const params = new URLSearchParams({ page: String(pageNumber), page_size: '20' })
@@ -233,16 +226,17 @@ export async function fetchLocations(
   const endpoint = list === 'favorites' ? '/api/v1/me/favorites'
     : list === 'following' ? '/api/v1/me/following'
       : '/api/v1/locations'
-  const response = object(await apiClient.request(`${endpoint}?${params}`, { signal }))
+  const response = object(await client.request(`${endpoint}?${params}`, { signal }))
   return page(response, locationRecord)
 }
 
 export async function fetchComments(
+  client: ApiClient,
   locationId: string,
   pageNumber: number,
   signal?: AbortSignal,
 ): Promise<Page<LocationCommentRecord>> {
-  const response = object(await apiClient.request(
+  const response = object(await client.request(
     `/api/v1/locations/${encodeURIComponent(locationId)}/comments?page=${pageNumber}&page_size=20`,
     { signal },
   ))
@@ -268,13 +262,14 @@ function locationData(values: LocationFormValues) {
 }
 
 export async function createLocation(
+  client: ApiClient,
   values: LocationFormValues & { image: File },
 ): Promise<LocationRecord> {
   const data = locationData(values)
   const form = new FormData()
   form.set('data', JSON.stringify(data))
   form.set('image', values.image)
-  const response = object(await apiClient.request('/api/v1/locations', {
+  const response = object(await client.request('/api/v1/locations', {
     method: 'POST',
     body: form,
   }))
@@ -282,6 +277,7 @@ export async function createLocation(
 }
 
 export async function updateLocation(
+  client: ApiClient,
   locationId: string,
   values: LocationFormValues,
   initialValues: LocationFormValues,
@@ -309,7 +305,7 @@ export async function updateLocation(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
       }
-  const response = object(await apiClient.request(
+  const response = object(await client.request(
     `/api/v1/locations/${encodeURIComponent(locationId)}`,
     options,
   ))
@@ -320,41 +316,41 @@ function locationMutation(response: unknown): LocationRecord {
   return locationRecord(object(response).location)
 }
 
-export async function setFavorite(locationId: string, favorite: boolean): Promise<LocationRecord> {
-  return locationMutation(await apiClient.request(
+export async function setFavorite(client: ApiClient, locationId: string, favorite: boolean): Promise<LocationRecord> {
+  return locationMutation(await client.request(
     `/api/v1/locations/${encodeURIComponent(locationId)}/favorite`,
     { method: favorite ? 'PUT' : 'DELETE' },
   ))
 }
 
-export async function setFollow(locationId: string, following: boolean): Promise<LocationRecord> {
-  return locationMutation(await apiClient.request(
+export async function setFollow(client: ApiClient, locationId: string, following: boolean): Promise<LocationRecord> {
+  return locationMutation(await client.request(
     `/api/v1/locations/${encodeURIComponent(locationId)}/follow`,
     { method: following ? 'PUT' : 'DELETE' },
   ))
 }
 
-export async function rateLocation(locationId: string, score: number): Promise<LocationRecord> {
-  return locationMutation(await apiClient.request(
+export async function rateLocation(client: ApiClient, locationId: string, score: number): Promise<LocationRecord> {
+  return locationMutation(await client.request(
     `/api/v1/locations/${encodeURIComponent(locationId)}/rating`,
     { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ score }) },
   ))
 }
 
-export async function deleteLocation(locationId: string): Promise<void> {
-  await apiClient.request(`/api/v1/locations/${encodeURIComponent(locationId)}`, {
+export async function deleteLocation(client: ApiClient, locationId: string): Promise<void> {
+  await client.request(`/api/v1/locations/${encodeURIComponent(locationId)}`, {
     method: 'DELETE',
   })
 }
 
-export async function createComment(locationId: string, title: string, body: string, image: File | null) {
+export async function createComment(client: ApiClient, locationId: string, title: string, body: string, image: File | null) {
   const data = { title, body }
   const form = image ? new FormData() : null
   if (form && image) {
     form.set('data', JSON.stringify(data))
     form.set('image', image)
   }
-  const response = object(await apiClient.request(
+  const response = object(await client.request(
     `/api/v1/locations/${encodeURIComponent(locationId)}/comments`,
     form ? { method: 'POST', body: form } : {
       method: 'POST',

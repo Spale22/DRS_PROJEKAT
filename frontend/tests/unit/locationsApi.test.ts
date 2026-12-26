@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiClient } from '../../src/shared/api/client'
+import { ApiClient } from '../../src/shared/api/client'
 import {
   createLocation,
   createComment,
@@ -10,12 +10,8 @@ import {
   updateLocation,
 } from '../../src/features/locations/locationsApi'
 
-vi.mock('../../src/shared/api/client', () => ({
-  ApiError: class ApiError extends Error {},
-  apiClient: { request: vi.fn() },
-}))
-
-const request = vi.mocked(apiClient.request)
+const client = new ApiClient()
+const request = vi.spyOn(client, 'request')
 
 const location = {
   id: '18',
@@ -52,10 +48,10 @@ describe('locations API client', () => {
 
   it('parses catalog IDs and maps API location fields for the existing UI', async () => {
     request.mockResolvedValueOnce({ items: [{ id: '7', name: 'Som' }] })
-    await expect(fetchSpecies()).resolves.toEqual([{ id: 7, name: 'Som' }])
+    await expect(fetchSpecies(client)).resolves.toEqual([{ id: 7, name: 'Som' }])
 
     request.mockResolvedValueOnce({ items: [location], page: 2, page_size: 20, total: 25 })
-    const result = await fetchLocations('Jezero', 'Reka', 2)
+    const result = await fetchLocations(client, 'Jezero', 'Reka', 2)
     expect(result.items[0].target_species[0].id).toBe(1)
     expect(toFishingLocation(result.items[0])).toMatchObject({
       id: '18',
@@ -73,7 +69,7 @@ describe('locations API client', () => {
   it('posts the expected JSON data and required image as multipart form data', async () => {
     request.mockResolvedValueOnce({ location })
     const image = new File(['image'], 'spot.png', { type: 'image/png' })
-    await createLocation({
+    await createLocation(client, {
       name: 'Jezero',
       latitude: '44,812',
       longitude: '-20.456789',
@@ -123,7 +119,7 @@ describe('locations API client', () => {
       tags: ['free' as const],
       image: null,
     }
-    await updateLocation('18', values, { ...values, name: 'Stari naziv' })
+    await updateLocation(client, '18', values, { ...values, name: 'Stari naziv' })
 
     expect(request.mock.calls[0][0]).toBe('/api/v1/locations/18')
     expect(request.mock.calls[0][1]).toMatchObject({
@@ -131,7 +127,7 @@ describe('locations API client', () => {
       headers: { 'Content-Type': 'application/json' },
     })
     expect(JSON.parse(request.mock.calls[0][1]?.body as string)).toEqual({ name: 'Jezero' })
-    await expect(updateLocation('18', { ...values, latitude: '44,8,1' }, values)).rejects.toThrow()
+    await expect(updateLocation(client, '18', { ...values, latitude: '44,8,1' }, values)).rejects.toThrow()
     expect(request).toHaveBeenCalledTimes(1)
   })
 
@@ -144,7 +140,7 @@ describe('locations API client', () => {
       equipmentBait: 'Oprema', techniqueSteps: 'Tehnika', tags: ['free' as const], image: null,
     }
     const image = new File(['image'], 'new.png', { type: 'image/png' })
-    await updateLocation('18', {
+    await updateLocation(client, '18', {
       ...initial, latitude: '44,800', targetSpeciesIds: [2, 1], equipmentBait: 'Novi mamac', image,
     }, initial)
     const form = request.mock.calls[0][1]?.body as FormData
@@ -160,14 +156,14 @@ describe('locations API client', () => {
       }
       request.mockResolvedValueOnce({ comment, email_queued: false, email_expected: false })
       const image = new File(['image'], 'catch.png', { type: 'image/png' })
-      await expect(createComment('18', 'Ulovi', 'Dobar ulov', image)).resolves.toMatchObject({
+      await expect(createComment(client, '18', 'Ulovi', 'Dobar ulov', image)).resolves.toMatchObject({
         comment: { title: 'Ulovi' }, emailQueued: false,
       })
       const form = request.mock.calls[0][1]?.body as FormData
       expect(JSON.parse(form.get('data') as string)).toEqual({ title: 'Ulovi', body: 'Dobar ulov' })
       expect(form.get('image')).toBe(image)
       request.mockResolvedValueOnce({ items: [comment], page: 2, page_size: 20, total: 21 })
-      await fetchComments('18', 2)
+      await fetchComments(client, '18', 2)
       expect(request.mock.calls[1][0]).toBe('/api/v1/locations/18/comments?page=2&page_size=20')
   })
 })
