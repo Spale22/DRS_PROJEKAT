@@ -155,7 +155,7 @@ def test_weather_cache_and_job_service_through_dispatcher(user_database, rq_redi
         # Check short-lived retry state as each job completes, rather than after
         # every subsequent child has also spawned and finished.
         deadline = time.monotonic() + len(cases) * WEATHER_CHILD_TIMEOUT + 10
-        adapter = RqJobQueue(rq_redis)
+        adapter = RqJobQueue(rq_redis, settings=JobSettings())
         for job_id, case, location_id, status, pid_key, fresh, last_good, retry in jobs:
             while adapter.status(job_id) not in (JobState.FINISHED, JobState.FAILED):
                 assert dispatcher.exitcode in (None, 0), f"Dispatcher failed before {case} completed."

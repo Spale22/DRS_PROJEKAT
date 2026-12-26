@@ -111,7 +111,7 @@ def _dispatch_for_test():
 
 
 def test_rq_json_round_robin_status_ttls_and_timeout(rq_redis):
-    adapter = RqJobQueue(rq_redis)
+    adapter = RqJobQueue(rq_redis, settings=JobSettings())
     key = f"test:jobs:{uuid4().hex}"
     jobs = []
     dispatcher = multiprocessing.get_context("spawn").Process(target=_dispatch_for_test)
@@ -190,7 +190,7 @@ def test_engine_dispatcher_idle_and_shutdown_with_mysql_child(rq_redis, tmp_path
     if not os.environ.get("TEST_DATABASE_URL"):
         pytest.skip("Set TEST_DATABASE_URL to a disposable MySQL database.")
 
-    adapter = RqJobQueue(rq_redis)
+    adapter = RqJobQueue(rq_redis, settings=JobSettings())
     key = f"test:engine:{uuid4().hex}"
     job_id = uuid4().hex
     test_dir = Path(__file__).resolve().parent

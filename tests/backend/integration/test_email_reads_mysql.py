@@ -1,5 +1,7 @@
+import base64
 import os
 import signal
+import ssl
 import subprocess
 import sys
 import time
@@ -17,7 +19,7 @@ from rq.results import Result
 from rq.serializers import JSONSerializer
 from sqlalchemy import text
 
-from backend.bootstrap.config import database_url
+from backend.bootstrap.config import DatabaseSettings, JobSettings, database_url
 from backend.infra.notifications.email_reads import read_email_notification
 from backend.infra.persistence.database import Database, build_engine
 from backend.infra.persistence.unit_of_work import SqlAlchemyUnitOfWork
@@ -33,7 +35,7 @@ def email_database():
     if not url:
         pytest.skip("Set TEST_DATABASE_URL to a disposable MySQL database.")
 
-    engine = build_engine(database_url(url))
+    engine = build_engine(database_url(url), settings=DatabaseSettings())
     database = Database(engine)
     created_tables = []
     try:
@@ -119,11 +121,20 @@ class SmtpHandler(StreamRequestHandler):
 
     def handle(self):
         self.wfile.write(b"220 localhost test SMTP\r\n")
+        authenticated = False
         recipient = b""
         while line := self.rfile.readline():
             command, _, argument = line.rstrip(b"\r\n").partition(b" ")
             command = command.upper()
-            if command in (b"EHLO", b"HELO", b"MAIL", b"RSET"):
+            if command == b"EHLO":
+                self.wfile.write(b"250-localhost\r\n250 AUTH PLAIN\r\n")
+            elif command == b"AUTH":
+                expected = base64.b64encode(b"\0sender@example.test\0test-password")
+                authenticated = argument == b"PLAIN " + expected
+                self.wfile.write(b"235 OK\r\n" if authenticated else b"535 Invalid login\r\n")
+            elif not authenticated:
+                self.wfile.write(b"530 Login required\r\n")
+            elif command in (b"MAIL", b"RSET"):
                 self.wfile.write(b"250 OK\r\n")
             elif command == b"RCPT":
                 recipient = argument.partition(b":")[2].strip(b"<>")
@@ -156,8 +167,28 @@ class SmtpTestServer(TCPServer):
 
 
 @pytest.fixture
-def smtp_server():
+def smtp_server(tmp_path):
+    cert = tmp_path / "smtp.crt"
+    key = tmp_path / "smtp.key"
+    subprocess.run([
+        "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+        "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
+        "-keyout", str(key), "-out", str(cert),
+    ], check=True, capture_output=True)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
     with SmtpTestServer() as server:
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        server.env = {
+            "SSL_CERT_FILE": str(cert),
+            "SMTP_HOST": "127.0.0.1",
+            "SMTP_PORT": str(server.server_address[1]),
+            "SMTP_SECURITY": "ssl",
+            "SMTP_USERNAME": "sender@example.test",
+            "SMTP_PASSWORD": "test-password",
+            "SMTP_FROM": "sender@example.test",
+            "DEMO_SEED": "false",
+        }
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -170,19 +201,14 @@ def smtp_server():
 def test_standard_dispatcher_delivers_email_and_reports_smtp_rejection(
     rq_redis, email_database, smtp_server, tmp_path
 ):
-    queue = RqJobQueue(rq_redis)
+    queue = RqJobQueue(rq_redis, settings=JobSettings())
     job_ids = []
     log_path = tmp_path / "email-dispatcher.log"
     env = dict(
         os.environ,
         APP_ENV="test",
         LOG_LEVEL="INFO",
-        SMTP_HOST="127.0.0.1",
-        SMTP_PORT=str(smtp_server.server_address[1]),
-        SMTP_SECURITY="mailpit",
-        SMTP_USERNAME="",
-        SMTP_PASSWORD="",
-        SMTP_FROM="sender@example.test",
+        **smtp_server.env,
     )
     try:
         with log_path.open("w") as output, subprocess.Popen(

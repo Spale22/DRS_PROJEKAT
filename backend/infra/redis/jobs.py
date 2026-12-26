@@ -1,6 +1,6 @@
 import logging
 import os
-from typing import Optional
+from typing import Optional, Protocol
 from uuid import uuid4
 
 from redis import Redis
@@ -10,7 +10,6 @@ from rq.exceptions import NoSuchJobError
 from rq.job import Job
 from rq.serializers import JSONSerializer
 
-from backend.bootstrap.config import JobSettings
 from backend.services.job_queue import JobArgument, JobState, QueueFull, QueueName, QueueUnavailable
 from backend.services.report_pdf import REPORT_JOB_KIND
 
@@ -19,13 +18,37 @@ LOGGER = logging.getLogger(__name__)
 DISPATCH_FUNCTION = "backend.worker.dispatch.execute_job"
 
 
+class AdmissionPolicy(Protocol):
+    @property
+    def waiting_ttl(self) -> int: ...
+
+    @property
+    def execution_timeout(self) -> int: ...
+
+    @property
+    def waiting_limit(self) -> int: ...
+
+
+class QueueSettings(Protocol):
+    @property
+    def status_ttl(self) -> int: ...
+
+    @property
+    def failure_callback_timeout(self) -> int: ...
+
+    @property
+    def admission_attempts(self) -> int: ...
+
+    def policy(self, queue: QueueName) -> AdmissionPolicy: ...
+
+
 def rq_queue(name: QueueName, connection: Redis) -> Queue:
     return Queue(name.value, connection=connection, serializer=JSONSerializer)
 
 
 class RqJobQueue:
     def __init__(
-        self, connection: Redis, *, settings: JobSettings = JobSettings(), logger: logging.Logger = LOGGER
+        self, connection: Redis, *, settings: QueueSettings, logger: logging.Logger = LOGGER
     ) -> None:
         self._connection = connection
         self._logger = logger

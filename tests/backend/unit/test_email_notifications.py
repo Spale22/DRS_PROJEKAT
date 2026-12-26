@@ -69,7 +69,7 @@ class EmailMessageTests(unittest.TestCase):
             self.assertIn(value, notification.text)
 
 
-@patch("backend.bootstrap.email_jobs.SmtpMailSender.from_env")
+@patch("backend.bootstrap.email_jobs.build_mail_sender")
 @patch("backend.bootstrap.email_jobs.read_email_notification")
 class EmailJobTests(unittest.TestCase):
     def test_sends_after_releasing_the_database_session(self, read_notification, smtp):

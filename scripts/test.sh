@@ -127,7 +127,6 @@ YAML
 
 check_compose() {
     compose config --quiet &&
-        compose --profile dev config --quiet &&
         ENGINE_UPSTREAM=192.0.2.20:8000 compose -f compose.client.yaml config --quiet &&
         DB_HOST=192.0.2.10 REDIS_HOST=192.0.2.10 compose -f compose.app.yaml config --quiet &&
         compose -f compose.data.yaml config --quiet

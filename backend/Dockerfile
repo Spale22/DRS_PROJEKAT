@@ -21,6 +21,9 @@ RUN python -m pip install --require-hashes -r /tmp/runtime-requirements.txt \
     && useradd --system --create-home --user-group app
 
 FROM dependencies AS test-dependencies
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssl \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=lock-export /tmp/test-requirements.txt /tmp/test-requirements.txt
 RUN python -m pip install --require-hashes -r /tmp/test-requirements.txt \
     && python -m pip check

@@ -766,7 +766,7 @@ Set `DEMO_EMAIL_INBOX` to a mailbox you control before using real SMTP.
 In development, test or demo with seeding enabled, **all** outgoing mail
 goes to that inbox, including messages for newly registered users. The
 original recipient stays in the To header and the sender stays unchanged.
-An empty inbox keeps normal delivery, useful with Mailpit. Other environments
+An empty inbox sends messages to their original recipients. Other environments
 reject demo startup and never redirect mail.
 
 From the repository root run `docker compose up -d --build --wait`. Engine
@@ -874,18 +874,10 @@ Leave `SMTP_FROM` empty to use `SMTP_USERNAME` as the sender. Keep both
 credentials empty when checking the runtime without sending email.
 [Google App Passwords](https://support.google.com/mail/answer/185833)
 
-For local development with Mailpit, set the following values in `.env` and
-open `http://127.0.0.1:8025` after starting Compose.
-
-```dotenv
-COMPOSE_PROFILES=dev
-SMTP_HOST=mailpit
-SMTP_PORT=1025
-SMTP_SECURITY=mailpit
-SMTP_USERNAME=
-SMTP_PASSWORD=
-SMTP_FROM=dev@example.test
-```
+All deployments require authenticated SMTP with STARTTLS or implicit TLS
+(`SMTP_SECURITY=ssl`) to send email. The email integration tests use a local
+TLS server and generate a temporary certificate with the OpenSSL CLI.
+Both test images include OpenSSL. No external mailbox is needed for these tests.
 
 ## Validate the Compose configuration
 
