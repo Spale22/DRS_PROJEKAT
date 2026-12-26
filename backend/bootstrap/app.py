@@ -10,6 +10,7 @@ from backend.api.health import health_blueprint
 from backend.api.reports import reports_blueprint
 from backend.api.websocket import register_websocket
 from backend.bootstrap.config import MAX_REQUEST_BYTES, AuthSettings, Settings
+from backend.bootstrap.fishing import configure_fishing
 from backend.bootstrap.identity import configure_authentication, configure_identity
 from backend.bootstrap.locations import configure_locations
 from backend.bootstrap.redis import build_redis, redis_is_ready
@@ -103,6 +104,7 @@ def create_app(
             job_queue,
             ranking_cache,
         )
+        configure_fishing(api, database, redis, settings, app.extensions["event_publisher"])
         if configure_api is not None:
             configure_api(app, api, database)
         app.register_blueprint(api)
