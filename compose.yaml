@@ -146,11 +146,5 @@ services:
       timeout: 3s
       retries: 12
 
-  mailpit:
-    image: axllent/mailpit:v1.35.0
-    profiles: [dev]
-    ports:
-      - "127.0.0.1:8025:8025"
-
 volumes:
   db_data:

@@ -1,12 +1,9 @@
 import math
-import os
 import smtplib
 import ssl
 from email.message import EmailMessage
 from typing import Optional
 
-from backend.bootstrap.config import SmtpSettings
-from backend.bootstrap.demo_config import demo_inbox
 from backend.services.mail import MailSender
 
 
@@ -24,19 +21,14 @@ class SmtpMailSender(MailSender):
         username: str,
         password: str,
         sender: str,
-        timeout: float = SmtpSettings.timeout,
+        timeout: float,
         delivery_inbox: Optional[str] = None,
     ) -> None:
         if not all((host, sender)) or not 1 <= port <= 65535:
             raise ValueError("Configure a valid SMTP endpoint and sender.")
-        if security not in ("starttls", "ssl", "mailpit"):
-            raise ValueError("SMTP_SECURITY must be starttls, ssl or mailpit.")
-        if security == "mailpit":
-            if os.environ.get("APP_ENV") not in ("development", "test"):
-                raise ValueError("Mailpit is available in development and test only.")
-            if username or password:
-                raise ValueError("Clear SMTP credentials when using Mailpit.")
-        elif not username or not password:
+        if security not in ("starttls", "ssl"):
+            raise ValueError("SMTP_SECURITY must be starttls or ssl.")
+        if not username or not password:
             raise ValueError("Configure SMTP credentials.")
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("SMTP_TIMEOUT must be a positive number of seconds.")
@@ -48,20 +40,6 @@ class SmtpMailSender(MailSender):
         self._password = password
         self._sender = sender
         self._delivery_inbox = delivery_inbox
-
-    @classmethod
-    def from_env(cls) -> "SmtpMailSender":
-        settings = SmtpSettings.from_env()
-        return cls(
-            host=settings.host,
-            port=settings.port,
-            security=settings.security,
-            username=settings.username,
-            password=settings.password,
-            sender=settings.sender,
-            timeout=settings.timeout,
-            delivery_inbox=demo_inbox(),
-        )
 
     def send(self, recipient: str, subject: str, text: str) -> None:
         message = EmailMessage()
@@ -84,8 +62,7 @@ class SmtpMailSender(MailSender):
             with smtp:
                 if self._security == "starttls":
                     smtp.starttls(context=tls_context)
-                if self._security != "mailpit":
-                    smtp.login(self._username, self._password)
+                smtp.login(self._username, self._password)
                 smtp.send_message(message, from_addr=self._sender, to_addrs=[destination])
                 accepted = True
         except smtplib.SMTPResponseException as error:

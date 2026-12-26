@@ -128,6 +128,7 @@ class JobSettings:
     reports: QueuePolicy = QueuePolicy(300, 55, 60)
     status_ttl: int = 600
     failure_callback_timeout: int = 3
+    admission_attempts: int = 8
 
     def policy(self, queue: QueueName) -> QueuePolicy:
         return getattr(self, queue.value)
@@ -156,11 +157,10 @@ class SmtpSettings:
     @classmethod
     def from_env(cls) -> "SmtpSettings":
         username = os.environ.get("SMTP_USERNAME", "")
-        security = os.environ.get("SMTP_SECURITY", "starttls")
         return cls(
-            host=os.environ.get("SMTP_HOST", "" if security == "mailpit" else "smtp.gmail.com"),
-            port=_positive_int("SMTP_PORT", 1025 if security == "mailpit" else 587),
-            security=security,
+            host=os.environ.get("SMTP_HOST", "smtp.gmail.com"),
+            port=_positive_int("SMTP_PORT", 587),
+            security=os.environ.get("SMTP_SECURITY", "starttls"),
             username=username,
             password=os.environ.get("SMTP_PASSWORD", ""),
             sender=os.environ.get("SMTP_FROM") or username,

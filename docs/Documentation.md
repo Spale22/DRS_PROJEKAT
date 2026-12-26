@@ -716,6 +716,45 @@ uses existing MUI, React Hook Form/Zod, TanStack Query and the CSRF/refresh clie
 cover modes/confirmation, CSRF, pagination, role restrictions, uncertain outcomes,
 duplicate submission, cache invalidation and cleanup across sessions.
 
+## Administrator statistics and PDF reports
+
+Sign in as an administrator and open **Statistika** (`/admin/statistics`).
+The page reads `GET /api/v1/admin/statistics` and shows author and fisher
+counts, their combined total (excluding administrators), locations, recorded
+catches and the most common fish species. With no catches, the species field
+shows **Nema podataka**. If loading fails, select **Pokušaj ponovo**.
+
+### Generate and download a report
+
+1. Select **Generiši PDF**. The browser sends an empty `POST /api/v1/admin/reports`
+   with the session cookie, allowed Origin and access CSRF token. A
+   `202 Accepted` response returns the job `id` and status `queued`. The worker
+   checks the requester's administrator role again before generating the PDF.
+2. While the status is `queued` or `started`, the page checks
+   `GET /api/v1/admin/reports/{id}` every 3 seconds for up to 6 minutes
+   30 seconds. The job can continue after automatic checks stop. Select
+   **Proveri status** to check the same job again. The page disables duplicate
+   submissions while the job is pending.
+3. When the status is `finished`, select **Preuzmi PDF**. A successful
+   `GET /api/v1/admin/reports/{id}/download` returns `200 OK` with an
+   `application/pdf` attachment named `izvestaj-o-ribolovu.pdf`. The report
+   includes up to five top authors, the catch total and the most common species.
+
+Only the requesting administrator can check the job or download its PDF.
+By default, jobs can wait in the queue for 5 minutes (`RQ_REPORTS_WAITING_TTL=300`).
+Redis retains the PDF for 10 minutes from storage and the final job status
+for 10 minutes from completion (`RQ_STATUS_TTL=600`). These timers start
+separately. Save the downloaded file if you need a lasting copy.
+
+### Troubleshooting reports
+
+| Result | What to do |
+| --- | --- |
+| Download returns `409 Conflict` | Check the status. Only `finished` jobs can be downloaded. If still pending, wait and check again. |
+| Status is `failed`, `canceled` or `stopped` | Select **Generiši PDF** to submit a new job. If failures persist, inspect the Engine worker logs. |
+| Status or download returns `404 Not Found` | Confirm you are signed in as the requester. The API returns the same response for invalid IDs, missing or expired jobs and jobs owned by another administrator. The PDF can also expire before its status. Select **Generiši PDF** for a fresh report. |
+| Submission returns `503 Service Unavailable` | Check Redis and the Engine dispatcher. Retry once the queue has capacity and the services are available. |
+
 ## Local deployment
 
 Use `compose.yaml` to run all four containers on one computer. Keep the
@@ -766,7 +805,7 @@ Set `DEMO_EMAIL_INBOX` to a mailbox you control before using real SMTP.
 In development, test or demo with seeding enabled, **all** outgoing mail
 goes to that inbox, including messages for newly registered users. The
 original recipient stays in the To header and the sender stays unchanged.
-An empty inbox keeps normal delivery, useful with Mailpit. Other environments
+An empty inbox sends messages to their original recipients. Other environments
 reject demo startup and never redirect mail.
 
 From the repository root run `docker compose up -d --build --wait`. Engine
@@ -874,18 +913,10 @@ Leave `SMTP_FROM` empty to use `SMTP_USERNAME` as the sender. Keep both
 credentials empty when checking the runtime without sending email.
 [Google App Passwords](https://support.google.com/mail/answer/185833)
 
-For local development with Mailpit, set the following values in `.env` and
-open `http://127.0.0.1:8025` after starting Compose.
-
-```dotenv
-COMPOSE_PROFILES=dev
-SMTP_HOST=mailpit
-SMTP_PORT=1025
-SMTP_SECURITY=mailpit
-SMTP_USERNAME=
-SMTP_PASSWORD=
-SMTP_FROM=dev@example.test
-```
+All deployments require authenticated SMTP with STARTTLS or implicit TLS
+(`SMTP_SECURITY=ssl`) to send email. The email integration tests use a local
+TLS server and generate a temporary certificate with the OpenSSL CLI.
+Both test images include OpenSSL. No external mailbox is needed for these tests.
 
 ## Validate the Compose configuration
 

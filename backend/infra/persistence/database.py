@@ -1,13 +1,26 @@
+from typing import Optional, Protocol
+
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine, URL
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 
-from backend.bootstrap.config import DatabaseSettings
+class DatabaseTimeouts(Protocol):
+    @property
+    def pool_timeout(self) -> float: ...
+
+    @property
+    def connect_timeout(self) -> int: ...
+
+    @property
+    def read_timeout(self) -> Optional[int]: ...
+
+    @property
+    def write_timeout(self) -> Optional[int]: ...
 
 
-def build_engine(url: URL, *, settings: DatabaseSettings = DatabaseSettings()) -> Engine:
+def build_engine(url: URL, *, settings: DatabaseTimeouts) -> Engine:
     return create_engine(
         url,
         isolation_level="READ COMMITTED",

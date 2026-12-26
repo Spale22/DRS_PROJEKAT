@@ -2,11 +2,12 @@ import logging
 import multiprocessing
 import os
 import signal
+from unittest.mock import MagicMock
 
 import pytest
 import rq
 from redis import Redis
-from redis.exceptions import ConnectionError
+from redis.exceptions import ConnectionError, WatchError
 from rq.serializers import JSONSerializer
 from rq.timeouts import JobTimeoutException, UnixSignalDeathPenalty
 
@@ -16,7 +17,7 @@ from background_process_targets import (
     _raise_in_child,
     _record_pid,
 )
-from backend.bootstrap.config import RedisSettings
+from backend.bootstrap.config import JobSettings, RedisSettings
 from backend.bootstrap.redis import build_redis
 from backend.infra.redis.jobs import RqJobQueue
 from backend.services.job_queue import QueueFull, QueueName, QueueUnavailable
@@ -102,10 +103,30 @@ def test_locked_rq_dispatcher_configuration(monkeypatch):
 
 def test_queue_full_before_enqueue(monkeypatch):
     with Redis() as redis:
-        queue = RqJobQueue(redis)
-        monkeypatch.setattr(redis, "llen", lambda _key: 100)
+        queue = RqJobQueue(redis, settings=JobSettings())
+        pipe = MagicMock()
+        pipe.__enter__.return_value = pipe
+        pipe.llen.return_value = 100
+        pipe.lrange.return_value = [b"live"] * 100
+        monkeypatch.setattr(redis, "pipeline", lambda: pipe)
+        monkeypatch.setattr(queue, "_expired_ids", lambda waiting: [])
         with pytest.raises(QueueFull):
             queue.enqueue(QueueName.WEATHER, 12, 4)
+        pipe.multi.assert_not_called()
+
+
+def test_admission_conflicts_are_bounded(monkeypatch):
+    monkeypatch.setenv("RQ_WEATHER_WAITING_LIMIT", "invalid")
+    settings = JobSettings(admission_attempts=2)
+    with Redis() as redis:
+        queue = RqJobQueue(redis, settings=settings)
+        pipe = MagicMock()
+        pipe.__enter__.return_value = pipe
+        pipe.watch.side_effect = WatchError()
+        monkeypatch.setattr(redis, "pipeline", lambda: pipe)
+        with pytest.raises(QueueUnavailable):
+            queue.enqueue(QueueName.WEATHER, 12, 4)
+        assert pipe.watch.call_count == settings.admission_attempts
 
 
 def test_redis_failure_maps_to_unavailable(monkeypatch):
@@ -113,8 +134,8 @@ def test_redis_failure_maps_to_unavailable(monkeypatch):
         raise ConnectionError("Connection details")
 
     with Redis() as redis:
-        queue = RqJobQueue(redis)
-        monkeypatch.setattr(redis, "llen", unavailable)
+        queue = RqJobQueue(redis, settings=JobSettings())
+        monkeypatch.setattr(redis, "pipeline", unavailable)
         monkeypatch.setattr(redis, "hgetall", unavailable)
         with pytest.raises(QueueUnavailable, match="temporarily unavailable"):
             queue.enqueue(QueueName.WEATHER, 12, 4)
