@@ -21,11 +21,15 @@ export const locationKeys = {
   species: ['locations', 'species'] as const,
 }
 
-export function useLocations(client: ApiClient, search: string, waterType: string, page: number, enabled: boolean, list: 'all' | 'favorites' | 'following' | 'popular' = 'all') {
+export function useLocations(client: ApiClient, search: string, waterType: string, page: number, enabled: boolean, list: 'all' | 'favorites' | 'following' | 'popular' = 'all', retainSearchResults = false) {
   return useQuery({
     queryKey: locationKeys.list(search, waterType, page, list),
     queryFn: ({ signal }) => fetchLocations(client, search, waterType, page, signal, list),
     enabled,
+    placeholderData: retainSearchResults ? (previousData, previousQuery) => {
+      const key = previousQuery?.queryKey
+      return key?.[3] === waterType && key[4] === page && key[5] === list ? previousData : undefined
+    } : undefined,
   })
 }
 

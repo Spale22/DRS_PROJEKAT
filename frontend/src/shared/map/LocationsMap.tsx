@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { appConfig } from '../../app/config'
+import { colors } from '../theme/colors'
 import type { FishingLocation } from '../../features/locations/locationTypes'
 
 const serbia: L.LatLngBoundsExpression = [[42.2, 18.8], [46.2, 23.0]]
@@ -25,7 +26,10 @@ export function LocationsMap({ locations, selectedId, onSelect }: {
     const { url, maxZoom, attribution } = appConfig.map.tiles
     L.tileLayer(url, { maxZoom, attribution }).addTo(map)
     mapRef.current = map
+    const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }))
+    observer.observe(containerRef.current!)
     return () => {
+      observer.disconnect()
       map.remove()
       mapRef.current = null
     }
@@ -40,7 +44,7 @@ export function LocationsMap({ locations, selectedId, onSelect }: {
       // textContent, da naziv koji unese korisnik ne bude protumačen kao HTML.
       const label = document.createElement('span')
       label.textContent = location.name
-      const marker = L.circleMarker([location.latitude, location.longitude], { weight: 2, color: '#fff', fillOpacity: 1 })
+      const marker = L.circleMarker([location.latitude, location.longitude], { weight: 2, color: colors.white, fillOpacity: 1 })
         .bindTooltip(label)
         .on('click', () => onSelectRef.current(location.id))
         .addTo(group)
@@ -57,7 +61,7 @@ export function LocationsMap({ locations, selectedId, onSelect }: {
   useEffect(() => {
     markersRef.current.forEach((marker, id) => {
       const selected = id === selectedId
-      marker.setRadius(selected ? 11 : 7).setStyle({ fillColor: selected ? '#d9480f' : '#0c7c59' })
+      marker.setRadius(selected ? 11 : 7).setStyle({ fillColor: selected ? colors.markerSelected : colors.primary })
       if (selected) marker.bringToFront()
     })
   }, [locations, selectedId])
@@ -66,7 +70,6 @@ export function LocationsMap({ locations, selectedId, onSelect }: {
   <div
     ref={containerRef}
     className="real-map"
-    style={{ height: 420, isolation: 'isolate' }}
     aria-label="Mapa Srbije sa ribolovnim lokacijama"
   />
 )

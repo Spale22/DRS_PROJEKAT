@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { ArrowLeft, Fish, MapPin, Star, X } from 'lucide-react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -7,7 +7,6 @@ import Chip from '@mui/material/Chip'
 import Dialog from '@mui/material/Dialog'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
-import Divider from '@mui/material/Divider'
 import Grid from '@mui/material/Grid'
 import IconButton from '@mui/material/IconButton'
 import Rating from '@mui/material/Rating'
@@ -21,6 +20,7 @@ import { LocationArtwork } from './LocationArtwork'
 import { formatCoordinates } from './locationCoordinates'
 import { difficultyLabels, tagOptions } from './locationOptions'
 import type { FishingLocation } from './locationTypes'
+import './LocationDetailsDialog.css'
 
 export function LocationDetailsDialog({
   selectedLocation,
@@ -95,7 +95,9 @@ export function LocationDetailsDialog({
       scroll="paper"
       slotProps={{
         paper: {
+          className: 'location-details',
           sx: {
+            borderRadius: { xs: 3, sm: 4 },
             '& .MuiButtonBase-root:focus-visible': {
               outline: '2px solid', outlineColor: 'primary.dark', outlineOffset: 2,
             },
@@ -105,188 +107,71 @@ export function LocationDetailsDialog({
     >
       {selectedLocation && (
         <>
-          <Stack direction="row" sx={{ alignItems: 'flex-start', flexShrink: 0, pr: 1 }}>
-            <DialogTitle
-              variant="h5"
-              sx={{ flex: 1, fontWeight: 800, minWidth: 0, overflowWrap: 'anywhere', px: { xs: 2, sm: 3 } }}
-            >
-              {selectedLocation.name}
-            </DialogTitle>
+          <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, px: { xs: 2, sm: 3 }, py: 1 }}>
+            <Button startIcon={<ArrowLeft size={16} />} onClick={() => setSelectedLocation(null)} sx={{ textTransform: 'none' }}>
+              Sve lokacije
+            </Button>
             <IconButton
               aria-label="Zatvori detalje lokacije"
               onClick={() => setSelectedLocation(null)}
-              sx={{ mt: 1, width: 44, height: 44 }}
+              sx={{ width: 44, height: 44 }}
             >
               <X size={20} aria-hidden="true" />
             </IconButton>
           </Stack>
-          <DialogContent dividers sx={{ overflowWrap: 'anywhere', px: { xs: 2, sm: 3 } }}>
-            <Stack
-              direction="row"
-              sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 2 }}
-            >
-              <Typography color="text.secondary" variant="body2">
-                Objavio/la {selectedLocation.author}
-              </Typography>
-              <Chip label={selectedLocation.waterType} />
-              {canInteract && (
-                <Button
-                  aria-pressed={Boolean(selectedLocation.isFollowing)}
-                  disabled={followSubmitting}
-                  onClick={() => toggleFollow(selectedLocation.id)}
-                >
-                  {selectedLocation.isFollowing ? 'Prestani pratiti' : 'Prati lokaciju'}
-                </Button>
-              )}
-            </Stack>
-            <LocationArtwork
-              large
-              imageUrl={selectedLocation.imagePreviewUrl}
-              name={selectedLocation.name}
-              waterType={selectedLocation.waterType}
-            />
-            <Grid container spacing={3} sx={{ py: 3 }}>
+          <DialogContent sx={{ overflowWrap: 'anywhere', px: { xs: 2, sm: 3 }, pb: 4 }}>
+            <div className="location-details-hero">
+              <div className="location-details-art">
+                <LocationArtwork
+                  large
+                  imageUrl={selectedLocation.imagePreviewUrl}
+                  name={selectedLocation.name}
+                  waterType={selectedLocation.waterType}
+                />
+              </div>
+              <div className="location-details-hero-copy">
+                <div className="location-details-badges">
+                  <span>{selectedLocation.waterType}</span>
+                  <span>{difficultyLabels[selectedLocation.difficulty]}</span>
+                </div>
+                <DialogTitle className="location-details-title" sx={{ p: 0 }}>
+                  {selectedLocation.name}
+                </DialogTitle>
+                <div className="location-details-meta">
+                  <span><Star size={14} aria-hidden="true" /> {selectedLocation.ratingCount ? `${selectedLocation.rating.toFixed(1)} (${selectedLocation.ratingCount} ocena)` : 'Još bez ocena'}</span>
+                  {selectedLocation.targetSpecies.length > 0 && <span><Fish size={14} aria-hidden="true" /> {selectedLocation.targetSpecies.join(' · ')}</span>}
+                </div>
+              </div>
+            </div>
+            <Grid container spacing={{ xs: 3, md: 5 }} sx={{ py: 4 }}>
               <Grid size={{ xs: 12, md: 7 }}>
-                <Typography
-                  gutterBottom
-                  sx={{ fontWeight: 750 }}
-                  variant="h6"
-                >
-                  O lokaciji
-                </Typography>
-                <Stack
-                  sx={{
-                    flexDirection: 'row',
-                    flexWrap: 'wrap',
-                    gap: 0.75,
-                    mb: 2,
-                  }}
-                >
-                  {selectedLocation.tags.map((tag) => (
-                    <Chip
-                      key={tag}
-                      label={
-                        tagOptions.find((option) => option.code === tag)?.label
-                      }
-                      size="small"
-                      variant="outlined"
-                    />
-                  ))}
-                </Stack>
-                <Typography color="text.secondary" variant="body2">
-                  Ciljne vrste: {selectedLocation.targetSpecies.join(', ')}
-                </Typography>
-                <Typography
-                  color="text.secondary"
-                  sx={{ mt: 1 }}
-                  variant="body2"
-                >
-                  Sezona i doba dana: {selectedLocation.recommendedSeason} ·{' '}
-                  {selectedLocation.recommendedTimeOfDay}
-                </Typography>
-                <Typography
-                  color="text.secondary"
-                  sx={{ mt: 1 }}
-                  variant="body2"
-                >
-                  Preporučeno trajanje:{' '}
-                  {Math.floor(selectedLocation.durationMinutes / 60)} h
-                  {selectedLocation.durationMinutes % 60
-                    ? ` ${selectedLocation.durationMinutes % 60} min`
-                    : ''}{' '}
-                  · {difficultyLabels[selectedLocation.difficulty]} · do{' '}
-                  {selectedLocation.recommendedFisherCount} ribolovaca
-                </Typography>
-                <Typography sx={{ fontWeight: 700, mt: 2 }} variant="body2">
-                  Oprema i mamci
-                </Typography>
-                <Typography color="text.secondary" variant="body2">
-                  {selectedLocation.equipmentBait}
-                </Typography>
-                <Typography sx={{ fontWeight: 700, mt: 2 }} variant="body2">
-                  Tehnika
-                </Typography>
-                <Typography color="text.secondary" variant="body2">
-                  {selectedLocation.techniqueSteps}
-                </Typography>
-                <Typography
-                  color="text.secondary"
-                  sx={{ mt: 2 }}
-                  variant="caption"
-                >
-                  Koordinate: {formatCoordinates(selectedLocation.latitude, selectedLocation.longitude)}
-                </Typography>
-              </Grid>
-              <Grid size={{ xs: 12, md: 5 }}>
-                <Box
-                  sx={{
-                    bgcolor: 'rgba(12,124,89,.07)',
-                    borderRadius: 2,
-                    p: 2,
-                  }}
-                >
-                  <Typography sx={{ fontWeight: 750, mb: 1 }}>
-                    Ocena lokacije
-                  </Typography>
-                  <Stack
-                    sx={{ alignItems: 'center', flexDirection: 'row', gap: 1 }}
-                  >
-                    <Rating
-                      aria-label="Oceni lokaciju od jedan do pet"
-                      onChange={(_, value) =>
-                        updateRating(selectedLocation.id, value)
-                      }
-                      disabled={!selectedLocation.canRate || ratingSubmitting}
-                      value={selectedLocation.myRating ?? 0}
-                    />
-                    <Typography variant="caption">
-                      {selectedLocation.ratingCount} ocena
-                    </Typography>
+                <section className="location-details-section">
+                  <h3>O lokaciji</h3>
+                  <p>Za lokaciju {selectedLocation.name} preporučena sezona je {selectedLocation.recommendedSeason}, a doba dana {selectedLocation.recommendedTimeOfDay}. Preporučeno je do {selectedLocation.recommendedFisherCount} ribolovaca.</p>
+                  <p>Ciljne vrste: {selectedLocation.targetSpecies.join(', ')}</p>
+                  <Stack direction="row" useFlexGap spacing={1} sx={{ mt: 2, flexWrap: 'wrap' }}>
+                    {selectedLocation.tags.map((tag) => (
+                      <Chip key={tag} label={tagOptions.find((option) => option.code === tag)?.label} size="small" variant="outlined" />
+                    ))}
                   </Stack>
-                  <Button
-                    disabled={!canInteract || deleteSubmitting}
-                    onClick={() => toggleFavorite(selectedLocation.id)}
-                    sx={{ mt: 1 }}
-                  >
-                    {favorites.includes(selectedLocation.id)
-                      ? '♥ U omiljenim'
-                      : '♡ Dodaj u omiljene'}
-                  </Button>
-                  {selectedLocation.canEdit && (
-                    <Button onClick={onEdit} sx={{ mt: 1 }}>
-                      Izmeni lokaciju
-                    </Button>
-                  )}
-                  {selectedLocation.canDelete && (
-                    <Button
-                      color="error"
-                      disabled={deleteSubmitting}
-                      onClick={() => {
-                        if (confirmDelete) {
-                          onDelete()
-                          setConfirmDelete(false)
-                        } else {
-                          setConfirmDelete(true)
-                        }
-                      }}
-                      sx={{ mt: 1 }}
-                    >
-                      {deleteSubmitting
-                        ? 'Brisanje…'
-                        : confirmDelete
-                          ? 'Potvrdi brisanje'
-                          : 'Obriši lokaciju'}
-                    </Button>
-                  )}
-                </Box>
-                <Divider sx={{ my: 2 }} />
-                <Typography sx={{ fontWeight: 750, mb: 1 }}>
-                  Komentari
-                </Typography>
+                </section>
+                <section className="location-details-section">
+                  <h3>Oprema i mamci</h3>
+                  <p>{selectedLocation.equipmentBait}</p>
+                </section>
+                <section className="location-details-section">
+                  <h3>Tehnika</h3>
+                  <p>{selectedLocation.techniqueSteps}</p>
+                </section>
+                <section className="location-details-section">
+                <h3>Komentari zajednice</h3>
                 {commentError && <Alert severity="error">{commentError}</Alert>}
                 {commentsLoading && <Typography role="status">Učitavanje komentara…</Typography>}
+                {!commentsLoading && !commentError && commentTotal === 0 && (
+                  <p className="location-details-empty">Još nema komentara za ovo mesto.</p>
+                )}
                 {comments.map((comment) => (
-                  <Box key={comment.id} sx={{ bgcolor: 'background.paper', borderRadius: 1.5, mb: 1, p: 1.25 }}>
+                  <Box className="location-details-comment" key={comment.id}>
                     <Typography variant="body2">
                       <strong>{comment.author_name}: {comment.title}</strong>
                       <br />
@@ -356,12 +241,91 @@ export function LocationDetailsDialog({
                     )}
                     <Button
                       disabled={!title.trim() || !body.trim() || Boolean(imageError) || commentSubmitting}
-                      sx={{ mt: 1 }} type="submit" variant="outlined"
+                      sx={{ mt: 1, borderRadius: 99, px: 2.5, py: 1.1, textTransform: 'none' }} type="submit" variant="contained"
                     >
                       {commentSubmitting ? 'Slanje…' : 'Dodaj komentar'}
                     </Button>
                   </Box>
                 )}
+                </section>
+              </Grid>
+              <Grid size={{ xs: 12, md: 5 }} className="location-details-aside">
+                <aside>
+                  <div className="location-details-side-card">
+                    <div className="location-details-side-heading">
+                      <h3>Detalji terena</h3>
+                      <span><Star size={14} aria-hidden="true" /> {selectedLocation.ratingCount ? selectedLocation.rating.toFixed(1) : 'Bez ocena'}</span>
+                    </div>
+                    <dl className="location-details-facts">
+                      <div><dt>Sezona</dt><dd>{selectedLocation.recommendedSeason}</dd></div>
+                      <div><dt>Doba dana</dt><dd>{selectedLocation.recommendedTimeOfDay}</dd></div>
+                      <div><dt>Trajanje</dt><dd>{Math.floor(selectedLocation.durationMinutes / 60)} h{selectedLocation.durationMinutes % 60 ? ` ${selectedLocation.durationMinutes % 60} min` : ''}</dd></div>
+                      <div><dt>Ribolovaca</dt><dd>do {selectedLocation.recommendedFisherCount}</dd></div>
+                    </dl>
+                    <div className="location-details-coordinates">
+                      <MapPin size={15} aria-hidden="true" />
+                      <span>Koordinate: {formatCoordinates(selectedLocation.latitude, selectedLocation.longitude)}</span>
+                    </div>
+                    <div className="location-details-rating">
+                      <Typography variant="body2">Ocena lokacije</Typography>
+                      <Stack direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                        <Rating
+                          aria-label="Oceni lokaciju od jedan do pet"
+                          onChange={(_, value) => updateRating(selectedLocation.id, value)}
+                          disabled={!selectedLocation.canRate || ratingSubmitting}
+                          value={selectedLocation.myRating ?? 0}
+                        />
+                        <Typography variant="caption">{selectedLocation.ratingCount} ocena</Typography>
+                      </Stack>
+                    </div>
+                    <Stack spacing={1} sx={{ mt: 2 }}>
+                      <Button
+                        fullWidth
+                        variant={favorites.includes(selectedLocation.id) ? 'outlined' : 'contained'}
+                        aria-pressed={favorites.includes(selectedLocation.id)}
+                        disabled={!canInteract || deleteSubmitting}
+                        onClick={() => toggleFavorite(selectedLocation.id)}
+                        sx={{ borderRadius: 99, textTransform: 'none' }}
+                      >
+                        {favorites.includes(selectedLocation.id) ? '♥ U omiljenim' : '♡ Dodaj u omiljene'}
+                      </Button>
+                      {canInteract && (
+                        <Button
+                          fullWidth
+                          variant="outlined"
+                          aria-pressed={Boolean(selectedLocation.isFollowing)}
+                          disabled={followSubmitting}
+                          onClick={() => toggleFollow(selectedLocation.id)}
+                          sx={{ borderRadius: 99, textTransform: 'none' }}
+                        >
+                          {selectedLocation.isFollowing ? 'Prestani pratiti' : 'Prati lokaciju'}
+                        </Button>
+                      )}
+                      {selectedLocation.canEdit && <Button onClick={onEdit} sx={{ textTransform: 'none' }}>Izmeni lokaciju</Button>}
+                      {selectedLocation.canDelete && (
+                        <Button
+                          color="error"
+                          disabled={deleteSubmitting}
+                          onClick={() => {
+                            if (confirmDelete) {
+                              onDelete()
+                              setConfirmDelete(false)
+                            } else {
+                              setConfirmDelete(true)
+                            }
+                          }}
+                          sx={{ textTransform: 'none' }}
+                        >
+                          {deleteSubmitting ? 'Brisanje…' : confirmDelete ? 'Potvrdi brisanje' : 'Obriši lokaciju'}
+                        </Button>
+                      )}
+                    </Stack>
+                  </div>
+                  <div className="location-details-side-card location-details-author">
+                    <h3>Dodao/la</h3>
+                    <div><span aria-hidden="true">{selectedLocation.author.charAt(0).toUpperCase()}</span><strong>{selectedLocation.author}</strong></div>
+                  </div>
+                </aside>
               </Grid>
             </Grid>
             {catchesContent}

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { appConfig } from '../../app/config'
+import { colors } from '../../shared/theme/colors'
 
 export function LocationPickerMap({ latitude, longitude, onSelect }: {
   latitude: number | null
@@ -40,7 +41,9 @@ export function LocationPickerMap({ latitude, longitude, onSelect }: {
       return
     }
     if (markerRef.current) markerRef.current.setLatLng([latitude, longitude])
-    else markerRef.current = L.circleMarker([latitude, longitude], { radius: 8 }).addTo(map)
+    else markerRef.current = L.circleMarker([latitude, longitude], {
+      radius: 8, color: colors.primary, fillColor: colors.primary,
+    }).addTo(map)
     if (!map.getBounds().contains([latitude, longitude])) map.panTo([latitude, longitude])
   }, [latitude, longitude])
 

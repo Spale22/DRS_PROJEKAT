@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useState } from 'react'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -6,20 +7,22 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { HomeContent } from '../../src/features/home/HomeContent'
 import LocationsAppContent from '../../src/features/locations/LocationsAppContent'
 
-const { client } = vi.hoisted(() => ({ client: { request: vi.fn() } }))
-beforeEach(() => client.request.mockReset())
+const { client, user } = vi.hoisted(() => ({
+  client: { request: vi.fn() },
+  user: { role: 'fisher' },
+}))
+beforeEach(() => { client.request.mockReset(); user.role = 'fisher' })
 
 vi.mock('../../src/features/auth/authContext', () => ({
-  useAuth: () => ({ status: 'authenticated', user: { role: 'fisher' }, client }),
+  useAuth: () => ({ status: 'authenticated', user, client }),
 }))
-vi.mock('../../src/features/auth/AuthNavigation', () => ({ AuthorAction: () => null }))
 vi.mock('../../src/shared/layout/SiteChrome', () => ({
   SiteHeader: () => null,
   SiteFooter: () => null,
 }))
-vi.mock('../../src/shared/map/LocationsMap', () => ({ LocationsMap: () => null }))
-vi.mock('../../src/features/locations/useFlipAnimation', () => ({
-  useFlipAnimation: () => ({ current: new Map() }),
+vi.mock('../../src/shared/map/LocationsMap', () => ({
+  LocationsMap: ({ locations, onSelect }: { locations: { id: string; name: string }[]; onSelect: (id: string) => void }) =>
+    <div>{locations.map((item) => <button key={item.id} onClick={() => onSelect(item.id)}>Marker {item.name}</button>)}</div>,
 }))
 
 const location = {
@@ -43,7 +46,7 @@ it.each(['home', 'browse'] as const)('shows exact coordinates without misleading
   render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
-        {page === 'home' ? <HomeContent /> : <LocationsAppContent active page="browse" />}
+        {page === 'home' ? <HomeContent onOpenDetails={() => undefined} /> : <LocationsAppContent active page="browse" />}
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -59,6 +62,7 @@ it('keeps locations beyond the first four in the same list', async () => {
     })),
     page: 1, page_size: 20, total: 6,
   })
+
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={queryClient}>
@@ -72,6 +76,94 @@ it('keeps locations beyond the first four in the same list', async () => {
   expect(first).toBeTruthy()
   expect(sixth).toBe(first)
   request.mockReset()
+})
+
+it('keeps the original card order when a map marker is selected', async () => {
+  vi.mocked(client.request).mockResolvedValue({
+    items: [{ ...location, id: '1', name: 'Prva' }, { ...location, id: '2', name: 'Druga' }],
+    page: 1, page_size: 20, total: 2,
+  })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={queryClient}><MemoryRouter><LocationsAppContent active page="browse" /></MemoryRouter></QueryClientProvider>)
+  await userEvent.click(await screen.findByRole('button', { name: 'Marker Druga' }))
+  const headings = screen.getAllByRole('heading', { level: 2 }).filter((item) => ['Prva', 'Druga'].includes(item.textContent ?? ''))
+  expect(headings.map((item) => item.textContent)).toEqual(['Prva', 'Druga'])
+  expect(screen.getByRole('heading', { name: 'Druga' }).closest('.MuiCard-root')).toHaveClass('selected')
+})
+
+it('shows the add-location action on the locations page for authors only', async () => {
+  user.role = 'author'
+  vi.mocked(client.request).mockResolvedValue({ items: [], page: 1, page_size: 20, total: 0 })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={queryClient}><MemoryRouter><LocationsAppContent active page="browse" /></MemoryRouter></QueryClientProvider>)
+  expect(screen.getByRole('link', { name: '+ Dodaj lokaciju' })).toHaveAttribute('href', '/locations/new')
+})
+
+it('scrolls to the corresponding home card only when selecting a marker', async () => {
+  vi.mocked(client.request).mockResolvedValue({
+    items: [{ ...location, id: '1', name: 'Prva' }, { ...location, id: '2', name: 'Druga' }],
+    page: 1, page_size: 20, total: 2,
+  })
+  const scroll = vi.fn()
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={queryClient}><MemoryRouter><HomeContent onOpenDetails={() => undefined} /></MemoryRouter></QueryClientProvider>)
+  const card = (await screen.findByRole('button', { name: 'Prikaži Druga' })).closest('article')
+  expect(card).not.toBeNull()
+  Object.defineProperty(card, 'scrollIntoView', { value: scroll })
+  await userEvent.click(screen.getByRole('button', { name: 'Marker Druga' }))
+  expect(scroll).toHaveBeenCalledWith({ behavior: 'auto', block: 'center' })
+  expect(card).toHaveClass('selected')
+  vi.unstubAllGlobals()
+})
+
+it('opens details of the selected home map location and closes them', async () => {
+  let favorite = false
+  vi.mocked(client.request).mockImplementation(async (path, options) => {
+    if (path.endsWith('/favorite') && options?.method === 'PUT') {
+      favorite = true
+      return { location: { ...location, id: '2', name: 'Druga', is_favorite: true } }
+    }
+    if (path.includes('/comments') || path.includes('/catches')) return { items: [], page: 1, page_size: 20, total: 0 }
+    return {
+      items: [{ ...location, id: '1', name: 'Prva' }, { ...location, id: '2', name: 'Druga', is_favorite: favorite }],
+      page: 1, page_size: 20, total: 2,
+    }
+  })
+  function HomeWithDetails() {
+    const [selectedId, setSelectedId] = useState<string | null>(null)
+    return <>
+      <HomeContent onOpenDetails={setSelectedId} />
+      <LocationsAppContent active={false} page="browse" homeSelectedId={selectedId} onCloseHomeDetails={() => setSelectedId(null)} />
+    </>
+  }
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={queryClient}><MemoryRouter><HomeWithDetails /></MemoryRouter></QueryClientProvider>)
+  await userEvent.click(await screen.findByRole('button', { name: 'Prikaži Druga' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Detalji lokacije' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Druga' })
+  await userEvent.click(within(dialog).getByRole('button', { name: '♡ Dodaj u omiljene' }))
+  expect(await within(dialog).findByRole('button', { name: '♥ U omiljenim' })).toBeVisible()
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Zatvori detalje lokacije' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+})
+
+it('keeps the existing cards and map mounted while searching for locations', async () => {
+  let resolveSearch!: (result: unknown) => void
+  const pendingSearch = new Promise((resolve) => { resolveSearch = resolve })
+  vi.mocked(client.request).mockImplementation(async (path) => {
+    if (path.includes('search=')) return pendingSearch
+    return { items: [location], page: 1, page_size: 20, total: 1 }
+  })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={queryClient}><MemoryRouter><LocationsAppContent active page="browse" /></MemoryRouter></QueryClientProvider>)
+  const marker = await screen.findByRole('button', { name: 'Marker Jezero' })
+  await userEvent.type(screen.getByRole('textbox', { name: 'Pretraži lokacije' }), 'J')
+  expect(await screen.findByRole('status')).toHaveTextContent('Pretraživanje lokacija')
+  expect(screen.getByRole('button', { name: 'Marker Jezero' })).toBe(marker)
+  expect(screen.getByRole('heading', { name: 'Jezero' })).toBeVisible()
+  resolveSearch({ items: [], page: 1, page_size: 20, total: 0 })
+  expect(await screen.findByText(/Nema lokacija koje odgovaraju pretrazi/)).toBeVisible()
 })
 
 it('requests filtering from the server and resets pagination when the water filter changes', async () => {

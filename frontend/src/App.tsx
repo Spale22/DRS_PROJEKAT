@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   BrowserRouter,
   Navigate,
@@ -56,9 +56,11 @@ function pageFromPath(pathname: string): Page {
 }
 
 function LocationPages({ page }: { page: Page }) {
+  const [homeSelectedId, setHomeSelectedId] = useState<string | null>(null)
+
   return (
     <>
-      {page === 'home' && <HomeContent />}
+      {page === 'home' && <HomeContent onOpenDetails={setHomeSelectedId} />}
       <ProtectedRoute
         enabled={page === 'browse' || page === 'create'}
         roles={page === 'create' ? ['author'] : ['fisher', 'author', 'admin']}
@@ -66,6 +68,8 @@ function LocationPages({ page }: { page: Page }) {
         <LocationsAppContent
           active={page === 'browse' || page === 'create'}
           page={page === 'create' ? 'create' : 'browse'}
+          homeSelectedId={page === 'home' ? homeSelectedId : null}
+          onCloseHomeDetails={() => setHomeSelectedId(null)}
         />
       </ProtectedRoute>
     </>

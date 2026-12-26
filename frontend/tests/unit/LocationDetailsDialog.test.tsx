@@ -49,6 +49,20 @@ it('displays decimal coordinates without losing stored precision', () => {
   expect(screen.getByText('Koordinate: 34,123456 / -20,5')).toBeVisible()
 })
 
+it('shows the selected location data in the redesigned details', () => {
+  show(vi.fn(), {
+    ...location, difficulty: 'intermediate', durationMinutes: 125,
+    recommendedFisherCount: 3, rating: 4.5, ratingCount: 2, tags: ['free'],
+  })
+  expect(screen.getByRole('dialog', { name: 'Jezero' })).toBeVisible()
+  expect(screen.getByText('Srednji nivo')).toBeVisible()
+  expect(screen.getByText('4.5 (2 ocena)')).toBeVisible()
+  expect(screen.getByText('2 h 5 min')).toBeVisible()
+  expect(screen.getByText('do 3')).toBeVisible()
+  expect(screen.getByText('Besplatno')).toBeVisible()
+  expect(screen.getByText('Autor')).toBeVisible()
+})
+
 it('submits the entered title, body and optional image and clears the form on success', async () => {
   const submit = vi.fn().mockResolvedValue(true)
   show(submit)

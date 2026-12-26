@@ -1,13 +1,13 @@
-import { useDeferredValue, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Snackbar from '@mui/material/Snackbar'
 import { createTheme, ThemeProvider } from '@mui/material/styles'
-import { useNavigate } from 'react-router-dom'
-import { AuthorAction } from '../auth/AuthNavigation'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/authContext'
 import { SiteFooter, SiteHeader } from '../../shared/layout/SiteChrome'
+import { PageHeader } from '../../shared/layout/ContentHeading'
 import { ApiError } from '../../shared/api/client'
 import { theme } from '../../shared/theme/theme'
 import { LocationDetailsDialog } from './LocationDetailsDialog'
@@ -45,13 +45,15 @@ const locationsTheme = createTheme(theme, {
     button: { textTransform: 'none' },
   },
   components: {
-    MuiPaper: { styleOverrides: { root: { backgroundColor: '#fbfaf5' } } },
+    MuiPaper: { styleOverrides: { root: { backgroundColor: theme.palette.background.paper } } },
   },
 })
 
 type Props = {
   page: 'browse' | 'create'
   active: boolean
+  homeSelectedId?: string | null
+  onCloseHomeDetails?: () => void
 }
 
 function errorMessage(error: unknown) {
@@ -96,14 +98,14 @@ function formValues(location: FishingLocation): LocationFormValues {
   }
 }
 
-export default function LocationsAppContent({ page, active }: Props) {
+export default function LocationsAppContent({ page, active, homeSelectedId = null, onCloseHomeDetails }: Props) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const auth = useAuth()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [editingLocation, setEditingLocation] = useState<FishingLocation | null>(null)
   const [mapSelectedId, setMapSelectedId] = useState<string | undefined>()
-  const [commentPage, setCommentPage] = useState(1)
+  const [commentPagination, setCommentPagination] = useState<{ locationId: string | null; page: number }>({ locationId: null, page: 1 })
   const [notice, setNotice] = useState('')
   const [pageNumber, setPageNumber] = useState(1)
   const [search, setSearch] = useState('')
@@ -113,8 +115,11 @@ export default function LocationsAppContent({ page, active }: Props) {
   const enabled = active && auth.status === 'authenticated'
   const speciesQuery = useSpecies(auth.client, enabled && (page === 'create' || editingLocation !== null))
   const deferredSearch = useDeferredValue(search)
-  const locationsQuery = useLocations(auth.client, deferredSearch, waterFilter === 'Sve vode' ? '' : waterFilter, pageNumber, enabled && page === 'browse', list)
-  const commentsQuery = useLocationComments(auth.client, selectedId, commentPage, enabled && page === 'browse')
+  const locationsQuery = useLocations(auth.client, deferredSearch, waterFilter === 'Sve vode' ? '' : waterFilter, pageNumber, enabled && page === 'browse', list, true)
+  const homeLocationsQuery = useLocations(auth.client, '', '', 1, !active && homeSelectedId !== null && auth.status === 'authenticated')
+  const detailId = active ? selectedId : homeSelectedId
+  const commentPage = commentPagination.locationId === detailId ? commentPagination.page : 1
+  const commentsQuery = useLocationComments(auth.client, detailId, commentPage, (enabled && page === 'browse') || (!active && homeSelectedId !== null && auth.status === 'authenticated'))
   const createMutation = useCreateLocation(auth.client)
   const updateMutation = useUpdateLocation(auth.client)
   const favoriteMutation = useSetFavorite(auth.client)
@@ -123,10 +128,22 @@ export default function LocationsAppContent({ page, active }: Props) {
   const commentMutation = useCreateComment(auth.client)
   const deleteMutation = useDeleteLocation(auth.client)
 
-  const locations = (locationsQuery.data?.items ?? []).map(toFishingLocation)
+  const locations = useMemo(() => (locationsQuery.data?.items ?? []).map(toFishingLocation), [locationsQuery.data?.items])
+  const homeLocations = useMemo(() => (homeLocationsQuery.data?.items ?? []).map(toFishingLocation), [homeLocationsQuery.data?.items])
+  const detailLocations = active ? locations : homeLocations
   const selectedLocation: FishingLocation | null =
-    locations.find((location) => location.id === selectedId) ?? null
-  const favoriteIds = locations.filter((location) => location.isFavorite).map((location) => location.id)
+    detailLocations.find((location) => location.id === detailId) ?? null
+  const favoriteIds = detailLocations.filter((location) => location.isFavorite).map((location) => location.id)
+
+  function setCommentPage(page: number) {
+    setCommentPagination({ locationId: detailId, page })
+  }
+
+  function closeDetails() {
+    setCommentPage(1)
+    if (active) setSelectedId(null)
+    else onCloseHomeDetails?.()
+  }
 
   function restoreValidPage() {
     const result = queryClient.getQueryData<Page<LocationRecord>>(
@@ -158,7 +175,7 @@ export default function LocationsAppContent({ page, active }: Props) {
   }
 
   async function toggleFavorite(locationId: string) {
-    const location = locations.find((item) => item.id === locationId)
+    const location = detailLocations.find((item) => item.id === locationId)
     if (!location) return
     try {
       await favoriteMutation.mutateAsync({
@@ -172,7 +189,7 @@ export default function LocationsAppContent({ page, active }: Props) {
   }
 
   async function toggleFollow(locationId: string) {
-    const location = locations.find((item) => item.id === locationId)
+    const location = detailLocations.find((item) => item.id === locationId)
     if (!location) return
     try {
       await followMutation.mutateAsync({ locationId, following: !location.isFollowing })
@@ -210,10 +227,10 @@ export default function LocationsAppContent({ page, active }: Props) {
   }
 
   async function addComment(title: string, body: string, image: File | null) {
-    if (!selectedId) return false
+    if (!detailId) return false
     try {
       const result = await commentMutation.mutateAsync({
-        locationId: selectedId,
+        locationId: detailId,
         title, body, image,
       })
       setCommentPage(1)
@@ -228,11 +245,11 @@ export default function LocationsAppContent({ page, active }: Props) {
   }
 
   async function deleteSelectedLocation() {
-    if (!selectedId) return
+    if (!detailId) return
     try {
-      await deleteMutation.mutateAsync(selectedId)
+      await deleteMutation.mutateAsync(detailId)
       restoreValidPage()
-      setSelectedId(null)
+      closeDetails()
       setNotice('Lokacija je obrisana.')
     } catch (error) {
       setNotice(errorMessage(error))
@@ -265,11 +282,7 @@ export default function LocationsAppContent({ page, active }: Props) {
   return (
     <ThemeProvider theme={locationsTheme}>
       <div className="angler-page" hidden={!active}>
-        <SiteHeader action={<AuthorAction />} />
-        <div className="notice-strip">
-          <span className="notice-dot" />
-          Istraži mesta za ribolov.
-        </div>
+        <SiteHeader />
 
         <main className="locations-main" id={active ? 'main' : undefined}>
           {page === 'browse' && editingLocation ? (
@@ -295,20 +308,12 @@ export default function LocationsAppContent({ page, active }: Props) {
             </>
           ) : page === 'browse' ? (
             <>
-              <div className="section-heading">
-                <div>
-                  <div className="eyebrow">
-                    <span className="eyebrow-line" /> MESTA VREDNA ZABACIVANJA
-                  </div>
-                  <h1>
-                    Pronađi svoj <em>mir uz vodu.</em>
-                  </h1>
-                  <p>
-                    Istraži proverena mesta, savete ribolovaca i uslove za
-                    sledeći izlazak.
-                  </p>
-                </div>
-              </div>
+              <PageHeader
+                eyebrow="Mesta vredna zabacivanja"
+                title={<>Pronađi svoj <em>mir uz vodu.</em></>}
+                description="Istraži proverena mesta, savete ribolovaca i uslove za sledeći izlazak."
+                aside={auth.user?.role === 'author' && <Link className="join-button" to="/locations/new">+ Dodaj lokaciju</Link>}
+              />
               <div className="filter-row location-list-selector" role="group" aria-label="Izbor liste lokacija">
                 <button className="filter-pill" aria-pressed={list === 'all'} onClick={() => { setList('all'); setPageNumber(1) }}>Sve lokacije</button>
                 <button className="filter-pill" aria-pressed={list === 'popular'} onClick={() => { setList('popular'); setPageNumber(1) }}>Popularne</button>
@@ -331,7 +336,8 @@ export default function LocationsAppContent({ page, active }: Props) {
                   canGoForward={currentPage * pageSize < total}
                   filteredLocations={locations}
                   favorites={favoriteIds}
-                  loading={locationsQuery.isPending || locationsQuery.isFetching}
+                  loading={locationsQuery.isPending}
+                  updating={locationsQuery.isPlaceholderData}
                   onChangePage={setPageNumber}
                   onOpenDetails={(location) => {
                     setSelectedId(location.id)
@@ -393,7 +399,7 @@ export default function LocationsAppContent({ page, active }: Props) {
       <LocationDetailsDialog
         key={selectedLocation?.id ?? 'no-location'}
         addComment={addComment}
-        catchesContent={enabled && selectedLocation
+        catchesContent={selectedLocation
           ? <LocationCatches key={selectedLocation.id} location={{ id: selectedLocation.id, name: selectedLocation.name }} />
           : null}
         canInteract={canInteract}
@@ -411,13 +417,17 @@ export default function LocationsAppContent({ page, active }: Props) {
         onEdit={() => {
           if (selectedLocation) {
             setEditingLocation(selectedLocation)
-            setSelectedId(null)
+            closeDetails()
+            if (!active) navigate('/locations')
           }
         }}
         ratingSubmitting={ratingMutation.isPending}
         selectedLocation={selectedLocation}
         setCommentPage={setCommentPage}
-        setSelectedLocation={(location) => setSelectedId(location?.id ?? null)}
+        setSelectedLocation={(location) => {
+          if (location) setSelectedId(location.id)
+          else closeDetails()
+        }}
         toggleFavorite={(id) => void toggleFavorite(id)}
         toggleFollow={(id) => void toggleFollow(id)}
         updateRating={(id, value) => void updateRating(id, value)}

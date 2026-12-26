@@ -112,7 +112,7 @@ export function LocationForm({
       noValidate
       onSubmit={handleSubmit}
       ref={formElement}
-      sx={{ bgcolor: '#fbfaf5', border: '1px solid', borderColor: 'divider', borderRadius: 1.5, p: { xs: 2, md: 4 } }}
+      sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1.5, p: { xs: 2, md: 4 } }}
     >
       <Typography component="h2" gutterBottom variant="h4">
         Predstavi svoju lokaciju

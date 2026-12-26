@@ -79,7 +79,7 @@ export function LocationCard({
               label={location.waterType}
               size="small"
               sx={{
-                bgcolor: 'rgba(12,124,89,.1)',
+                bgcolor: 'color-mix(in srgb, var(--mui-palette-primary-main) 10%, transparent)',
                 color: 'primary.dark',
                 maxWidth: '45%',
               }}

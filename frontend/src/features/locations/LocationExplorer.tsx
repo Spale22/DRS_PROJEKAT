@@ -1,4 +1,3 @@
-import { useMemo, useState } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -10,15 +9,7 @@ import { LocationsMap } from '../../shared/map/LocationsMap'
 import { LocationCard } from './LocationCard'
 import { formatCoordinates } from './locationCoordinates'
 import { waterTypes } from './locationOptions'
-import { useFlipAnimation } from './useFlipAnimation'
 import type { FishingLocation } from './locationTypes'
-
-// Zadrži zapamćeni poredak, a nove lokacije (npr. tek dodate) stavi na početak.
-function mergeOrder(order: string[], locations: FishingLocation[]) {
-  const known = new Set(order)
-  const fresh = locations.filter((l) => !known.has(l.id)).map((l) => l.id)
-  return [...fresh, ...order]
-}
 
 export function LocationExplorer({
   filteredLocations,
@@ -37,6 +28,7 @@ export function LocationExplorer({
   canGoForward,
   onChangePage,
   loading,
+  updating,
   canInteract,
   popular = false,
   emptyMessage,
@@ -59,6 +51,7 @@ export function LocationExplorer({
   canGoForward: boolean
   onChangePage: (page: number) => void
   loading: boolean
+  updating: boolean
   canInteract: boolean
   popular?: boolean
   emptyMessage: string
@@ -69,25 +62,7 @@ export function LocationExplorer({
     filteredLocations.find((location) => location.id === selectedId) ??
     filteredLocations[0]
 
-  const [order, setOrder] = useState<string[]>([])
-
-  const orderedLocations = useMemo(() => {
-    if (popular) return filteredLocations
-    const byId = new Map(filteredLocations.map((l) => [l.id, l]))
-    return mergeOrder(order, filteredLocations).flatMap((id) => {
-      const location = byId.get(id)
-      return location ? [location] : []
-    })
-  }, [order, filteredLocations, popular])
-
-  const cardElements = useFlipAnimation(orderedLocations)
-
   function handleSelect(id: string) {
-    // Izabrana kartica ide na prvo mjesto, ostale zadržavaju trenutni međusobni poredak.
-    setOrder((current) => {
-      const merged = mergeOrder(current, filteredLocations)
-      return [id, ...merged.filter((x) => x !== id)]
-    })
     onSelectMapLocation(id)
   }
 
@@ -138,6 +113,8 @@ export function LocationExplorer({
         </Typography>
       </Stack>
 
+      {updating && <Typography role="status" variant="body2">Pretraživanje lokacija…</Typography>}
+
       {loading ? (
         <Alert severity="info" role="status">Učitavanje lokacija…</Alert>
       ) : filteredLocations.length === 0 ? (
@@ -151,15 +128,10 @@ export function LocationExplorer({
         <Grid container spacing={2.5}>
           <Grid size={{ xs: 12, md: 6 }}>
             <Grid container spacing={2}>
-              {orderedLocations.map((location) => (
+              {filteredLocations.map((location) => (
                 <Grid
                   key={location.id}
-                  ref={(element: HTMLDivElement | null) => {
-                    if (element) cardElements.current.set(location.id, element)
-                    else cardElements.current.delete(location.id)
-                  }}
                   size={{ xs: 12, sm: 6 }}
-                  sx={{ willChange: 'transform' }}
                 >
                   <LocationCard
                     canInteract={canInteract}
@@ -174,14 +146,15 @@ export function LocationExplorer({
             </Grid>
           </Grid>
 
-          <Grid size={{ xs: 12, md: 6 }}>
+          <Grid size={{ xs: 12, md: 6 }} sx={{ display: 'flex' }}>
             <Box
               className="map-panel"
               sx={{
+                width: '100%',
+                height: { xs: 'min(420px, calc(100dvh - 32px))', md: 'calc(100dvh - 32px)' },
                 position: { xs: 'relative', md: 'sticky' },
-                top: { md: 88 },
-                aspectRatio: '1 / 1',
-                maxHeight: { md: 'calc(100vh - 112px)' },
+                top: { md: 16 },
+                alignSelf: 'flex-start',
                 overflow: 'hidden',
                 '& .real-map': {
                   height: 'auto !important',
