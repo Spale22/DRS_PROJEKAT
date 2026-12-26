@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest'
 import { StrictMode, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from '@mui/material/styles'
@@ -117,7 +118,9 @@ describe('frontend session and guards', () => {
     const { cache } = show(<Status />)
     await screen.findByText(`authenticated:${fisher.email}`)
     cache.setQueryData(['private'], 'value')
-    await userEvent.click(screen.getByRole('button', { name: 'Odjavi se' }))
+    const logout = screen.getByRole('button', { name: 'Odjavi se' })
+    expect(logout).toHaveStyle({ textTransform: 'none' })
+    await userEvent.click(logout)
     await screen.findByText('anonymous:')
     expect(cache.getQueryCache().getAll()).toHaveLength(0)
     expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/v1/me', '/api/v1/auth/logout'])

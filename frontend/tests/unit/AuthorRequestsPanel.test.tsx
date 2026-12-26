@@ -245,7 +245,7 @@ it('handles access expiry with one shared refresh before the rejected POST is re
 })
 
 it('rejects an invalid history response instead of enabling the submit button', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => reply(200, history([{ ...request(), status: 'admin' } as ReturnType<typeof request>]))))
+  vi.stubGlobal('fetch', vi.fn(async () => reply(200, history([], { items: [{ ...request(), status: 'admin' }], total: 1 }))))
   show()
   expect(await screen.findByText('Istorija zahteva trenutno nije dostupna.')).toBeVisible()
   expect(send()).toBeDisabled()
