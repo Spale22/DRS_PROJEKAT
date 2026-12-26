@@ -83,7 +83,9 @@ app_db_files=(
     tests/db/test_auth_sessions_mysql.py
     tests/db/test_author_ranking_mysql.py
     tests/db/test_author_requests_mysql.py
+    tests/db/test_catch_api_mysql.py
     tests/db/test_follower_notifications_mysql.py
+    tests/db/test_forecast_api_mysql.py
     tests/db/test_password_change_mysql.py
     tests/db/test_profile_mysql.py
     tests/db/test_profile_images_mysql.py
