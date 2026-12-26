@@ -104,12 +104,14 @@ it('preserves the API order of authors with tied scores on the top authors route
     return reply(200, { user: fisher })
   }))
   show('/authors/top')
-  await screen.findByRole('table', { name: 'Najbolje ocenjeni autori' })
-  const [, first, second] = screen.getAllByRole('row')
+  const list = await screen.findByRole('list', { name: 'Najbolje ocenjeni autori' })
+  const [first, second] = within(list).getAllByRole('listitem')
   expect(first).toHaveTextContent('Zoran Primer')
   expect(second).toHaveTextContent('Ana Primer')
-  expect(within(first).getByRole('link', { name: 'Zoran Primer' })).toHaveAttribute('href', '/authors/8')
-  expect(within(second).getByRole('link', { name: 'Ana Primer' })).toHaveAttribute('href', '/authors/3')
+  expect(within(first).getByRole('link', { name: /Zoran Primer/ })).toHaveAttribute('href', '/authors/8')
+  expect(within(second).getByRole('link', { name: /Ana Primer/ })).toHaveAttribute('href', '/authors/3')
+  expect(first).toHaveTextContent('Ocenjene lokacije2')
+  expect(first).toHaveTextContent('Prosečna ocena4,50')
 })
 
 it('blocks the admin statistics route for fishers without fetching the data', async () => {
