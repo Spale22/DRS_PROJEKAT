@@ -5,7 +5,8 @@ import {
   useLocation,
 } from 'react-router-dom'
 import { appConfig } from './app/config'
-import { knownPagePaths, legacyPagePaths } from './app/pageRoutes'
+import { authorIdFromPath, isKnownPagePath, legacyPagePaths, locationIdFromPath } from './app/pageRoutes'
+import { AuthorProfilePage } from './features/authors/AuthorProfilePage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from './features/auth/AuthProvider'
 import { useAuth } from './features/auth/authContext'
@@ -48,7 +49,7 @@ function pageFromPath(pathname: string): Page {
   if (pathname === '/profile') return 'profile'
   if (pathname === '/register') return 'register'
   if (pathname === '/login') return 'login'
-  if (pathname === '/locations') return 'browse'
+  if (pathname === '/locations' || locationIdFromPath(pathname)) return 'browse'
   if (pathname === '/locations/new') return 'create'
   if (pathname === '/authors/top') return 'top-authors'
   if (pathname === '/admin/statistics') return 'admin-statistics'
@@ -77,8 +78,9 @@ function AppRoutes() {
   const { sessionKey } = useAuth()
   const previousPath = useRef(pathname)
   const page = pageFromPath(pathname)
+  const authorId = authorIdFromPath(pathname)
+  const title = authorId ? 'Profil autora' : locationIdFromPath(pathname) ? 'Detalji lokacije' : pageTitles[pathname]
   useEffect(() => {
-    const title = pageTitles[pathname]
     document.title = title ? `${title} | ${appConfig.name}` : appConfig.name
     if (previousPath.current === pathname) return
     previousPath.current = pathname
@@ -89,10 +91,14 @@ function AppRoutes() {
       main?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(frame)
-  }, [pathname])
+  }, [pathname, title])
   const canonicalPath = legacyPagePaths.get(pathname)
   if (canonicalPath) return <Navigate replace to={{ pathname: canonicalPath, search, hash }} state={state} />
-  if (!knownPagePaths.includes(pathname)) return <Navigate replace to="/" />
+  if (!isKnownPagePath(pathname)) return <Navigate replace to="/" />
+  if (authorId) return <>
+    <ProtectedRoute><AuthorProfilePage key={`${sessionKey}-${authorId}`} authorId={authorId} /></ProtectedRoute>
+    <AuthNotice />
+  </>
   if (pathname === '/catches') return <>
     <ProtectedRoute roles={['fisher', 'author']}><CatchDiaryPage key={sessionKey} /></ProtectedRoute>
     <AuthNotice />

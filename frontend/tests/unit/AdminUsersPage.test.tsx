@@ -70,7 +70,8 @@ it.each(['account_only', 'with_resources'])('confirms %s with CSRF and invalidat
   })
   vi.stubGlobal('fetch', fetch)
   const view = show()
-  const related = [['admin', 'requests', '2', 1, 'pending', 1], ['admin', 'statistics'], ['authors-top'], ['locations', 'list']]
+  const related = [['admin', 'requests', '2', 1, 'pending', 1], ['admin', 'statistics'], ['authors-top'],
+    ['locations', 'list'], ['author', '42'], ['author', '43', 2]]
   for (const key of related) view.cache.setQueryData(key, { old: true })
   view.cache.setQueryData(['unrelated'], { keep: true })
   const dialog = await open()

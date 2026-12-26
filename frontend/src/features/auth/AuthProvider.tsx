@@ -16,6 +16,12 @@ export function AuthProvider({ children, client = apiClient }: { children: React
     const clear = reset || old.user?.id !== user?.id || old.user?.role !== user?.role
       || old.status !== status && (status === 'anonymous' || status === 'unavailable')
     if (clear) cache.clear()
+    else if (user?.role === 'author' && old.user &&
+        (user.first_name !== old.user.first_name || user.last_name !== old.user.last_name)) {
+      void cache.invalidateQueries({ queryKey: ['author', user.id] })
+      void cache.invalidateQueries({ queryKey: ['authors-top'] })
+      void cache.invalidateQueries({ queryKey: ['locations'] })
+    }
     const next = { status, user, busy, sessionKey: old.sessionKey + (clear ? 1 : 0),
       passwordChanged: notice ?? (status === 'authenticated' ? false : old.passwordChanged) }
     current.current = next

@@ -1,5 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { Link as RouterLink } from 'react-router-dom'
+import Link from '@mui/material/Link'
+import { authorPath } from '../../app/pageRoutes'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -126,7 +129,11 @@ export function LocationDetailsDialog({
               sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 2 }}
             >
               <Typography color="text.secondary" variant="body2">
-                Objavio/la {selectedLocation.author}
+                Objavio/la {selectedLocation.authorId
+                  ? <Link component={RouterLink} to={authorPath(selectedLocation.authorId)} color="primary.dark">
+                    {selectedLocation.author}
+                  </Link>
+                  : selectedLocation.author}
               </Typography>
               <Chip label={selectedLocation.waterType} />
               {canInteract && (
