@@ -53,7 +53,7 @@ it('opens the profile when the user name is clicked', async () => {
   show('/')
 
   await userEvent.click(await screen.findByRole('link', { name: `Moj profil: ${fisher.first_name} ${fisher.last_name}` }))
-  expect(await screen.findByRole('heading', { name: 'Moj profil' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: `${fisher.first_name} ${fisher.last_name}`, level: 1 })).toBeVisible()
   expect(window.location.pathname).toBe('/profile')
 })
 

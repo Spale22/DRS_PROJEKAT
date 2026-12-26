@@ -20,6 +20,7 @@ function stubFetch(handler: typeof globalThis.fetch) {
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockImplementation((path, options) =>
     String(path).endsWith('/image') ? Promise.resolve(reply(404))
       : String(path).includes('/author-requests') ? Promise.resolve(reply(200, { items: [], page: 1, page_size: 10, total: 0, has_pending: false }))
+        : /\/me\/(favorites|catches)\?/.test(String(path)) ? Promise.resolve(reply(200, { items: [], page: 1, page_size: 20, total: 0 }))
         : handler(path, options)))
 }
 beforeEach(() => { document.cookie = 'csrf_access_token=access; Path=/' })
@@ -82,7 +83,7 @@ it('shows an incorrect current password on the same page without refreshing or c
   cache.setQueryData(['private-data'], 'retained')
   await userEvent.click(screen.getByRole('button', { name: 'Promeni lozinku' }))
   expect((await screen.findAllByText('Trenutna lozinka nije ispravna.')).length).toBeGreaterThan(0)
-  expect(screen.getByRole('heading', { name: 'Moj profil' })).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'Nikola Primer', level: 1 })).toBeVisible()
   expect(screen.getByLabelText(/^Trenutna lozinka/)).toHaveValue('')
   expect(cache.getQueryData(['private-data'])).toBe('retained')
   expect(fetch.mock.calls.filter(([path]) => path === PATH)).toHaveLength(1)
@@ -100,7 +101,7 @@ it.each([503, 0, 200])('reports an unconfirmed change without replaying it (%s)'
   await userEvent.click(screen.getByRole('button', { name: 'Promeni lozinku' }))
   await waitFor(() => expect(screen.getByRole('alert')).toBeVisible())
   expect(screen.getByRole('alert')).toHaveTextContent('Promena lozinke nije potvrđena. Proverite prijavu novom lozinkom pre ponovnog pokušaja.')
-  expect(screen.getByRole('heading', { name: 'Moj profil' })).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'Nikola Primer', level: 1 })).toBeVisible()
   expect(screen.queryByText('Lozinka je promenjena. Prijavite se ponovo novom lozinkom.')).toBeNull()
   expect(fetch.mock.calls.filter(([path]) => path === PATH)).toHaveLength(1)
   expect(screen.getByRole('button', { name: 'Promeni lozinku' })).toBeEnabled()
@@ -112,6 +113,7 @@ it('blocks duplicate submissions, logout and profile editing during the pending 
     path === PATH ? pending.promise : reply(200, { user: profile }))
   stubFetch(fetch)
   show(); await fill()
+  await userEvent.click(screen.getByRole('button', { name: 'Izmeni' }))
   await userEvent.click(screen.getByRole('button', { name: 'Promeni lozinku' }))
   expect(screen.getByRole('button', { name: 'Promena…' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Odjavi se' })).toBeDisabled()

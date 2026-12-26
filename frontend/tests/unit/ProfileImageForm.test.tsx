@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthValue } from '../../src/features/auth/authContext'
@@ -20,19 +20,34 @@ beforeEach(() => {
   })
 })
 
-function show(overrides: Partial<AuthValue> = {}) {
+function show(overrides: Partial<AuthValue> = {}, compact = false) {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   const value: AuthValue = { client: new ApiClient(), user: fisher, sessionKey: 1,
     status: 'authenticated', busy: false, passwordChanged: false, login: vi.fn(), logout: vi.fn(),
     changePassword: vi.fn(), reload: vi.fn(), logoutError: null, dismissLogoutError: vi.fn(), ...overrides }
   const view = render(<QueryClientProvider client={cache}><AuthContext.Provider value={value}>
-    <ProfileImageForm />
+    <ProfileImageForm identity={compact ? <span>Nikola Primer</span> : undefined} />
   </AuthContext.Provider></QueryClientProvider>)
   return { ...view, cache }
 }
 const select = (file = new File([bytes], 'photo.png', { type: 'image/png' })) => {
   fireEvent.change(screen.getByLabelText('Izaberite profilnu sliku'), { target: { files: [file] } })
 }
+
+it('keeps explicit image confirmation in the compact profile card', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_path, options) =>
+    options?.method === 'PUT' ? reply(200, { image_url: IMAGE_PATH }) : reply(404))
+  vi.stubGlobal('fetch', fetch)
+  show({}, true)
+  const input = await screen.findByLabelText('Izaberite profilnu sliku')
+  await waitFor(() => expect(input).toBeEnabled())
+  expect(screen.queryByRole('button', { name: 'Sačuvaj sliku' })).toBeNull()
+  select()
+  expect(screen.getByRole('img', { name: 'Pregled izabrane slike' })).toBeVisible()
+  expect(fetch.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false)
+  await userEvent.click(screen.getByRole('button', { name: 'Sačuvaj sliku' }))
+  expect(await screen.findByText('Profilna slika je sačuvana.')).toBeVisible()
+})
 
 it.each([fisher, author])('sends image multipart with CSRF and refreshes public images for $role', async (user) => {
   let stored = false

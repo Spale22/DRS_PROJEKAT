@@ -8,7 +8,7 @@ import { authorRequestPageSize, loadAuthorRequests, submitAuthorRequest, type Au
 const statuses = { pending: 'Na čekanju', approved: 'Odobren', rejected: 'Odbijen' } as const
 const date = (value: string) => new Date(value).toLocaleString('sr-Latn-RS')
 
-function RequestHistory() {
+function RequestHistory({ compact }: { compact: boolean }) {
   const { client, user, sessionKey, busy, reload } = useAuth()
   const cache = useQueryClient()
   const [page, setPage] = useState(1)
@@ -69,16 +69,26 @@ function RequestHistory() {
 
   return <Box component="section" aria-labelledby="author-requests-heading" aria-busy={pending}>
     <Stack spacing={2}>
-      <Typography component="h2" variant="h6" id="author-requests-heading">Zahtev za ulogu autora</Typography>
-      <Typography variant="body2">Autor može da objavljuje ribolovne lokacije. Zahtev razmatra administrator.</Typography>
+      <Typography component="h2" variant="h6" id="author-requests-heading"
+        sx={compact ? { '&&': { fontSize: '.68rem', letterSpacing: '.12em', textTransform: 'uppercase', m: 0 } } : undefined}>
+        {compact ? 'Uloga' : 'Zahtev za ulogu autora'}
+      </Typography>
+      <Typography variant="body2">{compact
+        ? user?.role === 'author'
+          ? 'Objavljujete lokacije i uređujete one koje ste dodali.'
+          : 'Možete da ocenjujete, komentarišete i vodite dnevnik ulova. Za objavljivanje lokacija potrebna je uloga autora.'
+        : 'Autor može da objavljuje ribolovne lokacije. Zahtev razmatra administrator.'}</Typography>
       {success && <Alert severity="success">Zahtev je poslat i čeka odluku administratora.</Alert>}
       {error && <Alert severity="error">{error}</Alert>}
+      {user?.role === 'fisher' && <Button variant="contained" fullWidth={compact} onClick={() => void submit()}
+        disabled={pending || busy || history.isFetching || history.isError || !history.data || history.data.has_pending || needsRefresh}>
+        {pending ? 'Slanje zahteva…' : compact ? 'Zatraži ulogu autora' : 'Pošalji zahtev za autora'}</Button>}
       {history.isPending ? <Typography role="status">Učitavanje zahteva…</Typography>
         : history.isError ? <Alert severity="error">Istorija zahteva trenutno nije dostupna.</Alert>
           : <>
             {user?.role === 'author' && <Alert severity="info">Već imate ulogu autora.</Alert>}
             {history.data.has_pending && <Alert severity="info">Imate zahtev na čekanju. Novi zahtev možete poslati nakon odbijanja.</Alert>}
-            {!history.data.items.length ? <Typography>Još nemate podnetih zahteva na ovoj strani.</Typography>
+            {!history.data.items.length ? !compact && <Typography>Još nemate podnetih zahteva na ovoj strani.</Typography>
               : <Stack component="ol" aria-label="Istorija zahteva" spacing={2} sx={{ pl: 3 }}>
                 {history.data.items.map((item) => <Box component="li" key={item.id}>
                   <Stack spacing={1}>
@@ -89,25 +99,20 @@ function RequestHistory() {
                   </Stack>
                 </Box>)}
               </Stack>}
-            {history.data.total > authorRequestPageSize && <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+            {history.data.total > authorRequestPageSize && <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
               <Button disabled={page <= 1 || pending || busy || history.isFetching} onClick={() => setPage(page - 1)}>Prethodna strana zahteva</Button>
               <Typography>Strana {page} od {Math.max(1, Math.ceil(history.data.total / authorRequestPageSize))}</Typography>
               <Button disabled={page * authorRequestPageSize >= history.data.total || pending || busy || history.isFetching}
                 onClick={() => setPage(page + 1)}>Sledeća strana zahteva</Button>
             </Stack>}
           </>}
-      <Stack direction="row" spacing={2}>
-        <Button disabled={pending || busy || history.isFetching} onClick={() => void refresh()}>Proveri status zahteva</Button>
-        {user?.role === 'fisher' && <Button variant="contained" onClick={() => void submit()}
-          disabled={pending || busy || history.isFetching || history.isError || !history.data || history.data.has_pending || needsRefresh}>
-          {pending ? 'Slanje zahteva…' : 'Pošalji zahtev za autora'}</Button>}
-      </Stack>
+      <Button disabled={pending || busy || history.isFetching} onClick={() => void refresh()}>Proveri status zahteva</Button>
     </Stack>
   </Box>
 }
 
-export function AuthorRequestsPanel() {
+export function AuthorRequestsPanel({ compact = false }: { compact?: boolean }) {
   const { user, sessionKey } = useAuth()
   if (!user || !['fisher', 'author'].includes(user.role)) return null
-  return <RequestHistory key={`${user.id}:${sessionKey}`} />
+  return <RequestHistory key={`${user.id}:${sessionKey}`} compact={compact} />
 }
