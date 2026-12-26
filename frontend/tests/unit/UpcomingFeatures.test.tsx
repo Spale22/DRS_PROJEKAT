@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from '../../src/App'
 import { theme } from '../../src/shared/theme/theme'
-import { author, fisher, reply } from './authFixtures'
+import { author, expired, fisher, reply } from './authFixtures'
 
 vi.mock('../../src/features/home/HomeContent', async () => {
   const { SiteHeader } = await import('../../src/shared/layout/SiteChrome')
@@ -27,14 +27,14 @@ function show(path: string) {
 }
 
 it.each([fisher, author, { ...fisher, role: 'admin' }])(
-  'shows the diary only for eligible roles and marks the forecast as upcoming for $role',
+  'shows the diary only for eligible roles and links to the real forecast for $role',
   async (user) => {
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, { user })))
     show('/')
     await screen.findByRole('button', { name: 'Odjavi se' })
     if (user.role === 'admin') expect(screen.queryByRole('link', { name: 'Dnevnik ulova' })).not.toBeInTheDocument()
     else expect(screen.getByRole('link', { name: 'Dnevnik ulova' })).toHaveAttribute('href', '/catches')
-    expect(screen.getByRole('link', { name: 'Prognoza (u pripremi)' })).toHaveAttribute('href', '/forecast')
+    expect(screen.getByRole('link', { name: 'Prognoza' })).toHaveAttribute('href', '/forecast')
     expect(screen.getByRole('link', { name: 'Lokacije' })).toHaveAttribute('href', '/locations')
     const profile = screen.getByRole('link', { name: `Moj profil: ${user.first_name} ${user.last_name}` })
     expect(profile).toHaveAttribute('href', '/profile')
@@ -57,25 +57,33 @@ it('opens the profile when the user name is clicked', async () => {
   expect(window.location.pathname).toBe('/profile')
 })
 
-it('explains the unavailable forecast and allows returning to locations', async () => {
-  const path = '/forecast'
-  const title = 'Prognoza'
-  const fetch = vi.fn(async () => reply(200, { user: fisher }))
+it('opens the real forecast and allows returning to locations without queuing an unselected forecast', async () => {
+  const fetch = vi.fn(async (path: string) => path.startsWith('/api/v1/locations?')
+    ? reply(200, { items: [], page: 1, page_size: 20, total: 0 })
+    : reply(200, { user: fisher }))
   vi.stubGlobal('fetch', fetch)
-  show(path)
-  expect(await screen.findByRole('heading', { name: title })).toBeVisible()
-  expect(screen.getByRole('link', { name: `${title} (u pripremi)` })).toHaveAttribute('aria-current', 'page')
-  expect(screen.getByText('Ova funkcionalnost je u pripremi i trenutno nije dostupna.')).toBeVisible()
-  await screen.findByRole('button', { name: 'Odjavi se' })
-  expect(fetch.mock.calls).toHaveLength(1)
-
+  show('/forecast')
+  expect(await screen.findByRole('heading', { name: 'Prognoza' })).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Prognoza' })).toHaveAttribute('aria-current', 'page')
+  expect(await screen.findByText('Nema lokacija za prikaz.')).toBeVisible()
+  expect(fetch.mock.calls.some(([path]) => path.endsWith('/forecast'))).toBe(false)
   await userEvent.click(screen.getByRole('link', { name: 'Pregledaj lokacije' }))
   expect(await screen.findByRole('heading', { name: 'Lista lokacija' })).toBeVisible()
   expect(window.location.pathname).toBe('/locations')
 })
 
+it('protects the forecast route before loading the location chooser', async () => {
+  const fetch = vi.fn(async () => expired())
+  vi.stubGlobal('fetch', fetch)
+  show('/forecast')
+  expect(await screen.findByRole('heading', { name: 'Dobro došli nazad' })).toBeVisible()
+  expect(window.location.pathname).toBe('/login')
+})
+
 it('redirects a legacy bookmark and preserves its query string and fragment', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => reply(200, { user: fisher })))
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => path.startsWith('/api/v1/locations?')
+    ? reply(200, { items: [], page: 1, page_size: 20, total: 0 })
+    : reply(200, { user: fisher })))
   show('/prognoza?view=week#details')
 
   expect(await screen.findByRole('heading', { name: 'Prognoza' })).toBeVisible()

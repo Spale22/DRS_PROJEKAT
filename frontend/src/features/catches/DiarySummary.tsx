@@ -61,7 +61,7 @@ export function DiarySummary({ data, pending = false, failed = false }: {
             <Wind size={16} aria-hidden="true" />
             <Typography variant="body2">Prognoza</Typography>
           </Stack>
-          <Typography sx={{ fontFamily: 'var(--serif, Georgia, serif)', fontSize: '1.25rem' }}>U pripremi</Typography>
+          <Typography sx={{ fontFamily: 'var(--serif, Georgia, serif)', fontSize: '1.25rem' }}>Pogledaj uslove za ribolov</Typography>
         </Stack>
         <ArrowRight size={20} aria-hidden="true" style={{ flexShrink: 0 }} />
       </Button>

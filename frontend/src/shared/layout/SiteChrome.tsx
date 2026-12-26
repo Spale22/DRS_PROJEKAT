@@ -18,7 +18,7 @@ export function SiteHeader({ action }: { action?: ReactNode }) {
           <NavLink to="/" end>Početna</NavLink>
           <NavLink to="/locations" end>Lokacije</NavLink>
           {mayWriteCatches(user?.role) && <NavLink to="/catches" end>Dnevnik ulova</NavLink>}
-          <NavLink to="/forecast" end>Prognoza (u pripremi)</NavLink>
+          <NavLink to="/forecast" end>Prognoza</NavLink>
           {user && <NavLink to="/authors/top" end>Top autori</NavLink>}
           {user?.role === 'admin' && <NavLink to="/admin/statistics" end>Statistika</NavLink>}
         </nav>
@@ -52,7 +52,7 @@ export function SiteFooter() {
           <p className="angler-footer-label">Istraži</p>
           <Link to="/locations" aria-label="Lokacije - podnožje">Lokacije</Link>
           {mayWriteCatches(user?.role) && <Link to="/catches" aria-label="Dnevnik ulova - podnožje">Dnevnik ulova</Link>}
-          <Link to="/forecast" aria-label="Prognoza - podnožje">Prognoza (u pripremi)</Link>
+          <Link to="/forecast" aria-label="Prognoza - podnožje">Prognoza</Link>
         </nav>
         <div className="angler-footer-note">
           <p className="angler-footer-label">Zajedno kraj vode</p>

@@ -13,6 +13,7 @@ import { ApiError } from '../../shared/api/client'
 import { theme } from '../../shared/theme/theme'
 import { LocationDetailsDialog } from './LocationDetailsDialog'
 import { LocationCatches } from '../catches/LocationCatches'
+import { LocationForecast } from '../forecast/LocationForecast'
 import { LocationExplorer } from './LocationExplorer'
 import { LocationForm } from './LocationForm'
 import {
@@ -420,6 +421,11 @@ export default function LocationsAppContent({ page, active, homeSelectedId = nul
       <LocationDetailsDialog
         key={selectedLocation?.id ?? 'no-location'}
         addComment={addComment}
+        forecastContent={selectedLocation
+          ? <LocationForecast key={`${selectedLocation.id}:${selectedLocation.latitude}:${selectedLocation.longitude}`}
+            location={{ id: selectedLocation.id, name: selectedLocation.name,
+              season: selectedLocation.recommendedSeason, timeOfDay: selectedLocation.recommendedTimeOfDay }} />
+          : null}
         catchesContent={selectedLocation
           ? <LocationCatches key={selectedLocation.id} location={{ id: selectedLocation.id, name: selectedLocation.name }} />
           : null}
