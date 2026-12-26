@@ -27,22 +27,22 @@ function show(path: string) {
 }
 
 it.each([fisher, author, { ...fisher, role: 'admin' }])(
-  'clearly identifies unavailable features in navigation for $role',
+  'shows the diary only for eligible roles and marks the forecast as upcoming for $role',
   async (user) => {
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, { user })))
     show('/')
     await screen.findByRole('button', { name: 'Odjavi se' })
-    expect(screen.getByRole('link', { name: 'Dnevnik ulova (u pripremi)' })).toHaveAttribute('href', '/catches')
+    if (user.role === 'admin') expect(screen.queryByRole('link', { name: 'Dnevnik ulova' })).not.toBeInTheDocument()
+    else expect(screen.getByRole('link', { name: 'Dnevnik ulova' })).toHaveAttribute('href', '/catches')
     expect(screen.getByRole('link', { name: 'Prognoza (u pripremi)' })).toHaveAttribute('href', '/forecast')
     expect(screen.getByRole('link', { name: 'Lokacije' })).toHaveAttribute('href', '/locations')
     expect(screen.getByRole('link', { name: 'Moj profil' })).toHaveAttribute('href', '/profile')
   },
 )
 
-it.each([
-  ['/catches', 'Dnevnik ulova'],
-  ['/forecast', 'Prognoza'],
-])('explains unavailable direct path %s and allows returning to locations', async (path, title) => {
+it('explains the unavailable forecast and allows returning to locations', async () => {
+  const path = '/forecast'
+  const title = 'Prognoza'
   const fetch = vi.fn(async () => reply(200, { user: fisher }))
   vi.stubGlobal('fetch', fetch)
   show(path)
@@ -65,4 +65,25 @@ it('redirects a legacy bookmark and preserves its query string and fragment', as
   expect(window.location.pathname).toBe('/forecast')
   expect(window.location.search).toBe('?view=week')
   expect(window.location.hash).toBe('#details')
+})
+
+it.each([fisher, author])('opens the real diary through a legacy link for $role', async (user) => {
+  const fetch = vi.fn(async (path: string) => {
+    if (path.startsWith('/api/v1/me/catches?')) return reply(200, { items: [], page: 1, page_size: 20, total: 0 })
+    return reply(200, { user })
+  })
+  vi.stubGlobal('fetch', fetch)
+  show('/dnevnik')
+  expect(await screen.findByRole('heading', { name: 'Dnevnik ulova' })).toBeVisible()
+  expect(await screen.findByText('Još nema zabeleženih ulova.')).toBeVisible()
+  expect(window.location.pathname).toBe('/catches')
+  expect(screen.getByRole('link', { name: 'Dnevnik ulova' })).toHaveAttribute('aria-current', 'page')
+})
+
+it('denies the diary to an administrator without loading catch records', async () => {
+  const fetch = vi.fn(async () => reply(200, { user: { ...fisher, role: 'admin' } }))
+  vi.stubGlobal('fetch', fetch)
+  show('/catches')
+  expect(await screen.findByRole('heading', { name: 'Nemate pristup ovoj stranici' })).toBeVisible()
+  expect(fetch.mock.calls).toHaveLength(1)
 })

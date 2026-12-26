@@ -14,6 +14,7 @@ import { LoginPage } from './features/auth/LoginPage'
 import { ProtectedRoute } from './features/auth/ProtectedRoute'
 import { HomeContent } from './features/home/HomeContent'
 import { UpcomingFeaturePage } from './features/home/UpcomingFeaturePage'
+import { CatchDiaryPage } from './features/catches/CatchDiaryPage'
 import { RegisterPage } from './features/auth/RegisterPage'
 import { ProfilePage } from './features/auth/ProfilePage'
 import LocationsAppContent from './features/locations/LocationsAppContent'
@@ -92,8 +93,12 @@ function AppRoutes() {
   const canonicalPath = legacyPagePaths.get(pathname)
   if (canonicalPath) return <Navigate replace to={{ pathname: canonicalPath, search, hash }} state={state} />
   if (!knownPagePaths.includes(pathname)) return <Navigate replace to="/" />
-  if (pathname === '/catches' || pathname === '/forecast') return <>
-    <UpcomingFeaturePage feature={pathname === '/catches' ? 'catches' : 'forecast'} />
+  if (pathname === '/catches') return <>
+    <ProtectedRoute roles={['fisher', 'author']}><CatchDiaryPage key={sessionKey} /></ProtectedRoute>
+    <AuthNotice />
+  </>
+  if (pathname === '/forecast') return <>
+    <UpcomingFeaturePage feature="forecast" />
     <AuthNotice />
   </>
   return <>
