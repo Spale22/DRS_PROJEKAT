@@ -23,6 +23,7 @@ export interface FishingLocation {
   techniqueSteps: string
   tags: LocationTag[]
   author: string
+  authorId?: string | null
   imagePreviewUrl?: string
   rating: number
   ratingCount: number

@@ -8,6 +8,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, TimeoutError
 from sqlalchemy.orm import Session, selectinload
 
 from backend.domain.locations import LocationDetails, LocationDifficulty
+from backend.domain.users import UserRole
 from backend.infra.persistence.image_storage import ImageStorage
 from backend.infra.persistence.models import (
     Comment,
@@ -139,7 +140,7 @@ class SqlAlchemyLocations:
                 viewer_follow,
             )
             .select_from(Location)
-            .outerjoin(User, User.id == Location.author_id)
+            .outerjoin(User, (User.id == Location.author_id) & (User.role == UserRole.AUTHOR.value))
             .outerjoin(ratings, ratings.c.location_id == Location.id)
             .outerjoin(favorites, favorites.c.location_id == Location.id)
             .outerjoin(comments, comments.c.location_id == Location.id)
@@ -160,9 +161,9 @@ class SqlAlchemyLocations:
             CatalogItem(id=str(item.id), name=item.name, code=item.code)
             for item in sorted(location.tags, key=lambda value: value.code)
         )
-        author_name = (
-            f"{row[1]} {row[2]}" if row[1] is not None and row[2] is not None else "Autor nije dostupan"
-        )
+        author_name = "Obrisani korisnik" if location.author_id is None else None
+        if row[1] is not None and row[2] is not None:
+            author_name = f"{row[1]} {row[2]}"
         return LocationSummary(
             id=str(location.id),
             author_id=str(location.author_id) if location.author_id is not None else None,

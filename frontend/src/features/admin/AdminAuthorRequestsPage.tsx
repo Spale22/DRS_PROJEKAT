@@ -91,7 +91,10 @@ function AdminRequests() {
         ? 'Odluka je sačuvana. Imejl obaveštenje je zakazano.'
         : 'Odluka je sačuvana, ali imejl obaveštenje nije potvrđeno zakazano.' })
       await cache.invalidateQueries({ queryKey: scope })
-      if (selection.decision === 'approved') await cache.invalidateQueries({ queryKey: ['authors-top'] })
+      if (selection.decision === 'approved') await Promise.all([
+        cache.invalidateQueries({ queryKey: ['authors-top'] }),
+        cache.invalidateQueries({ queryKey: ['author', selection.request.requester.id] }),
+      ])
     } catch (failure) {
       if (controller.signal.aborted) return
       if (!(failure instanceof ApiError) || failure.status === 0 || failure.status >= 500) {

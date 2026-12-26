@@ -34,7 +34,7 @@ class CatalogItem:
 class LocationSummary:
     id: str
     author_id: Optional[str]
-    author_name: str
+    author_name: Optional[str]
     name: str
     latitude: Decimal
     longitude: Decimal
@@ -284,7 +284,7 @@ class LocationService:
         search: Optional[str] = None,
         water_type: Optional[str] = None,
     ) -> LocationPage:
-        self._validate_page(page, page_size)
+        self.validate_page(page, page_size)
         with self._uow_factory() as uow:
             user = self._active_user(uow, actor)
             result = uow.locations.list_locations(
@@ -330,7 +330,7 @@ class LocationService:
         self, actor: CurrentUser, *, page: int = 1, page_size: int = DEFAULT_PAGE_SIZE,
         search: Optional[str] = None, water_type: Optional[str] = None,
     ) -> LocationPage:
-        self._validate_page(page, page_size)
+        self.validate_page(page, page_size)
         self._require_interaction_role(actor)
         with self._uow_factory() as uow:
             user = self._active_user(uow, actor)
@@ -344,7 +344,7 @@ class LocationService:
         self, actor: CurrentUser, *, page: int = 1, page_size: int = DEFAULT_PAGE_SIZE,
         search: Optional[str] = None, water_type: Optional[str] = None,
     ) -> LocationPage:
-        self._validate_page(page, page_size)
+        self.validate_page(page, page_size)
         self._require_interaction_role(actor)
         with self._uow_factory() as uow:
             user = self._active_user(uow, actor)
@@ -477,7 +477,7 @@ class LocationService:
         page: int = 1,
         page_size: int = DEFAULT_PAGE_SIZE,
     ) -> CommentPage:
-        self._validate_page(page, page_size)
+        self.validate_page(page, page_size)
         parsed_id = _location_id(location_id)
         with self._uow_factory() as uow:
             user = self._active_user(uow, actor)
@@ -545,7 +545,7 @@ class LocationService:
         return replace(page, items=tuple(cls._present(actor, item) for item in page.items))
 
     @staticmethod
-    def _validate_page(page: int, page_size: int) -> None:
+    def validate_page(page: int, page_size: int) -> None:
         if type(page) is not int or not 1 <= page <= MAX_PAGE:
             raise ValidationError(
                 "Paginacija nije ispravna.",

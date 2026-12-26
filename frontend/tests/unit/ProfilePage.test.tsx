@@ -152,3 +152,19 @@ it('shows a retry when full profile loading fails', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Pokušaj ponovo' }))
   await loaded()
 })
+
+it('invalidates all pages of the renamed author and the lists showing that name', async () => {
+  const author = { ...original, role: 'author' }
+  stubFetch(async (_path, options) => reply(200, {
+    user: options?.method === 'PATCH' ? { ...author, first_name: 'Novo' } : author,
+  }))
+  const cache = show()
+  await loaded()
+  const related = [['author', author.id], ['author', author.id, 2], ['authors-top'], ['locations', 'list']]
+  for (const key of [...related, ['author', '100']]) cache.setQueryData(key, {})
+  fireEvent.change(screen.getByRole('textbox', { name: /^Ime$/ }), { target: { value: 'Novo' } })
+  await userEvent.click(save())
+  await screen.findByText('Profil je sačuvan.')
+  for (const key of related) expect(cache.getQueryState(key)?.isInvalidated).toBe(true)
+  expect(cache.getQueryState(['author', '100'])?.isInvalidated).toBe(false)
+})

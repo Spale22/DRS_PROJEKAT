@@ -1,10 +1,11 @@
+import { locationIdFromPath } from '../../app/pageRoutes'
 import { useDeferredValue, useMemo, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Snackbar from '@mui/material/Snackbar'
 import { createTheme, ThemeProvider } from '@mui/material/styles'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/authContext'
 import { SiteFooter, SiteHeader } from '../../shared/layout/SiteChrome'
 import { PageHeader } from '../../shared/layout/ContentHeading'
@@ -15,6 +16,7 @@ import { LocationCatches } from '../catches/LocationCatches'
 import { LocationExplorer } from './LocationExplorer'
 import { LocationForm } from './LocationForm'
 import {
+  fetchLocation,
   toFishingLocation,
   type LocationRecord,
   type Page,
@@ -102,6 +104,8 @@ export default function LocationsAppContent({ page, active, homeSelectedId = nul
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const auth = useAuth()
+  const { pathname } = useLocation()
+  const routeDetailId = active ? locationIdFromPath(pathname) : undefined
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [editingLocation, setEditingLocation] = useState<FishingLocation | null>(null)
   const [mapSelectedId, setMapSelectedId] = useState<string | undefined>()
@@ -115,11 +119,20 @@ export default function LocationsAppContent({ page, active, homeSelectedId = nul
   const enabled = active && auth.status === 'authenticated'
   const speciesQuery = useSpecies(auth.client, enabled && (page === 'create' || editingLocation !== null))
   const deferredSearch = useDeferredValue(search)
-  const locationsQuery = useLocations(auth.client, deferredSearch, waterFilter === 'Sve vode' ? '' : waterFilter, pageNumber, enabled && page === 'browse', list, true)
+  const locationsQuery = useLocations(auth.client, deferredSearch, waterFilter === 'Sve vode' ? '' : waterFilter, pageNumber, enabled && page === 'browse' && !routeDetailId, list, true)
   const homeLocationsQuery = useLocations(auth.client, '', '', 1, !active && homeSelectedId !== null && auth.status === 'authenticated')
-  const detailId = active ? selectedId : homeSelectedId
+  const detailId = active ? routeDetailId ?? selectedId : homeSelectedId
+  const detail = useQuery({
+    queryKey: [...locationKeys.all, 'detail', routeDetailId],
+    queryFn: ({ signal }) => fetchLocation(auth.client, routeDetailId!, signal),
+    enabled: enabled && !!routeDetailId,
+    retry: false,
+  })
+  const detailReady = detail.isSuccess && (detail.isFetchedAfterMount || !detail.isFetching)
   const commentPage = commentPagination.locationId === detailId ? commentPagination.page : 1
-  const commentsQuery = useLocationComments(auth.client, detailId, commentPage, (enabled && page === 'browse') || (!active && homeSelectedId !== null && auth.status === 'authenticated'))
+  const commentsQuery = useLocationComments(auth.client, detailId, commentPage,
+    ((enabled && page === 'browse') || (!active && homeSelectedId !== null && auth.status === 'authenticated'))
+      && (!routeDetailId || detailReady))
   const createMutation = useCreateLocation(auth.client)
   const updateMutation = useUpdateLocation(auth.client)
   const favoriteMutation = useSetFavorite(auth.client)
@@ -131,8 +144,9 @@ export default function LocationsAppContent({ page, active, homeSelectedId = nul
   const locations = useMemo(() => (locationsQuery.data?.items ?? []).map(toFishingLocation), [locationsQuery.data?.items])
   const homeLocations = useMemo(() => (homeLocationsQuery.data?.items ?? []).map(toFishingLocation), [homeLocationsQuery.data?.items])
   const detailLocations = active ? locations : homeLocations
-  const selectedLocation: FishingLocation | null =
-    detailLocations.find((location) => location.id === detailId) ?? null
+  const selectedLocation: FishingLocation | null = routeDetailId
+    ? detailReady ? toFishingLocation(detail.data) : null
+    : detailLocations.find((location) => location.id === detailId) ?? null
   const favoriteIds = detailLocations.filter((location) => location.isFavorite).map((location) => location.id)
 
   function setCommentPage(page: number) {
@@ -143,6 +157,7 @@ export default function LocationsAppContent({ page, active, homeSelectedId = nul
     setCommentPage(1)
     if (active) setSelectedId(null)
     else onCloseHomeDetails?.()
+    if (routeDetailId) navigate('/locations', { replace: true })
   }
 
   function restoreValidPage() {
@@ -175,7 +190,7 @@ export default function LocationsAppContent({ page, active, homeSelectedId = nul
   }
 
   async function toggleFavorite(locationId: string) {
-    const location = detailLocations.find((item) => item.id === locationId)
+    const location = selectedLocation?.id === locationId ? selectedLocation : detailLocations.find((item) => item.id === locationId)
     if (!location) return
     try {
       await favoriteMutation.mutateAsync({
@@ -189,7 +204,7 @@ export default function LocationsAppContent({ page, active, homeSelectedId = nul
   }
 
   async function toggleFollow(locationId: string) {
-    const location = detailLocations.find((item) => item.id === locationId)
+    const location = selectedLocation?.id === locationId ? selectedLocation : detailLocations.find((item) => item.id === locationId)
     if (!location) return
     try {
       await followMutation.mutateAsync({ locationId, following: !location.isFollowing })
@@ -247,7 +262,7 @@ export default function LocationsAppContent({ page, active, homeSelectedId = nul
   async function deleteSelectedLocation() {
     if (!detailId) return
     try {
-      await deleteMutation.mutateAsync(detailId)
+      await deleteMutation.mutateAsync({ locationId: detailId, authorId: selectedLocation?.authorId ?? null })
       restoreValidPage()
       closeDetails()
       setNotice('Lokacija je obrisana.')
@@ -285,7 +300,13 @@ export default function LocationsAppContent({ page, active, homeSelectedId = nul
         <SiteHeader />
 
         <main className="locations-main" id={active ? 'main' : undefined}>
-          {page === 'browse' && editingLocation ? (
+          {routeDetailId ? (
+            <>
+              <h1>Detalji lokacije</h1>
+              {detail.isError ? <Alert severity="error" action={<Button onClick={() => void detail.refetch()}>Pokušaj ponovo</Button>}>{errorMessage(detail.error)}</Alert>
+                : !detailReady && <p role="status">Učitavanje lokacije…</p>}
+            </>
+          ) : page === 'browse' && editingLocation ? (
             <>
               {speciesQuery.isError && (
                 <Alert
@@ -412,7 +433,7 @@ export default function LocationsAppContent({ page, active, homeSelectedId = nul
         comments={commentsQuery.data?.items ?? []}
         commentsLoading={commentsQuery.isPending}
         deleteSubmitting={deleteMutation.isPending}
-        favorites={favoriteIds}
+        favorites={selectedLocation?.isFavorite ? [selectedLocation.id] : []}
         onDelete={() => void deleteSelectedLocation()}
         onEdit={() => {
           if (selectedLocation) {

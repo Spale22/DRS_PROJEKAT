@@ -52,6 +52,7 @@ function SessionNotifications({ client, user }: { client: ApiClient; user: Sessi
       onReconnect: () => {
         if (role === 'admin') refresh(adminRequestsKey)
         catchKeys.forEach(refresh)
+        refresh(['author'])
       },
       onMessage: (data) => {
         const event = eventFrom(data)
@@ -62,6 +63,7 @@ function SessionNotifications({ client, user }: { client: ApiClient; user: Sessi
           const { location_id, catch_id } = event.data
           setNotice({ key: `catch-${catch_id}`, message: 'Novi ulov na lokaciji koju pratite.' })
           catchKeys.forEach((key) => refresh([...key, location_id]))
+          refresh(['author'])
         }
       },
     })
