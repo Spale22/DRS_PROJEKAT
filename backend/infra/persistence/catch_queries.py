@@ -18,7 +18,7 @@ from backend.services.catch_queries import (
 from backend.services.errors import Unavailable
 
 
-def _record_query():
+def _catch_projection():
     has_image = (
         select(CatchImage.owner_id)
         .where(CatchImage.owner_id == Catch.id)
@@ -44,9 +44,11 @@ def _record_query():
         .join(Location, Location.id == Catch.location_id)
         .join(FishSpecies, FishSpecies.id == Catch.species_id)
         .outerjoin(User, User.id == Catch.user_id)
-        .order_by(Catch.weight_kg.desc(), Catch.id.asc())
-        .limit(1)
     )
+
+
+def _record_query():
+    return _catch_projection().order_by(Catch.weight_kg.desc(), Catch.id.asc()).limit(1)
 
 
 def _record_from_row(row: Mapping) -> CatchRecord:
