@@ -29,8 +29,10 @@ PATH = "/api/v1/locations/7/forecast"
 def forecast_payload(now=NOW):
     weather = DailyWeather(20, 15, 25, 15, 180, 1000, 4)
     score = calculate_suitability(20, 15, 4)
-    days = tuple(FishingDay(WeatherDay(now.date() + timedelta(days=i), 24, 24, weather), score)
-                 for i in range(FORECAST_DAYS))
+    days = tuple(
+        FishingDay(WeatherDay(now.date() + timedelta(days=i), 24, 24, weather), score)
+        for i in range(FORECAST_DAYS)
+    )
     return serialize_forecast(FishingForecast(now, "UTC", days))
 
 
@@ -49,11 +51,19 @@ def api():
     return app.test_client(), app, locations, cache
 
 
-@pytest.mark.parametrize("state,job", [(WeatherCacheState.FRESH, None),
-    (WeatherCacheState.STALE, None), (WeatherCacheState.STALE, "job")])
+@pytest.mark.parametrize(
+    "state,job",
+    [
+        (WeatherCacheState.FRESH, None),
+        (WeatherCacheState.STALE, None),
+        (WeatherCacheState.STALE, "job"),
+    ],
+)
 def test_valid_forecast_response_is_200_and_preserves_scores(api, state, job):
     client, _, locations, cache = api
-    cache.reserve_refresh.return_value = WeatherCacheSnapshot(state, forecast_payload(), job)
+    cache.reserve_refresh.return_value = WeatherCacheSnapshot(
+        state, forecast_payload(), job
+    )
     response = client.get(PATH)
     assert response.status_code == 200
     assert response.json["status"] == state.value
@@ -62,7 +72,10 @@ def test_valid_forecast_response_is_200_and_preserves_scores(api, state, job):
     assert response.json["timezone"] == "UTC"
     assert len(response.json["days"]) == FORECAST_DAYS
     assert response.json["days"][0]["weather"]["wind_direction_deg"] == 180
-    assert response.json["days"][0]["suitability"]["score"] == calculate_suitability(20, 15, 4).score
+    assert (
+        response.json["days"][0]["suitability"]["score"]
+        == calculate_suitability(20, 15, 4).score
+    )
     assert response.headers["Cache-Control"] == "private, no-store"
     cache.reserve_refresh.assert_called_once_with(7, 3)
     assert locations.read.call_count == 2
@@ -70,18 +83,27 @@ def test_valid_forecast_response_is_200_and_preserves_scores(api, state, job):
 
 def test_pending_response_has_retry_after_only_for_active_job(api):
     client, _, _, cache = api
-    cache.reserve_refresh.return_value = WeatherCacheSnapshot(WeatherCacheState.PENDING, job_id="job")
+    cache.reserve_refresh.return_value = WeatherCacheSnapshot(
+        WeatherCacheState.PENDING, job_id="job"
+    )
     response = client.get(PATH)
     assert response.status_code == 202
-    assert response.json == {"status": "pending", "retry_after_seconds": FORECAST_RETRY_AFTER_SECONDS}
+    assert response.json == {
+        "status": "pending",
+        "retry_after_seconds": FORECAST_RETRY_AFTER_SECONDS,
+    }
     assert response.headers["Retry-After"] == str(FORECAST_RETRY_AFTER_SECONDS)
 
 
-@pytest.mark.parametrize("payload", [b"malformed", None, forecast_payload(NOW - timedelta(days=6))])
+@pytest.mark.parametrize(
+    "payload", [b"malformed", None, forecast_payload(NOW - timedelta(days=6))]
+)
 @pytest.mark.parametrize("job", [None, "job"])
 def test_invalid_or_past_forecast_is_never_presented_as_valid(api, payload, job):
     client, _, _, cache = api
-    cache.reserve_refresh.return_value = WeatherCacheSnapshot(WeatherCacheState.STALE, payload, job)
+    cache.reserve_refresh.return_value = WeatherCacheSnapshot(
+        WeatherCacheState.STALE, payload, job
+    )
     response = client.get(PATH)
     if job:
         assert response.status_code == 202
@@ -97,7 +119,8 @@ def test_invalid_or_past_forecast_is_never_presented_as_valid(api, payload, job)
 def test_past_days_are_removed_without_rewriting_fetched_at(api):
     client, _, _, cache = api
     cache.reserve_refresh.return_value = WeatherCacheSnapshot(
-        WeatherCacheState.STALE, forecast_payload(NOW - timedelta(days=1)))
+        WeatherCacheState.STALE, forecast_payload(NOW - timedelta(days=1))
+    )
     response = client.get(PATH)
     assert response.status_code == 200
     assert len(response.json["days"]) == FORECAST_DAYS - 1
@@ -126,11 +149,17 @@ def test_missing_location_authentication_and_sql_fail_before_scheduling(api):
     cache.reserve_refresh.assert_not_called()
 
 
-@pytest.mark.parametrize("current,expected", [(None, 404), (WeatherLocation(4, 45, 20.4), 200)])
-def test_concurrent_deletion_or_revision_change_discards_obsolete_forecast(api, current, expected):
+@pytest.mark.parametrize(
+    "current,expected", [(None, 404), (WeatherLocation(4, 45, 20.4), 200)]
+)
+def test_concurrent_deletion_or_revision_change_discards_obsolete_forecast(
+    api, current, expected
+):
     client, _, locations, cache = api
     locations.read.side_effect = [LOCATION, current]
-    cache.reserve_refresh.return_value = WeatherCacheSnapshot(WeatherCacheState.FRESH, forecast_payload())
+    cache.reserve_refresh.return_value = WeatherCacheSnapshot(
+        WeatherCacheState.FRESH, forecast_payload()
+    )
     response = client.get(PATH)
     assert response.status_code == expected
     if expected == 200:

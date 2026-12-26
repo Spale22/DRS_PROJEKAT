@@ -56,7 +56,9 @@ def test_delete_reports_whether_key_existed(redis_client, cache_key):
 
 
 def test_redis_uses_noeviction(redis_client):
-    assert redis_client.config_get("maxmemory-policy") == {"maxmemory-policy": "noeviction"}
+    assert redis_client.config_get("maxmemory-policy") == {
+        "maxmemory-policy": "noeviction"
+    }
 
 
 def test_report_pdf_storage_enforces_size_and_expires(redis_client):

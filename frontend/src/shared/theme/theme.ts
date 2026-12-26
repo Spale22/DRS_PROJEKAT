@@ -1,5 +1,5 @@
-import { createTheme, darken } from '@mui/material/styles'
-import { colors } from './colors'
+import { createTheme, darken } from "@mui/material/styles";
+import { colors } from "./colors";
 
 export const theme = createTheme({
   cssVariables: true,
@@ -23,4 +23,4 @@ export const theme = createTheme({
       secondary: colors.muted,
     },
   },
-})
+});

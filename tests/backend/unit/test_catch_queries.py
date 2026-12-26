@@ -25,31 +25,54 @@ def query_adapter():
     return SqlAlchemyCatchQueries(sessions), sessions, session
 
 
-@pytest.mark.parametrize("value,expected", [
-    (1, 1),
-    ("42", 42),
-    (2**64 - 1, 2**64 - 1),
-    (str(2**64 - 1), 2**64 - 1),
-])
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        (1, 1),
+        ("42", 42),
+        (2**64 - 1, 2**64 - 1),
+        (str(2**64 - 1), 2**64 - 1),
+    ],
+)
 def test_resource_ids_preserve_unsigned_bigint_precision(value, expected):
     assert parse_resource_id(value, "location_id") == expected
 
 
-@pytest.mark.parametrize("value", [
-    None, True, False, 0, -1, 2**64, str(2**64),
-    "", "0", "01", "+1", " 1", "1.0", "１２", "9" * 100, 1.0,
-])
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        True,
+        False,
+        0,
+        -1,
+        2**64,
+        str(2**64),
+        "",
+        "0",
+        "01",
+        "+1",
+        " 1",
+        "1.0",
+        "１２",
+        "9" * 100,
+        1.0,
+    ],
+)
 def test_invalid_resource_ids_are_rejected(value):
     with pytest.raises(ValidationError) as error:
         parse_resource_id(value, "location_id")
     assert set(error.value.fields) == {"location_id"}
 
 
-@pytest.mark.parametrize("method,field", [
-    ("get_record", "location_id"),
-    ("get_author_location_record", "author_id"),
-    ("counts_by_author_locations", "author_id"),
-])
+@pytest.mark.parametrize(
+    "method,field",
+    [
+        ("get_record", "location_id"),
+        ("get_author_location_record", "author_id"),
+        ("counts_by_author_locations", "author_id"),
+    ],
+)
 def test_invalid_id_does_not_open_database_session(query_adapter, method, field):
     queries, sessions, _ = query_adapter
     with pytest.raises(ValidationError) as error:
@@ -59,7 +82,9 @@ def test_invalid_id_does_not_open_database_session(query_adapter, method, field)
 
 
 @pytest.mark.parametrize("method", ["get_record", "get_author_location_record"])
-def test_record_maps_only_public_fields_and_preserves_decimal_precision(query_adapter, method):
+def test_record_maps_only_public_fields_and_preserves_decimal_precision(
+    query_adapter, method
+):
     queries, _, session = query_adapter
     row = {
         "id": 2**64 - 1,
@@ -78,11 +103,18 @@ def test_record_maps_only_public_fields_and_preserves_decimal_precision(query_ad
     session.execute.return_value.mappings.return_value.one_or_none.return_value = row
     result = getattr(queries, method)("7")
     assert result == CatchRecord(
-        id=str(2**64 - 1), location_id="7", location_name="Lake",
-        species_id="3", species_name="Carp", user_id=None,
-        fisher_first_name=None, fisher_last_name=None,
-        weight_kg=Decimal("2.345"), length_cm=Decimal("42.50"),
-        caught_on=date(2025, 6, 1), has_image=True,
+        id=str(2**64 - 1),
+        location_id="7",
+        location_name="Lake",
+        species_id="3",
+        species_name="Carp",
+        user_id=None,
+        fisher_first_name=None,
+        fisher_last_name=None,
+        weight_kg=Decimal("2.345"),
+        length_cm=Decimal("42.50"),
+        caught_on=date(2025, 6, 1),
+        has_image=True,
     )
     statement = session.execute.call_args.args[0]
     sql = str(statement.compile(dialect=mysql.dialect()))
@@ -92,17 +124,22 @@ def test_record_maps_only_public_fields_and_preserves_decimal_precision(query_ad
     assert "catch_images.content" not in sql
     assert "users.password_hash" not in sql
     assert "users.email" not in sql
-    predicate = "catches.location_id" if method == "get_record" else "locations.author_id"
+    predicate = (
+        "catches.location_id" if method == "get_record" else "locations.author_id"
+    )
     assert predicate in str(statement.whereclause)
     session.__exit__.assert_called_once()
     session.commit.assert_not_called()
 
 
-@pytest.mark.parametrize("method,args", [
-    ("get_record", (1,)),
-    ("get_author_location_record", (1,)),
-    ("most_caught_species", ()),
-])
+@pytest.mark.parametrize(
+    "method,args",
+    [
+        ("get_record", (1,)),
+        ("get_author_location_record", (1,)),
+        ("most_caught_species", ()),
+    ],
+)
 def test_missing_record_or_species_returns_none(query_adapter, method, args):
     queries, _, session = query_adapter
     session.execute.return_value.mappings.return_value.one_or_none.return_value = None
@@ -127,19 +164,27 @@ def test_aggregate_projections_convert_ids_and_counts(query_adapter):
     session.commit.assert_not_called()
 
 
-@pytest.mark.parametrize("method,args", [
-    ("get_record", (1,)),
-    ("get_author_location_record", (1,)),
-    ("count", ()),
-    ("counts_by_species", ()),
-    ("most_caught_species", ()),
-    ("counts_by_author_locations", (1,)),
-])
-@pytest.mark.parametrize("failure", [
-    OperationalError("private SQL", {}, RuntimeError("private connection details")),
-    TimeoutError("private database details"),
-])
-def test_database_failures_are_safe_and_release_session(query_adapter, method, args, failure):
+@pytest.mark.parametrize(
+    "method,args",
+    [
+        ("get_record", (1,)),
+        ("get_author_location_record", (1,)),
+        ("count", ()),
+        ("counts_by_species", ()),
+        ("most_caught_species", ()),
+        ("counts_by_author_locations", (1,)),
+    ],
+)
+@pytest.mark.parametrize(
+    "failure",
+    [
+        OperationalError("private SQL", {}, RuntimeError("private connection details")),
+        TimeoutError("private database details"),
+    ],
+)
+def test_database_failures_are_safe_and_release_session(
+    query_adapter, method, args, failure
+):
     queries, _, session = query_adapter
     session.execute.side_effect = failure
     with pytest.raises(Unavailable) as error:

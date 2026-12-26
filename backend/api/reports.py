@@ -50,7 +50,9 @@ def reports_blueprint(
         return Response(
             pdf,
             mimetype="application/pdf",
-            headers={"Content-Disposition": 'attachment; filename="izvestaj-o-ribolovu.pdf"'},
+            headers={
+                "Content-Disposition": 'attachment; filename="izvestaj-o-ribolovu.pdf"'
+            },
         )
 
     return blueprint

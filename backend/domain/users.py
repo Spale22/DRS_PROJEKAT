@@ -41,8 +41,12 @@ class RegistrationData:
         errors: dict[str, str] = {}
         cleaned: dict[str, str] = {}
         for name, limit in (
-            ("first_name", 100), ("last_name", 100), ("gender", 32),
-            ("country", 100), ("street", 150), ("street_number", 20),
+            ("first_name", 100),
+            ("last_name", 100),
+            ("gender", 32),
+            ("country", 100),
+            ("street", 150),
+            ("street_number", 20),
         ):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
@@ -61,9 +65,12 @@ class RegistrationData:
             errors["email"] = "Unesite ispravnu imejl adresu."
 
         if type(self.birth_date) is not date or self.birth_date > today:
-            errors["birth_date"] = "Unesite ispravan datum rođenja koji nije u budućnosti."
+            errors["birth_date"] = (
+                "Unesite ispravan datum rođenja koji nije u budućnosti."
+            )
         if (
-            not isinstance(self.password, str) or not self.password.strip()
+            not isinstance(self.password, str)
+            or not self.password.strip()
             or not 8 <= len(self.password) <= 128
         ):
             errors["password"] = "Lozinka mora imati od 8 do 128 znakova."

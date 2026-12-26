@@ -4,7 +4,11 @@ import pytest
 
 from backend.services.cache import CacheUnavailable
 from backend.services.weather_breaker import (
-    BreakerSnapshot, BreakerState, CircuitOpen, WeatherCircuitBreaker, WeatherProviderError,
+    BreakerSnapshot,
+    BreakerState,
+    CircuitOpen,
+    WeatherCircuitBreaker,
+    WeatherProviderError,
 )
 
 

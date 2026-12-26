@@ -25,7 +25,10 @@ TAGS = (
 
 def seed_catalogs(session: Session) -> None:
     for name in FISH_SPECIES:
-        if session.scalar(select(FishSpecies.id).where(FishSpecies.name == name)) is None:
+        if (
+            session.scalar(select(FishSpecies.id).where(FishSpecies.name == name))
+            is None
+        ):
             session.execute(insert(FishSpecies).values(name=name))
 
     for code, name in TAGS:

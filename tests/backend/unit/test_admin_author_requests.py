@@ -4,7 +4,11 @@ from unittest.mock import MagicMock
 import pytest
 
 from backend.services.admin_author_requests import (
-    AdminAuthorRequest, AdminAuthorRequestPage, AdminAuthorRequestService, Requester, validate_decision,
+    AdminAuthorRequest,
+    AdminAuthorRequestPage,
+    AdminAuthorRequestService,
+    Requester,
+    validate_decision,
 )
 from backend.services.authentication import CurrentUser, Unauthenticated
 from backend.services.errors import Conflict, Forbidden, Unavailable, ValidationError
@@ -14,8 +18,15 @@ from backend.services.ranking_cache import RankingChange
 
 
 ADMIN = CurrentUser("2", "admin", "admin-sid", 1)
-APPROVED = AdminAuthorRequest("91", "approved", None, datetime(2026, 12, 19), datetime(2026, 12, 19),
-                              Requester("42", "Ime", "Prezime", "user@example.test", "author"), "2")
+APPROVED = AdminAuthorRequest(
+    "91",
+    "approved",
+    None,
+    datetime(2026, 12, 19),
+    datetime(2026, 12, 19),
+    Requester("42", "Ime", "Prezime", "user@example.test", "author"),
+    "2",
+)
 
 
 def ports():
@@ -24,7 +35,12 @@ def ports():
     uow.requests.decide.return_value = APPROVED
     queue, invalidate = MagicMock(), MagicMock()
     queue.enqueue.return_value = "job-id"
-    return AdminAuthorRequestService(lambda: uow, queue, invalidate), uow, queue, invalidate
+    return (
+        AdminAuthorRequestService(lambda: uow, queue, invalidate),
+        uow,
+        queue,
+        invalidate,
+    )
 
 
 def test_approval_commits_before_email_and_invalidates_after_commit_and_close():
@@ -38,19 +54,26 @@ def test_approval_commits_before_email_and_invalidates_after_commit_and_close():
     assert result.request == APPROVED and result.email_queued is True
     assert order == ["commit", "enqueue", "close", "invalidate"]
     uow.requests.decide.assert_called_once_with(ADMIN, "91", "approved", None)
-    queue.enqueue.assert_called_once_with(QueueName.EMAILS, EmailKind.ROLE_DECISION.value, 91)
+    queue.enqueue.assert_called_once_with(
+        QueueName.EMAILS, EmailKind.ROLE_DECISION.value, 91
+    )
     invalidate.assert_called_once_with(RankingChange.AUTHOR_PROFILE)
 
 
 def test_rejection_normalizes_reason_and_does_not_invalidate_ranking():
     service, uow, queue, invalidate = ports()
     service.decide(ADMIN, "91", "rejected", "  Dopunite profil. \n")
-    uow.requests.decide.assert_called_once_with(ADMIN, "91", "rejected", "Dopunite profil.")
+    uow.requests.decide.assert_called_once_with(
+        ADMIN, "91", "rejected", "Dopunite profil."
+    )
     queue.enqueue.assert_called_once()
     invalidate.assert_not_called()
 
 
-@pytest.mark.parametrize("error", [Conflict("already decided"), Unauthenticated(), Unavailable("SQL unavailable")])
+@pytest.mark.parametrize(
+    "error",
+    [Conflict("already decided"), Unauthenticated(), Unavailable("SQL unavailable")],
+)
 def test_no_email_or_invalidation_when_sql_write_fails(error):
     service, uow, queue, invalidate = ports()
     uow.requests.decide.side_effect = error
@@ -92,11 +115,22 @@ def test_non_admin_never_enters_transaction(role):
     queue.enqueue.assert_not_called()
 
 
-@pytest.mark.parametrize("decision,reason", [
-    ("pending", None), ("APPROVED", None), (None, None), (True, None),
-    ("rejected", None), ("rejected", ""), ("rejected", " \n\t"), ("rejected", "x" * 1001),
-    ("rejected", 7), ("approved", "reason"), ("approved", ""),
-])
+@pytest.mark.parametrize(
+    "decision,reason",
+    [
+        ("pending", None),
+        ("APPROVED", None),
+        (None, None),
+        (True, None),
+        ("rejected", None),
+        ("rejected", ""),
+        ("rejected", " \n\t"),
+        ("rejected", "x" * 1001),
+        ("rejected", 7),
+        ("approved", "reason"),
+        ("approved", ""),
+    ],
+)
 def test_invalid_decision_rejected_before_database(decision, reason):
     service, uow, _, _ = ports()
     with pytest.raises(ValidationError):
@@ -116,7 +150,9 @@ def test_maximum_reason_and_admin_history():
     queue.enqueue.assert_not_called()
 
 
-@pytest.mark.parametrize("status,page,page_size", [("all", 1, 10), ("pending", 0, 10), ("pending", 1, 51)])
+@pytest.mark.parametrize(
+    "status,page,page_size", [("all", 1, 10), ("pending", 0, 10), ("pending", 1, 51)]
+)
 def test_admin_list_input_is_validated_before_database(status, page, page_size):
     service, uow, _, _ = ports()
     with pytest.raises(ValidationError):

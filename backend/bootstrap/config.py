@@ -13,7 +13,9 @@ from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
 
 from backend.infra.weather.open_meteo import (
-    CONNECT_TIMEOUT, READ_TIMEOUT, RESPONSE_BUDGET_SECONDS,
+    CONNECT_TIMEOUT,
+    READ_TIMEOUT,
+    RESPONSE_BUDGET_SECONDS,
 )
 from backend.services.job_queue import QueueName
 from backend.services.media import MAX_IMAGE_BYTES
@@ -32,10 +34,15 @@ RQ_DEQUEUE_TIMEOUT = 2
 RQ_WORKER_TTL = 120
 RQ_CHILD_CLEANUP_WAIT = 0.5
 RQ_CHILD_CLEANUP_MARGIN = 2
-MAX_REQUEST_BYTES = MAX_IMAGE_BYTES + 1024 * 1024  # Allow multipart envelope and metadata.
+MAX_REQUEST_BYTES = (
+    MAX_IMAGE_BYTES + 1024 * 1024
+)  # Allow multipart envelope and metadata.
 RANKING_TTL_SECONDS = 300
 DEFAULT_REPORT_FONT_PATH = (
-    Path(__file__).resolve().parents[1] / "assets" / "fonts" / "LiberationSans-Regular.ttf"
+    Path(__file__).resolve().parents[1]
+    / "assets"
+    / "fonts"
+    / "LiberationSans-Regular.ttf"
 )
 
 
@@ -48,7 +55,9 @@ def database_url(value: Optional[str] = None) -> URL:
     except (ArgumentError, ValueError):
         raise ValueError("Set DATABASE_URL to a valid MySQL Connector URL.") from None
     if url.drivername != "mysql+mysqlconnector" or not url.database:
-        raise ValueError("DATABASE_URL must use mysql+mysqlconnector and name a database.")
+        raise ValueError(
+            "DATABASE_URL must use mysql+mysqlconnector and name a database."
+        )
     return url
 
 
@@ -110,9 +119,15 @@ class QueuePolicy:
         prefix = f"RQ_{queue.name}"
         policy = cls(
             waiting_ttl=_positive_int(f"{prefix}_WAITING_TTL", defaults.waiting_ttl),
-            child_timeout=_positive_int(f"{prefix}_CHILD_TIMEOUT", defaults.child_timeout),
-            execution_timeout=_positive_int(f"{prefix}_EXECUTION_TIMEOUT", defaults.execution_timeout),
-            waiting_limit=_positive_int(f"{prefix}_WAITING_LIMIT", defaults.waiting_limit),
+            child_timeout=_positive_int(
+                f"{prefix}_CHILD_TIMEOUT", defaults.child_timeout
+            ),
+            execution_timeout=_positive_int(
+                f"{prefix}_EXECUTION_TIMEOUT", defaults.execution_timeout
+            ),
+            waiting_limit=_positive_int(
+                f"{prefix}_WAITING_LIMIT", defaults.waiting_limit
+            ),
         )
         if policy.execution_timeout - policy.child_timeout < RQ_CHILD_CLEANUP_MARGIN:
             raise ValueError(
@@ -140,7 +155,9 @@ class JobSettings:
             weather=QueuePolicy.from_env(QueueName.WEATHER, cls.weather),
             reports=QueuePolicy.from_env(QueueName.REPORTS, cls.reports),
             status_ttl=_positive_int("RQ_STATUS_TTL", cls.status_ttl),
-            failure_callback_timeout=_positive_int("RQ_FAILURE_CALLBACK_TIMEOUT", cls.failure_callback_timeout),
+            failure_callback_timeout=_positive_int(
+                "RQ_FAILURE_CALLBACK_TIMEOUT", cls.failure_callback_timeout
+            ),
         )
 
 
@@ -189,7 +206,9 @@ class RedisSettings:
         except ValueError:
             valid = False
         if not valid:
-            raise ValueError("Set REDIS_URL to a valid redis:// or rediss:// URL without options.")
+            raise ValueError(
+                "Set REDIS_URL to a valid redis:// or rediss:// URL without options."
+            )
         for timeout in (self.connect_timeout, self.socket_timeout):
             if not math.isfinite(timeout) or timeout <= 0:
                 raise ValueError("Redis timeouts must be positive numbers of seconds.")
@@ -198,8 +217,12 @@ class RedisSettings:
     def from_env(cls) -> "RedisSettings":
         return cls(
             url=os.environ.get("REDIS_URL", ""),
-            connect_timeout=_positive_seconds("REDIS_CONNECT_TIMEOUT", cls.connect_timeout),
-            socket_timeout=_positive_seconds("REDIS_SOCKET_TIMEOUT", cls.socket_timeout),
+            connect_timeout=_positive_seconds(
+                "REDIS_CONNECT_TIMEOUT", cls.connect_timeout
+            ),
+            socket_timeout=_positive_seconds(
+                "REDIS_SOCKET_TIMEOUT", cls.socket_timeout
+            ),
         )
 
 
@@ -223,19 +246,44 @@ class WebSocketSettings:
     def from_env(cls) -> "WebSocketSettings":
         settings = cls(
             queue_size=_positive_int("WS_QUEUE_SIZE", cls.queue_size),
-            auth_check_interval_seconds=_positive_seconds("WS_AUTH_CHECK_INTERVAL", cls.auth_check_interval_seconds),
-            receive_timeout_seconds=_positive_seconds("WS_RECEIVE_TIMEOUT", cls.receive_timeout_seconds),
-            write_timeout_seconds=_positive_seconds("WS_WRITE_TIMEOUT", cls.write_timeout_seconds),
-            ping_interval_seconds=_positive_seconds("WS_PING_INTERVAL", cls.ping_interval_seconds),
-            redis_poll_interval_seconds=_positive_seconds("WS_REDIS_POLL_INTERVAL", cls.redis_poll_interval_seconds),
-            redis_heartbeat_interval_seconds=_positive_seconds("WS_REDIS_HEARTBEAT_INTERVAL", cls.redis_heartbeat_interval_seconds),
-            redis_response_timeout_seconds=_positive_seconds("WS_REDIS_RESPONSE_TIMEOUT", cls.redis_response_timeout_seconds),
-            redis_reconnect_initial_seconds=_positive_seconds("WS_REDIS_RECONNECT_INITIAL", cls.redis_reconnect_initial_seconds),
-            redis_reconnect_max_seconds=_positive_seconds("WS_REDIS_RECONNECT_MAX", cls.redis_reconnect_max_seconds),
-            redis_shutdown_timeout_seconds=_positive_seconds("WS_REDIS_SHUTDOWN_TIMEOUT", cls.redis_shutdown_timeout_seconds),
+            auth_check_interval_seconds=_positive_seconds(
+                "WS_AUTH_CHECK_INTERVAL", cls.auth_check_interval_seconds
+            ),
+            receive_timeout_seconds=_positive_seconds(
+                "WS_RECEIVE_TIMEOUT", cls.receive_timeout_seconds
+            ),
+            write_timeout_seconds=_positive_seconds(
+                "WS_WRITE_TIMEOUT", cls.write_timeout_seconds
+            ),
+            ping_interval_seconds=_positive_seconds(
+                "WS_PING_INTERVAL", cls.ping_interval_seconds
+            ),
+            redis_poll_interval_seconds=_positive_seconds(
+                "WS_REDIS_POLL_INTERVAL", cls.redis_poll_interval_seconds
+            ),
+            redis_heartbeat_interval_seconds=_positive_seconds(
+                "WS_REDIS_HEARTBEAT_INTERVAL", cls.redis_heartbeat_interval_seconds
+            ),
+            redis_response_timeout_seconds=_positive_seconds(
+                "WS_REDIS_RESPONSE_TIMEOUT", cls.redis_response_timeout_seconds
+            ),
+            redis_reconnect_initial_seconds=_positive_seconds(
+                "WS_REDIS_RECONNECT_INITIAL", cls.redis_reconnect_initial_seconds
+            ),
+            redis_reconnect_max_seconds=_positive_seconds(
+                "WS_REDIS_RECONNECT_MAX", cls.redis_reconnect_max_seconds
+            ),
+            redis_shutdown_timeout_seconds=_positive_seconds(
+                "WS_REDIS_SHUTDOWN_TIMEOUT", cls.redis_shutdown_timeout_seconds
+            ),
         )
-        if settings.redis_reconnect_initial_seconds > settings.redis_reconnect_max_seconds:
-            raise ValueError("WS_REDIS_RECONNECT_INITIAL must not exceed WS_REDIS_RECONNECT_MAX.")
+        if (
+            settings.redis_reconnect_initial_seconds
+            > settings.redis_reconnect_max_seconds
+        ):
+            raise ValueError(
+                "WS_REDIS_RECONNECT_INITIAL must not exceed WS_REDIS_RECONNECT_MAX."
+            )
         return settings
 
 
@@ -263,29 +311,61 @@ class WeatherSettings:
             ("WEATHER_READ_TIMEOUT", self.read_timeout),
         ):
             if not 0 < timeout <= RESPONSE_BUDGET_SECONDS:
-                raise ValueError(f"{name} must be between 0 and {RESPONSE_BUDGET_SECONDS} seconds, excluding 0.")
-        if not 0 < self.cache.fresh_ttl_seconds < self.cache.last_good_ttl_seconds <= 2**31 - 1:
-            raise ValueError("Weather TTLs must satisfy 0 < WEATHER_FRESH_TTL < WEATHER_STALE_TTL <= 2147483647.")
-        if not 0 < self.failure_threshold <= 2**31 - 1 or not 0 < self.open_seconds <= 2**31 - 1:
-            raise ValueError("BREAKER_FAILURE_THRESHOLD and BREAKER_OPEN_SECONDS must be positive 32-bit integers.")
+                raise ValueError(
+                    f"{name} must be between 0 and {RESPONSE_BUDGET_SECONDS} seconds, excluding 0."
+                )
+        if (
+            not 0
+            < self.cache.fresh_ttl_seconds
+            < self.cache.last_good_ttl_seconds
+            <= 2**31 - 1
+        ):
+            raise ValueError(
+                "Weather TTLs must satisfy 0 < WEATHER_FRESH_TTL < WEATHER_STALE_TTL <= 2147483647."
+            )
+        if (
+            not 0 < self.failure_threshold <= 2**31 - 1
+            or not 0 < self.open_seconds <= 2**31 - 1
+        ):
+            raise ValueError(
+                "BREAKER_FAILURE_THRESHOLD and BREAKER_OPEN_SECONDS must be positive 32-bit integers."
+            )
         if not 0 < self.cache.min_enqueue_lease_seconds < self.cache.lock_ttl_seconds:
-            raise ValueError("WEATHER_MIN_ENQUEUE_LEASE must be shorter than WEATHER_LOCK_TTL.")
+            raise ValueError(
+                "WEATHER_MIN_ENQUEUE_LEASE must be shorter than WEATHER_LOCK_TTL."
+            )
 
     @classmethod
     def from_env(cls) -> "WeatherSettings":
         defaults = cls.cache
         return cls(
-            connect_timeout=_positive_seconds("WEATHER_CONNECT_TIMEOUT", cls.connect_timeout),
+            connect_timeout=_positive_seconds(
+                "WEATHER_CONNECT_TIMEOUT", cls.connect_timeout
+            ),
             read_timeout=_positive_seconds("WEATHER_READ_TIMEOUT", cls.read_timeout),
-            failure_threshold=_positive_int("BREAKER_FAILURE_THRESHOLD", cls.failure_threshold),
+            failure_threshold=_positive_int(
+                "BREAKER_FAILURE_THRESHOLD", cls.failure_threshold
+            ),
             open_seconds=_positive_int("BREAKER_OPEN_SECONDS", cls.open_seconds),
             cache=WeatherCachePolicy(
-                fresh_ttl_seconds=_positive_int("WEATHER_FRESH_TTL", defaults.fresh_ttl_seconds),
-                last_good_ttl_seconds=_positive_int("WEATHER_STALE_TTL", defaults.last_good_ttl_seconds),
-                job_pointer_ttl_seconds=_positive_int("WEATHER_JOB_POINTER_TTL", defaults.job_pointer_ttl_seconds),
-                lock_ttl_seconds=_positive_int("WEATHER_LOCK_TTL", defaults.lock_ttl_seconds),
-                retry_cooldown_seconds=_positive_int("WEATHER_RETRY_COOLDOWN", defaults.retry_cooldown_seconds),
-                min_enqueue_lease_seconds=_positive_int("WEATHER_MIN_ENQUEUE_LEASE", defaults.min_enqueue_lease_seconds),
+                fresh_ttl_seconds=_positive_int(
+                    "WEATHER_FRESH_TTL", defaults.fresh_ttl_seconds
+                ),
+                last_good_ttl_seconds=_positive_int(
+                    "WEATHER_STALE_TTL", defaults.last_good_ttl_seconds
+                ),
+                job_pointer_ttl_seconds=_positive_int(
+                    "WEATHER_JOB_POINTER_TTL", defaults.job_pointer_ttl_seconds
+                ),
+                lock_ttl_seconds=_positive_int(
+                    "WEATHER_LOCK_TTL", defaults.lock_ttl_seconds
+                ),
+                retry_cooldown_seconds=_positive_int(
+                    "WEATHER_RETRY_COOLDOWN", defaults.retry_cooldown_seconds
+                ),
+                min_enqueue_lease_seconds=_positive_int(
+                    "WEATHER_MIN_ENQUEUE_LEASE", defaults.min_enqueue_lease_seconds
+                ),
             ),
         )
 
@@ -297,8 +377,11 @@ class AuthSettings:
     trusted_proxy_cidrs: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        if (not isinstance(self.secret_key, str) or not self.secret_key.strip()
-                or len(self.secret_key.encode("utf-8")) < 32):
+        if (
+            not isinstance(self.secret_key, str)
+            or not self.secret_key.strip()
+            or len(self.secret_key.encode("utf-8")) < 32
+        ):
             raise ValueError("JWT_SECRET_KEY must contain at least 32 bytes.")
         if type(self.cookie_secure) is not bool:
             raise ValueError("JWT_COOKIE_SECURE must be true or false.")
@@ -306,7 +389,9 @@ class AuthSettings:
             for value in self.trusted_proxy_cidrs:
                 ip_network(value, strict=False)
         except (ValueError, TypeError):
-            raise ValueError("AUTH_TRUSTED_PROXY_CIDRS must contain valid IP networks.") from None
+            raise ValueError(
+                "AUTH_TRUSTED_PROXY_CIDRS must contain valid IP networks."
+            ) from None
 
     @classmethod
     def from_env(cls) -> "AuthSettings":
@@ -314,7 +399,8 @@ class AuthSettings:
         if secure not in ("true", "false"):
             raise ValueError("JWT_COOKIE_SECURE must be true or false.")
         proxies = tuple(
-            value.strip() for value in os.environ.get("AUTH_TRUSTED_PROXY_CIDRS", "").split(",")
+            value.strip()
+            for value in os.environ.get("AUTH_TRUSTED_PROXY_CIDRS", "").split(",")
             if value.strip()
         )
         return cls(os.environ.get("JWT_SECRET_KEY", ""), secure == "true", proxies)
@@ -338,7 +424,9 @@ class Settings:
 
     def __post_init__(self) -> None:
         if not 1 <= self.ws_max_connections < self.gunicorn_threads:
-            raise ValueError("WS_MAX_CONNECTIONS must be positive and less than GUNICORN_THREADS.")
+            raise ValueError(
+                "WS_MAX_CONNECTIONS must be positive and less than GUNICORN_THREADS."
+            )
         for origin in self.allowed_origins:
             try:
                 parsed = urlsplit(origin)
@@ -361,18 +449,27 @@ class Settings:
         if not isinstance(log_level, int):
             raise ValueError("Set LOG_LEVEL to a valid logging level.")
         origins = tuple(
-            origin.strip() for origin in os.environ.get("ALLOWED_ORIGINS", "").split(",") if origin.strip()
+            origin.strip()
+            for origin in os.environ.get("ALLOWED_ORIGINS", "").split(",")
+            if origin.strip()
         )
         # Worker and seed also use these common settings, without JWT signing.
         # create_app loads/validates AuthSettings when composing the HTTP API.
         return cls(
-            url, RedisSettings.from_env(), log_level, origins,
+            url,
+            RedisSettings.from_env(),
+            log_level,
+            origins,
             _positive_int("WS_MAX_CONNECTIONS", cls.ws_max_connections),
             websocket=WebSocketSettings.from_env(),
-            report_font_path=Path(os.environ.get("REPORT_FONT_PATH") or DEFAULT_REPORT_FONT_PATH),
+            report_font_path=Path(
+                os.environ.get("REPORT_FONT_PATH") or DEFAULT_REPORT_FONT_PATH
+            ),
             weather=WeatherSettings.from_env(),
             database=DatabaseSettings.from_env(),
             jobs=JobSettings.from_env(),
             gunicorn_threads=gunicorn_threads(),
-            ranking_ttl_seconds=_positive_int("RANKING_CACHE_TTL", cls.ranking_ttl_seconds),
+            ranking_ttl_seconds=_positive_int(
+                "RANKING_CACHE_TTL", cls.ranking_ttl_seconds
+            ),
         )

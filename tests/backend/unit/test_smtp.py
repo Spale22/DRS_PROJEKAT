@@ -36,11 +36,18 @@ class SmtpMailSenderTests(unittest.TestCase):
         self.addCleanup(smtp_env.stop)
 
     def test_explicit_adapter_inputs_ignore_deployment_settings(self, smtp):
-        with patch.dict(os.environ, {"APP_ENV": "production", "SMTP_TIMEOUT": "invalid"}):
+        with patch.dict(
+            os.environ, {"APP_ENV": "production", "SMTP_TIMEOUT": "invalid"}
+        ):
             sender = SmtpMailSender(
-                host="smtp.example.test", port=587, security="starttls",
-                username=SMTP_USERNAME, password=SMTP_PASSWORD,
-                sender=SMTP_USERNAME, timeout=3, delivery_inbox="test@example.test",
+                host="smtp.example.test",
+                port=587,
+                security="starttls",
+                username=SMTP_USERNAME,
+                password=SMTP_PASSWORD,
+                sender=SMTP_USERNAME,
+                timeout=3,
+                delivery_inbox="test@example.test",
             )
             sender.send(RECIPIENT, "Test", "Test message")
 
@@ -76,9 +83,13 @@ class SmtpMailSenderTests(unittest.TestCase):
             build_mail_sender().send(recipient, "New comment", "Comment text")
 
         delivery = smtp.return_value.send_message.call_args
-        self.assertEqual(delivery.kwargs, {
-            "from_addr": SMTP_USERNAME, "to_addrs": [DEMO_MAIL["DEMO_EMAIL_INBOX"]],
-        })
+        self.assertEqual(
+            delivery.kwargs,
+            {
+                "from_addr": SMTP_USERNAME,
+                "to_addrs": [DEMO_MAIL["DEMO_EMAIL_INBOX"]],
+            },
+        )
         message = delivery.args[0]
         self.assertEqual(message["From"], SMTP_USERNAME)
         self.assertEqual(message["To"], recipient)
@@ -90,16 +101,27 @@ class SmtpMailSenderTests(unittest.TestCase):
             sender = build_mail_sender()
             for recipient in (RECIPIENT, "author1+personal@example.test"):
                 sender.send(recipient, "Test", "Test message")
-                self.assertEqual(smtp.return_value.send_message.call_args.kwargs["to_addrs"], [DEMO_MAIL["DEMO_EMAIL_INBOX"]])
+                self.assertEqual(
+                    smtp.return_value.send_message.call_args.kwargs["to_addrs"],
+                    [DEMO_MAIL["DEMO_EMAIL_INBOX"]],
+                )
 
     def test_demo_redirect_is_off_in_production_or_without_opt_in(self, smtp):
         recipient = "author1@demo.example.test"
         for override in (
-            {"APP_ENV": "production"}, {"DEMO_SEED": "false"}, {"DEMO_EMAIL_INBOX": ""},
+            {"APP_ENV": "production"},
+            {"DEMO_SEED": "false"},
+            {"DEMO_EMAIL_INBOX": ""},
         ):
-            with self.subTest(override=override), patch.dict(os.environ, {**DEMO_MAIL, **override}):
+            with (
+                self.subTest(override=override),
+                patch.dict(os.environ, {**DEMO_MAIL, **override}),
+            ):
                 build_mail_sender().send(recipient, "Test", "Test message")
-                self.assertEqual(smtp.return_value.send_message.call_args.kwargs["to_addrs"], [recipient])
+                self.assertEqual(
+                    smtp.return_value.send_message.call_args.kwargs["to_addrs"],
+                    [recipient],
+                )
 
     def test_reports_authentication_failure_without_server_response_text(self, smtp):
         connection = smtp.return_value

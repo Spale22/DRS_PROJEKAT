@@ -6,7 +6,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.infra.persistence.models import User
-from backend.infra.persistence.profile import SqlAlchemyProfileUsers, SqlAlchemyProfileUnitOfWork, profile_errors
+from backend.infra.persistence.profile import (
+    SqlAlchemyProfileUsers,
+    SqlAlchemyProfileUnitOfWork,
+    profile_errors,
+)
 from backend.services.errors import NotFound
 from backend.services.profile_images import ProfileImages
 
@@ -14,7 +18,9 @@ from backend.services.profile_images import ProfileImages
 class SqlAlchemyProfileImageUsers(SqlAlchemyProfileUsers):
     def role_of(self, user_id: str) -> str:
         with profile_errors():
-            role = self._session.scalar(select(User.role).where(User.id == int(user_id)))
+            role = self._session.scalar(
+                select(User.role).where(User.id == int(user_id))
+            )
         if role is None:
             raise NotFound("Korisnik nije pronađen.")
         return role

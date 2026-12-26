@@ -25,11 +25,22 @@ class ProfileImage:
     height: int
 
     def __post_init__(self):
-        if not isinstance(self.content, bytes) or not 0 < len(self.content) <= MAX_IMAGE_BYTES:
-            raise ValidationError("Slika mora imati najviše 5 MiB.", {"image": "Neispravna veličina slike."})
-        if self.mime_type not in IMAGE_TYPES or any(type(size) is not int or not 0 < size <= 4096
-                                                   for size in (self.width, self.height)):
-            raise ValidationError("Slika nije ispravna.", {"image": "Dozvoljeni su JPEG, PNG i WebP do 4096 × 4096 piksela."})
+        if (
+            not isinstance(self.content, bytes)
+            or not 0 < len(self.content) <= MAX_IMAGE_BYTES
+        ):
+            raise ValidationError(
+                "Slika mora imati najviše 5 MiB.",
+                {"image": "Neispravna veličina slike."},
+            )
+        if self.mime_type not in IMAGE_TYPES or any(
+            type(size) is not int or not 0 < size <= 4096
+            for size in (self.width, self.height)
+        ):
+            raise ValidationError(
+                "Slika nije ispravna.",
+                {"image": "Dozvoljeni su JPEG, PNG i WebP do 4096 × 4096 piksela."},
+            )
 
 
 class ProfileImageUsers(ProfileUsers, Protocol):
@@ -59,18 +70,25 @@ class ProfileImageUnitOfWork(UnitOfWork, Protocol):
 
 
 class ProfileImageService:
-    def __init__(self, uow_factory: Optional[Callable[[], ProfileImageUnitOfWork]] = None,
-                 prepare: Optional[Callable[[bytes], ProfileImage]] = None,
-                 invalidate: Optional[Callable[[RankingChange], bool]] = None):
+    def __init__(
+        self,
+        uow_factory: Optional[Callable[[], ProfileImageUnitOfWork]] = None,
+        prepare: Optional[Callable[[bytes], ProfileImage]] = None,
+        invalidate: Optional[Callable[[RankingChange], bool]] = None,
+    ):
         if (uow_factory is None) != (prepare is None):
-            raise ValueError("Provide both B's image validation and transaction-bound storage.")
+            raise ValueError(
+                "Provide both B's image validation and transaction-bound storage."
+            )
         self._uow_factory = uow_factory
         self._prepare = prepare
         self._invalidate = invalidate
 
     def _factory(self) -> Callable[[], ProfileImageUnitOfWork]:
         if self._uow_factory is None:
-            raise Unavailable("Profilna slika trenutno nije dostupna. Pokušajte kasnije.")
+            raise Unavailable(
+                "Profilna slika trenutno nije dostupna. Pokušajte kasnije."
+            )
         return self._uow_factory
 
     @staticmethod
@@ -79,7 +97,10 @@ class ProfileImageService:
             raise Forbidden("Nemate dozvolu za izmenu profilne slike.")
 
     def read(self, actor: CurrentUser, user_id: str) -> ProfileImage:
-        if not re.fullmatch(r"[1-9][0-9]{0,19}", user_id) or int(user_id) > 18446744073709551615:
+        if (
+            not re.fullmatch(r"[1-9][0-9]{0,19}", user_id)
+            or int(user_id) > 18446744073709551615
+        ):
             raise NotFound("Slika nije pronađena.")
         factory = self._factory()
         with factory() as uow:
@@ -96,7 +117,10 @@ class ProfileImageService:
     def store(self, actor: CurrentUser, content: bytes) -> None:
         self._writer(actor)
         if not content or len(content) > MAX_IMAGE_BYTES:
-            raise ValidationError("Slika mora imati najviše 5 MiB.", {"image": "Izaberite sliku do 5 MiB."})
+            raise ValidationError(
+                "Slika mora imati najviše 5 MiB.",
+                {"image": "Izaberite sliku do 5 MiB."},
+            )
         factory = self._factory()
         # B decodes/re-encodes and strips metadata before the short SQL transaction.
         assert self._prepare is not None

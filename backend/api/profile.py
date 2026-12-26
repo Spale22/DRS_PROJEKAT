@@ -30,7 +30,9 @@ def profile_json(profile):
     return result
 
 
-def profile_blueprint(service: ProfileService, allowed_origins: tuple[str, ...]) -> Blueprint:
+def profile_blueprint(
+    service: ProfileService, allowed_origins: tuple[str, ...]
+) -> Blueprint:
     blueprint = Blueprint("profile", __name__)
 
     @blueprint.after_request
@@ -52,11 +54,16 @@ def profile_blueprint(service: ProfileService, allowed_origins: tuple[str, ...])
         changes = ProfileSchema().load(request.get_json())
         if "birth_date" in changes:
             try:
-                if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", changes["birth_date"]):
+                if not re.fullmatch(
+                    r"[0-9]{4}-[0-9]{2}-[0-9]{2}", changes["birth_date"]
+                ):
                     raise ValueError
                 changes["birth_date"] = date.fromisoformat(changes["birth_date"])
             except ValueError:
-                raise ValidationError("Podaci profila nisu ispravni.", {"birth_date": "Unesite ispravan datum YYYY-MM-DD."}) from None
+                raise ValidationError(
+                    "Podaci profila nisu ispravni.",
+                    {"birth_date": "Unesite ispravan datum YYYY-MM-DD."},
+                ) from None
         return jsonify(user=profile_json(service.update(actor, changes)))
 
     return blueprint

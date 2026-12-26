@@ -122,9 +122,7 @@ class SqlAlchemyLocations:
                 Follow.user_id == user_id,
             )
         )
-        image_exists = exists(
-            select(1).where(LocationImage.owner_id == Location.id)
-        )
+        image_exists = exists(select(1).where(LocationImage.owner_id == Location.id))
         return (
             select(
                 Location,
@@ -140,7 +138,10 @@ class SqlAlchemyLocations:
                 viewer_follow,
             )
             .select_from(Location)
-            .outerjoin(User, (User.id == Location.author_id) & (User.role == UserRole.AUTHOR.value))
+            .outerjoin(
+                User,
+                (User.id == Location.author_id) & (User.role == UserRole.AUTHOR.value),
+            )
             .outerjoin(ratings, ratings.c.location_id == Location.id)
             .outerjoin(favorites, favorites.c.location_id == Location.id)
             .outerjoin(comments, comments.c.location_id == Location.id)
@@ -155,7 +156,9 @@ class SqlAlchemyLocations:
         location = row[0]
         species = tuple(
             CatalogItem(id=str(item.id), name=item.name)
-            for item in sorted(location.target_species, key=lambda value: (value.name, value.id))
+            for item in sorted(
+                location.target_species, key=lambda value: (value.name, value.id)
+            )
         )
         tags = tuple(
             CatalogItem(id=str(item.id), name=item.name, code=item.code)
@@ -166,7 +169,9 @@ class SqlAlchemyLocations:
             author_name = f"{row[1]} {row[2]}"
         return LocationSummary(
             id=str(location.id),
-            author_id=str(location.author_id) if location.author_id is not None else None,
+            author_id=str(location.author_id)
+            if location.author_id is not None
+            else None,
             author_name=author_name,
             name=location.name,
             latitude=location.latitude,
@@ -206,7 +211,10 @@ class SqlAlchemyLocations:
                     Location.water_type.ilike(pattern),
                     Location.id.in_(
                         select(LocationTargetSpecies.location_id)
-                        .join(FishSpecies, FishSpecies.id == LocationTargetSpecies.species_id)
+                        .join(
+                            FishSpecies,
+                            FishSpecies.id == LocationTargetSpecies.species_id,
+                        )
                         .where(FishSpecies.name.ilike(pattern))
                     ),
                 )
@@ -224,14 +232,10 @@ class SqlAlchemyLocations:
         search: Optional[str],
         water_type: Optional[str],
     ) -> LocationPage:
-        base = self._filters(
-            select(Location.id), search=search, water_type=water_type
-        )
+        base = self._filters(select(Location.id), search=search, water_type=water_type)
         with location_persistence_errors():
             total = int(
-                self._session.scalar(
-                    select(func.count()).select_from(base.subquery())
-                )
+                self._session.scalar(select(func.count()).select_from(base.subquery()))
                 or 0
             )
             statement = self._filters(
@@ -242,7 +246,9 @@ class SqlAlchemyLocations:
                 .offset((page - 1) * page_size)
                 .limit(page_size)
             ).all()
-        return LocationPage(tuple(self._summary(row) for row in rows), page, page_size, total)
+        return LocationPage(
+            tuple(self._summary(row) for row in rows), page, page_size, total
+        )
 
     def popular_location_ids(self) -> list[str]:
         ratings, favorites = self._ranking_aggregates()
@@ -275,42 +281,81 @@ class SqlAlchemyLocations:
         return [locations[value] for value in location_ids if value in locations]
 
     def favorites(
-        self, user_id: int, *, page: int, page_size: int,
-        search: Optional[str], water_type: Optional[str],
+        self,
+        user_id: int,
+        *,
+        page: int,
+        page_size: int,
+        search: Optional[str],
+        water_type: Optional[str],
     ) -> LocationPage:
         return self._saved_locations(
-            Favorite, user_id, page=page, page_size=page_size, search=search, water_type=water_type
+            Favorite,
+            user_id,
+            page=page,
+            page_size=page_size,
+            search=search,
+            water_type=water_type,
         )
 
     def followed_locations(
-        self, user_id: int, *, page: int, page_size: int,
-        search: Optional[str], water_type: Optional[str],
+        self,
+        user_id: int,
+        *,
+        page: int,
+        page_size: int,
+        search: Optional[str],
+        water_type: Optional[str],
     ) -> LocationPage:
         return self._saved_locations(
-            Follow, user_id, page=page, page_size=page_size, search=search, water_type=water_type
+            Follow,
+            user_id,
+            page=page,
+            page_size=page_size,
+            search=search,
+            water_type=water_type,
         )
 
     def _saved_locations(
-        self, model: type[Favorite] | type[Follow], user_id: int, *, page: int, page_size: int,
-        search: Optional[str], water_type: Optional[str],
+        self,
+        model: type[Favorite] | type[Follow],
+        user_id: int,
+        *,
+        page: int,
+        page_size: int,
+        search: Optional[str],
+        water_type: Optional[str],
     ) -> LocationPage:
         saved_ids = select(model.location_id).where(model.user_id == user_id).subquery()
         with location_persistence_errors():
             matching_ids = self._filters(
-                select(Location.id).join(saved_ids, saved_ids.c.location_id == Location.id),
-                search=search, water_type=water_type,
+                select(Location.id).join(
+                    saved_ids, saved_ids.c.location_id == Location.id
+                ),
+                search=search,
+                water_type=water_type,
             )
-            total = int(self._session.scalar(select(func.count()).select_from(matching_ids.subquery())) or 0)
+            total = int(
+                self._session.scalar(
+                    select(func.count()).select_from(matching_ids.subquery())
+                )
+                or 0
+            )
             rows = self._session.execute(
                 self._filters(
-                    self._summary_query(user_id).join(saved_ids, saved_ids.c.location_id == Location.id),
-                    search=search, water_type=water_type,
+                    self._summary_query(user_id).join(
+                        saved_ids, saved_ids.c.location_id == Location.id
+                    ),
+                    search=search,
+                    water_type=water_type,
                 )
                 .order_by(Location.id.desc())
                 .offset((page - 1) * page_size)
                 .limit(page_size)
             ).all()
-        return LocationPage(tuple(self._summary(row) for row in rows), page, page_size, total)
+        return LocationPage(
+            tuple(self._summary(row) for row in rows), page, page_size, total
+        )
 
     def get_location(
         self, location_id: int, user_id: int, *, lock: bool = False
@@ -339,13 +384,17 @@ class SqlAlchemyLocations:
             recommended_fisher_count=location.recommended_fisher_count,
             equipment_bait=location.equipment_bait,
             technique_steps=location.technique_steps,
-            tags=frozenset(item.code for item in location.tags if item.code is not None),
+            tags=frozenset(
+                item.code for item in location.tags if item.code is not None
+            ),
         )
 
     def _catalog_relationships(self, details: LocationDetails):
         with location_persistence_errors():
             species = self._session.scalars(
-                select(FishSpecies).where(FishSpecies.id.in_(details.target_species_ids))
+                select(FishSpecies).where(
+                    FishSpecies.id.in_(details.target_species_ids)
+                )
             ).all()
             tags = self._session.scalars(
                 select(Tag).where(Tag.code.in_(details.tags))
@@ -363,7 +412,9 @@ class SqlAlchemyLocations:
         return species, tags
 
     @staticmethod
-    def _assign_details(location: Location, details: LocationDetails, species, tags) -> None:
+    def _assign_details(
+        location: Location, details: LocationDetails, species, tags
+    ) -> None:
         location.name = details.name.strip()
         location.latitude = details.latitude
         location.longitude = details.longitude
@@ -378,7 +429,9 @@ class SqlAlchemyLocations:
         location.target_species = species
         location.tags = tags
 
-    def create_location(self, author_id: int, details: LocationDetails, image) -> LocationSummary:
+    def create_location(
+        self, author_id: int, details: LocationDetails, image
+    ) -> LocationSummary:
         species, tags = self._catalog_relationships(details)
         location = Location(author_id=author_id)
         self._assign_details(location, details, species, tags)
@@ -412,7 +465,9 @@ class SqlAlchemyLocations:
                 self._images.store(LocationImage, location_id, image)
             self._session.flush()
             row = self._session.execute(
-                self._summary_query(location.author_id or 0).where(Location.id == location_id)
+                self._summary_query(location.author_id or 0).where(
+                    Location.id == location_id
+                )
             ).one()
         return self._summary(row)
 
@@ -469,9 +524,9 @@ class SqlAlchemyLocations:
         with location_persistence_errors():
             total = int(
                 self._session.scalar(
-                    select(func.count()).select_from(Comment).where(
-                        Comment.location_id == location_id
-                    )
+                    select(func.count())
+                    .select_from(Comment)
+                    .where(Comment.location_id == location_id)
                 )
                 or 0
             )
@@ -481,9 +536,7 @@ class SqlAlchemyLocations:
                     User.id,
                     User.first_name,
                     User.last_name,
-                    exists(
-                        select(1).where(CommentImage.owner_id == Comment.id)
-                    ),
+                    exists(select(1).where(CommentImage.owner_id == Comment.id)),
                 )
                 .outerjoin(User, User.id == Comment.user_id)
                 .where(Comment.location_id == location_id)

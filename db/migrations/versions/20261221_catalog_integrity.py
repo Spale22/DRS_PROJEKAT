@@ -26,7 +26,9 @@ def _set_catalog_delete_rule(ondelete: str) -> None:
 def upgrade() -> None:
     _set_catalog_delete_rule("RESTRICT")
     op.create_index(
-        "ix_comments_location_created_id", "comments", ["location_id", "created_at", "id"],
+        "ix_comments_location_created_id",
+        "comments",
+        ["location_id", "created_at", "id"],
     )
     op.drop_index("ix_comments_location_id", table_name="comments")
 

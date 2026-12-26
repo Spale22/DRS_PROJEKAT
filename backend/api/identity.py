@@ -30,7 +30,9 @@ class RegistrationSchema(Schema):
         return data
 
 
-def identity_blueprint(service: RegistrationService, allowed_origins: tuple[str, ...]) -> Blueprint:
+def identity_blueprint(
+    service: RegistrationService, allowed_origins: tuple[str, ...]
+) -> Blueprint:
     blueprint = Blueprint("identity", __name__, url_prefix="/auth")
 
     @blueprint.after_request

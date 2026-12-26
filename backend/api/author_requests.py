@@ -15,11 +15,15 @@ def request_json(item):
     result = asdict(item)
     for name in ("created_at", "decided_at"):
         value = result[name]
-        result[name] = value.isoformat(timespec="seconds") + "Z" if value is not None else None
+        result[name] = (
+            value.isoformat(timespec="seconds") + "Z" if value is not None else None
+        )
     return result
 
 
-def author_request_blueprint(service: AuthorRequestService, allowed_origins: tuple[str, ...]) -> Blueprint:
+def author_request_blueprint(
+    service: AuthorRequestService, allowed_origins: tuple[str, ...]
+) -> Blueprint:
     blueprint = Blueprint("author_requests", __name__)
 
     @blueprint.after_request
@@ -30,7 +34,9 @@ def author_request_blueprint(service: AuthorRequestService, allowed_origins: tup
     @blueprint.get("/me/author-requests")
     @require_role("fisher", "author")
     def history():
-        if set(request.args) - {"page", "page_size"} or any(len(request.args.getlist(key)) != 1 for key in request.args):
+        if set(request.args) - {"page", "page_size"} or any(
+            len(request.args.getlist(key)) != 1 for key in request.args
+        ):
             raise ValidationError("Paginacija nije ispravna.")
         values = [request.args.get("page", "1"), request.args.get("page_size", "20")]
         if any(re.fullmatch(r"[1-9][0-9]{0,6}", value) is None for value in values):
@@ -38,8 +44,13 @@ def author_request_blueprint(service: AuthorRequestService, allowed_origins: tup
         page, page_size = map(int, values)
         validate_pagination(page, page_size)
         result = service.history(get_active_user(), page, page_size)
-        return jsonify(items=[request_json(item) for item in result.items], page=result.page,
-                       page_size=result.page_size, total=result.total, has_pending=result.has_pending)
+        return jsonify(
+            items=[request_json(item) for item in result.items],
+            page=result.page,
+            page_size=result.page_size,
+            total=result.total,
+            has_pending=result.has_pending,
+        )
 
     @blueprint.post("/me/author-requests")
     @require_role("fisher")

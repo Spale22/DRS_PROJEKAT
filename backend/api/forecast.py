@@ -39,7 +39,10 @@ def forecast_blueprint(service: ForecastService) -> Blueprint:
         get_active_user()
         result = service.read(location_id)
         if result.state == WeatherCacheState.PENDING:
-            response = jsonify(status=result.state.value, retry_after_seconds=FORECAST_RETRY_AFTER_SECONDS)
+            response = jsonify(
+                status=result.state.value,
+                retry_after_seconds=FORECAST_RETRY_AFTER_SECONDS,
+            )
             response.headers["Retry-After"] = str(FORECAST_RETRY_AFTER_SECONDS)
             return response, 202
 
@@ -51,7 +54,11 @@ def forecast_blueprint(service: ForecastService) -> Blueprint:
         }[result.state]
         return jsonify(
             status=result.state.value,
-            fetched_at=None if data is None else data.fetched_at.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"),
+            fetched_at=None
+            if data is None
+            else data.fetched_at.astimezone(timezone.utc)
+            .isoformat()
+            .replace("+00:00", "Z"),
             timezone=None if data is None else data.timezone,
             days=[] if data is None else [_day_json(item) for item in data.days],
             message=message,

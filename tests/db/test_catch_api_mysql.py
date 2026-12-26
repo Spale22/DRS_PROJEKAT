@@ -12,7 +12,15 @@ from backend.infra.persistence.models import Catch, CatchImage, FishSpecies, Loc
 from backend.infra.redis.realtime import EVENT_CHANNEL
 from backend.services.errors import Unavailable
 from backend.services.realtime import CATCH_CREATED
-from test_auth_sessions_mysql import AUTH, ORIGIN, PASSWORD, access_headers, change_user, login, session_app
+from test_auth_sessions_mysql import (
+    AUTH,
+    ORIGIN,
+    PASSWORD,
+    access_headers,
+    change_user,
+    login,
+    session_app,
+)
 from test_locations_mysql import png
 from test_registration_mysql import payload
 
@@ -21,11 +29,17 @@ from test_registration_mysql import payload
 def catch_location(user_database):
     with user_database.sessions.begin() as session:
         location = Location(
-            name="Catch test river", latitude=44.8, longitude=20.4,
-            water_type="river", recommended_season="spring",
-            recommended_time_of_day="morning", duration_minutes=60,
-            difficulty="beginner", recommended_fisher_count=1,
-            equipment_bait="Bait", technique_steps="Cast",
+            name="Catch test river",
+            latitude=44.8,
+            longitude=20.4,
+            water_type="river",
+            recommended_season="spring",
+            recommended_time_of_day="morning",
+            duration_minutes=60,
+            difficulty="beginner",
+            recommended_fisher_count=1,
+            equipment_bait="Bait",
+            technique_steps="Cast",
         )
         species = FishSpecies(name="Catch test carp")
         session.add_all([location, species])
@@ -34,10 +48,17 @@ def catch_location(user_database):
 
 
 def catch_fields(species):
-    return {"species_id": species, "weight_kg": 2.125, "length_cm": 35.5, "caught_on": "2026-12-20"}
+    return {
+        "species_id": species,
+        "weight_kg": 2.125,
+        "length_cm": 35.5,
+        "caught_on": "2026-12-20",
+    }
 
 
-def test_catch_crud_record_personal_diary_images_and_commit_event(session_app, catch_location, monkeypatch):
+def test_catch_crud_record_personal_diary_images_and_commit_event(
+    session_app, catch_location, monkeypatch
+):
     app, client, database, redis = session_app
     location, species = catch_location
     path = f"/api/v1/locations/{location}/catches"
@@ -62,18 +83,25 @@ def test_catch_crud_record_personal_diary_images_and_commit_event(session_app, c
         subscription.subscribe(EVENT_CHANNEL)
         subscribed = subscription.get_message(timeout=2)
         assert subscribed is not None and subscribed["type"] == "subscribe"
-        response = client.post(path, headers=headers, data={
-            "data": json.dumps(catch_fields(species)),
-            "image": (BytesIO(png()), "catch.png", "image/png"),
-        })
+        response = client.post(
+            path,
+            headers=headers,
+            data={
+                "data": json.dumps(catch_fields(species)),
+                "image": (BytesIO(png()), "catch.png", "image/png"),
+            },
+        )
         assert response.status_code == 201, response.json
         first = response.json["catch"]
         first_id = first["id"]
-        assert published == [(CATCH_CREATED, {"location_id": location, "catch_id": first_id})]
+        assert published == [
+            (CATCH_CREATED, {"location_id": location, "catch_id": first_id})
+        ]
         message = subscription.get_message(timeout=2)
         assert message is not None and message["type"] == "message"
         assert json.loads(message["data"]) == {
-            "type": CATCH_CREATED, "data": {"location_id": location, "catch_id": first_id},
+            "type": CATCH_CREATED,
+            "data": {"location_id": location, "catch_id": first_id},
         }
 
     assert first["user_id"] == app.config["TEST_USER_ID"]
@@ -105,12 +133,27 @@ def test_catch_crud_record_personal_diary_images_and_commit_event(session_app, c
     assert edited.json["catch"]["species_id"] == species
     assert edited.json["catch"]["length_cm"] == 35.5
     assert client.get(path + "/record").json["record"]["id"] == second_id
-    assert client.patch(first_url, headers=headers, json={"length_cm": 36}).json["catch"]["image_url"] == image_url
-    assert client.patch(first_url, headers=headers, json={"remove_image": True}).json["catch"]["image_url"] is None
+    assert (
+        client.patch(first_url, headers=headers, json={"length_cm": 36}).json["catch"][
+            "image_url"
+        ]
+        == image_url
+    )
+    assert (
+        client.patch(first_url, headers=headers, json={"remove_image": True}).json[
+            "catch"
+        ]["image_url"]
+        is None
+    )
     assert client.get(image_url).status_code == 404
-    replaced = client.patch(first_url, headers=headers, data={
-        "data": "{}", "image": (BytesIO(png()), "replacement.png", "image/png"),
-    })
+    replaced = client.patch(
+        first_url,
+        headers=headers,
+        data={
+            "data": "{}",
+            "image": (BytesIO(png()), "replacement.png", "image/png"),
+        },
+    )
     assert replaced.status_code == 200
     assert replaced.json["catch"]["image_url"] == image_url
     assert client.delete(second_url, headers=headers).status_code == 204
@@ -123,7 +166,9 @@ def test_catch_crud_record_personal_diary_images_and_commit_event(session_app, c
     assert len(published) == 2
 
 
-def test_catch_rejects_invalid_data_and_other_owners_without_mutation(session_app, catch_location, monkeypatch):
+def test_catch_rejects_invalid_data_and_other_owners_without_mutation(
+    session_app, catch_location, monkeypatch
+):
     app, client, database, _ = session_app
     location, species = catch_location
     path = f"/api/v1/locations/{location}/catches"
@@ -134,14 +179,45 @@ def test_catch_rejects_invalid_data_and_other_owners_without_mutation(session_ap
     publisher = Mock()
     monkeypatch.setattr(app.extensions["event_publisher"], "publish_event", publisher)
     assert client.post(path, json=fields).status_code == 403
-    assert client.post(path, headers={**headers, "Origin": "http://other.example.test"}, json=fields).status_code == 403
-    assert client.post(path, headers=headers, json={**fields, "user_id": "42"}).status_code == 422
-    assert client.post(path, headers=headers, json={**fields, "weight_kg": 0}).status_code == 422
-    assert client.post(path, headers=headers, json={**fields, "species_id": "18446744073709551615"}).status_code == 422
-    assert client.post("/api/v1/locations/0/catches", headers=headers, json=fields).status_code == 404
-    assert client.post(path, headers=headers, data={
-        "data": json.dumps(fields), "image": (BytesIO(b"not an image"), "bad.png", "image/png"),
-    }).status_code == 422
+    assert (
+        client.post(
+            path,
+            headers={**headers, "Origin": "http://other.example.test"},
+            json=fields,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(path, headers=headers, json={**fields, "user_id": "42"}).status_code
+        == 422
+    )
+    assert (
+        client.post(path, headers=headers, json={**fields, "weight_kg": 0}).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            path, headers=headers, json={**fields, "species_id": "18446744073709551615"}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/v1/locations/0/catches", headers=headers, json=fields
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            path,
+            headers=headers,
+            data={
+                "data": json.dumps(fields),
+                "image": (BytesIO(b"not an image"), "bad.png", "image/png"),
+            },
+        ).status_code
+        == 422
+    )
     publisher.assert_not_called()
 
     created = client.post(path, headers=headers, json=fields)
@@ -150,13 +226,26 @@ def test_catch_rejects_invalid_data_and_other_owners_without_mutation(session_ap
     catch_url = f"/api/v1/catches/{catch_id}"
     assert publisher.call_count == 1
     other = app.test_client()
-    assert other.post(AUTH + "register", headers={"Origin": ORIGIN}, json=payload(
-        email="other-catch@example.test", password=PASSWORD,
-    )).status_code == 201
+    assert (
+        other.post(
+            AUTH + "register",
+            headers={"Origin": ORIGIN},
+            json=payload(
+                email="other-catch@example.test",
+                password=PASSWORD,
+            ),
+        ).status_code
+        == 201
+    )
     assert login(other, email="other-catch@example.test").status_code == 200
     assert other.get(path).json["items"][0]["can_edit"] is False
     assert other.get("/api/v1/me/catches").json["total"] == 0
-    assert other.patch(catch_url, headers=access_headers(other), json={"weight_kg": 5}).status_code == 403
+    assert (
+        other.patch(
+            catch_url, headers=access_headers(other), json={"weight_kg": 5}
+        ).status_code
+        == 403
+    )
     assert other.delete(catch_url, headers=access_headers(other)).status_code == 403
 
     change_user(app, database, role="admin")
@@ -164,7 +253,9 @@ def test_catch_rejects_invalid_data_and_other_owners_without_mutation(session_ap
     assert login(admin).status_code == 200
     assert admin.get(path).status_code == 200
     assert admin.get("/api/v1/me/catches").status_code == 403
-    assert admin.post(path, headers=access_headers(admin), json=fields).status_code == 403
+    assert (
+        admin.post(path, headers=access_headers(admin), json=fields).status_code == 403
+    )
     assert admin.delete(catch_url, headers=access_headers(admin)).status_code == 403
     with database.sessions() as session:
         assert session.scalar(select(func.count()).select_from(Catch)) == 1
@@ -172,7 +263,9 @@ def test_catch_rejects_invalid_data_and_other_owners_without_mutation(session_ap
     assert publisher.call_count == 1
 
 
-def test_failed_catch_commit_rolls_back_image_and_does_not_publish(session_app, catch_location, monkeypatch):
+def test_failed_catch_commit_rolls_back_image_and_does_not_publish(
+    session_app, catch_location, monkeypatch
+):
     app, client, database, _ = session_app
     location, species = catch_location
     assert login(client).status_code == 200
@@ -183,9 +276,14 @@ def test_failed_catch_commit_rolls_back_image_and_does_not_publish(session_app, 
         raise Unavailable("Controlled failure before commit.")
 
     monkeypatch.setattr(SqlAlchemyCatchUnitOfWork, "commit", fail_commit)
-    response = client.post(f"/api/v1/locations/{location}/catches", headers=access_headers(client), data={
-        "data": json.dumps(catch_fields(species)), "image": (BytesIO(png()), "catch.png", "image/png"),
-    })
+    response = client.post(
+        f"/api/v1/locations/{location}/catches",
+        headers=access_headers(client),
+        data={
+            "data": json.dumps(catch_fields(species)),
+            "image": (BytesIO(png()), "catch.png", "image/png"),
+        },
+    )
     assert response.status_code == 503
     with database.sessions() as session:
         assert session.scalar(select(func.count()).select_from(Catch)) == 0

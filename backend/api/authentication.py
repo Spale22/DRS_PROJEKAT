@@ -8,7 +8,12 @@ from flask import Blueprint, abort, current_app, g, jsonify, request
 from marshmallow import Schema, fields
 
 from backend.services.authentication import (
-    ActiveIdentity, CurrentUser, IssuedTokens, SessionClaims, SessionService, Unauthenticated,
+    ActiveIdentity,
+    CurrentUser,
+    IssuedTokens,
+    SessionClaims,
+    SessionService,
+    Unauthenticated,
 )
 from backend.services.errors import Forbidden
 from backend.services.login import LoginService
@@ -40,13 +45,23 @@ class Authentication:
         except (Unauthenticated, Forbidden):
             return None
         user = active.user
-        return WebSocketIdentity(user.id, user.session_id, user.role, user.auth_version, claims.expires_at)
+        return WebSocketIdentity(
+            user.id, user.session_id, user.role, user.auth_version, claims.expires_at
+        )
 
     def revalidate(self, identity: WebSocketIdentity):
         current = self.authenticate()
         if current is None or (
-            current.user_id, current.session_id, current.auth_version, current.expires_at
-        ) != (identity.user_id, identity.session_id, identity.auth_version, identity.expires_at):
+            current.user_id,
+            current.session_id,
+            current.auth_version,
+            current.expires_at,
+        ) != (
+            identity.user_id,
+            identity.session_id,
+            identity.auth_version,
+            identity.expires_at,
+        ):
             return None
         return current
 
@@ -65,7 +80,9 @@ def require_role(*roles: str):
             if get_active_user().role not in roles:
                 raise Forbidden("Nemate dozvolu za ovu radnju.")
             return view(*args, **kwargs)
+
         return guarded
+
     return decorate
 
 
@@ -79,7 +96,9 @@ def _client_ip(trusted_proxy_cidrs: tuple[str, ...]) -> str:
         peer = ip_address(request.remote_addr or "")
         if getattr(peer, "ipv4_mapped", None) is not None:
             peer = peer.ipv4_mapped
-        if any(peer in ip_network(value, strict=False) for value in trusted_proxy_cidrs):
+        if any(
+            peer in ip_network(value, strict=False) for value in trusted_proxy_cidrs
+        ):
             forwarded = request.headers.get("X-Forwarded-For")
             if forwarded is not None:
                 return str(ip_address(forwarded.strip()))
@@ -90,12 +109,19 @@ def _client_ip(trusted_proxy_cidrs: tuple[str, ...]) -> str:
 
 def _public_identity(active: ActiveIdentity) -> dict:
     account = active.account
-    return {"id": account.id, "email": account.email, "first_name": account.first_name,
-            "last_name": account.last_name, "role": account.role}
+    return {
+        "id": account.id,
+        "email": account.email,
+        "first_name": account.first_name,
+        "last_name": account.last_name,
+        "role": account.role,
+    }
 
 
 def authentication_blueprint(
-    login: LoginService, authentication: Authentication, allowed_origins: tuple[str, ...],
+    login: LoginService,
+    authentication: Authentication,
+    allowed_origins: tuple[str, ...],
     trusted_proxy_cidrs: tuple[str, ...],
 ) -> Blueprint:
     blueprint = Blueprint("authentication", __name__)
@@ -115,7 +141,9 @@ def authentication_blueprint(
         if request.mimetype != "application/json":
             abort(415)
         payload = LoginSchema().load(request.get_json())
-        verified = login.authenticate(**payload, client_ip=_client_ip(trusted_proxy_cidrs))
+        verified = login.authenticate(
+            **payload, client_ip=_client_ip(trusted_proxy_cidrs)
+        )
         result = authentication.sessions.start(verified)
         response = jsonify(user=_public_identity(result.identity))
         authentication.cookies.write(response, result.tokens)
@@ -124,7 +152,9 @@ def authentication_blueprint(
     @blueprint.post("/auth/refresh")
     def refresh():
         check_origin()
-        result = authentication.sessions.refresh(authentication.cookies.read(refresh=True))
+        result = authentication.sessions.refresh(
+            authentication.cookies.read(refresh=True)
+        )
         response = jsonify(user=_public_identity(result.identity))
         authentication.cookies.write(response, result.tokens)
         return response

@@ -4,14 +4,24 @@ from sqlalchemy import delete, func, select
 
 from backend.infra.persistence.catches import delete_user_catches
 from backend.infra.persistence.models import Comment, Location, User
-from backend.infra.persistence.profile import SqlAlchemyProfileUnitOfWork, profile_errors
+from backend.infra.persistence.profile import (
+    SqlAlchemyProfileUnitOfWork,
+    profile_errors,
+)
 from backend.services.admin_users import AdminUser, AdminUserPage
 from backend.services.authentication import Unauthenticated
 from backend.services.errors import NotFound
 
 
 def admin_user_of(user: User) -> AdminUser:
-    return AdminUser(str(user.id), user.first_name, user.last_name, user.email, user.role, user.created_at)
+    return AdminUser(
+        str(user.id),
+        user.first_name,
+        user.last_name,
+        user.email,
+        user.role,
+        user.created_at,
+    )
 
 
 class SqlAlchemyAdminUsers:
@@ -21,24 +31,57 @@ class SqlAlchemyAdminUsers:
     def list(self, role: str, page: int, page_size: int) -> AdminUserPage:
         filters = () if role == "all" else (User.role == role,)
         with profile_errors():
-            total = self._session.scalar(select(func.count()).select_from(User).where(*filters))
+            total = self._session.scalar(
+                select(func.count()).select_from(User).where(*filters)
+            )
             # Select only list fields; never load password hashes/private profile data.
-            rows = self._session.execute(select(
-                User.id, User.first_name, User.last_name, User.email, User.role, User.created_at,
-            ).where(*filters).order_by(User.created_at.desc(), User.id.desc())
-                .offset((page - 1) * page_size).limit(page_size)).all()
-        return AdminUserPage(tuple(AdminUser(str(row.id), row.first_name, row.last_name,
-                                             row.email, row.role, row.created_at) for row in rows),
-                             page, page_size, total)
+            rows = self._session.execute(
+                select(
+                    User.id,
+                    User.first_name,
+                    User.last_name,
+                    User.email,
+                    User.role,
+                    User.created_at,
+                )
+                .where(*filters)
+                .order_by(User.created_at.desc(), User.id.desc())
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            ).all()
+        return AdminUserPage(
+            tuple(
+                AdminUser(
+                    str(row.id),
+                    row.first_name,
+                    row.last_name,
+                    row.email,
+                    row.role,
+                    row.created_at,
+                )
+                for row in rows
+            ),
+            page,
+            page_size,
+            total,
+        )
 
     def lock_target(self, actor, user_id: str) -> AdminUser:
         with profile_errors():
             locked = {}
             for identity_id in sorted({int(actor.id), int(user_id)}):
-                locked[identity_id] = self._session.scalar(select(User).where(User.id == identity_id)
-                    .execution_options(populate_existing=True).with_for_update())
+                locked[identity_id] = self._session.scalar(
+                    select(User)
+                    .where(User.id == identity_id)
+                    .execution_options(populate_existing=True)
+                    .with_for_update()
+                )
             admin = locked[int(actor.id)]
-            if admin is None or admin.role != "admin" or admin.auth_version != actor.auth_version:
+            if (
+                admin is None
+                or admin.role != "admin"
+                or admin.auth_version != actor.auth_version
+            ):
                 raise Unauthenticated()
             target = locked[int(user_id)]
             if target is None:
@@ -50,13 +93,19 @@ class SqlAlchemyAdminUsers:
         # Together with the self-delete guard this preserves a surviving admin,
         # including when two administrators attempt to delete each other.
         with profile_errors():
-            return self._session.scalar(select(func.count()).select_from(User).where(User.role == "admin"))
+            return self._session.scalar(
+                select(func.count()).select_from(User).where(User.role == "admin")
+            )
 
     def delete_resources(self, user_id: str) -> None:
         with profile_errors():
             delete_user_catches(self._session, int(user_id))
-            self._session.execute(delete(Comment).where(Comment.user_id == int(user_id)))
-            self._session.execute(delete(Location).where(Location.author_id == int(user_id)))
+            self._session.execute(
+                delete(Comment).where(Comment.user_id == int(user_id))
+            )
+            self._session.execute(
+                delete(Location).where(Location.author_id == int(user_id))
+            )
 
     def delete_account(self, user_id: str) -> None:
         with profile_errors():

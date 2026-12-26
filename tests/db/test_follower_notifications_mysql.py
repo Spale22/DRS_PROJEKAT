@@ -11,7 +11,9 @@ from test_auth_sessions_mysql import login, real_websocket, session_app, token_d
 from test_catch_queries_mysql import catch_data  # noqa: F401
 
 
-def test_catch_notifications_use_current_mysql_followers(session_app, catch_data, monkeypatch):
+def test_catch_notifications_use_current_mysql_followers(
+    session_app, catch_data, monkeypatch
+):
     app, client, database, _ = session_app
     user_id = int(app.config["TEST_USER_ID"])
     first_location = catch_data["first"]
@@ -27,8 +29,14 @@ def test_catch_notifications_use_current_mysql_followers(session_app, catch_data
     assert login(client).status_code == 200
     _, token = token_data(app, client)
     publisher = app.extensions["event_publisher"]
-    first = {"location_id": str(first_location), "catch_id": str(catch_data["first_record"])}
-    second = {"location_id": str(second_location), "catch_id": str(catch_data["author_record"])}
+    first = {
+        "location_id": str(first_location),
+        "catch_id": str(catch_data["first_record"]),
+    }
+    second = {
+        "location_id": str(second_location),
+        "catch_id": str(catch_data["author_record"]),
+    }
     try:
         with database.sessions.begin() as session:
             session.add(Follow(user_id=user_id, location_id=first_location))

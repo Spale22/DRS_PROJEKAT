@@ -37,12 +37,16 @@ def test_alembic_upgrades_using_an_injected_connection(empty_mysql):
     assert set(actual_heads) == set(ScriptDirectory.from_config(config).get_heads())
 
 
-def test_user_revision_preserves_existing_location_schema_and_can_be_reapplied(empty_mysql):
+def test_user_revision_preserves_existing_location_schema_and_can_be_reapplied(
+    empty_mysql,
+):
     database, config = empty_mysql
     with database.engine.begin() as connection:
         config.attributes["connection"] = connection
         command.upgrade(config, "b01_location_models")
-        connection.execute(text("INSERT INTO fish_species (name) VALUES ('Existing species')"))
+        connection.execute(
+            text("INSERT INTO fish_species (name) VALUES ('Existing species')")
+        )
         command.upgrade(config, "location_ids_and_follows")
         assert inspect(connection).has_table("users")
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == (
@@ -76,9 +80,11 @@ def test_user_revision_preserves_existing_location_schema_and_can_be_reapplied(e
         }
 
         follows = inspect(connection)
-        assert {
-            column["name"] for column in follows.get_columns("follows")
-        } == {"user_id", "location_id", "created_at"}
+        assert {column["name"] for column in follows.get_columns("follows")} == {
+            "user_id",
+            "location_id",
+            "created_at",
+        }
         assert fk_signatures("follows") == {
             ("user_id", "users", "CASCADE"),
             ("location_id", "locations", "CASCADE"),
@@ -86,7 +92,10 @@ def test_user_revision_preserves_existing_location_schema_and_can_be_reapplied(e
 
         command.downgrade(config, "b01_location_models")
         assert not inspect(connection).has_table("users")
-        assert connection.scalar(text("SELECT name FROM fish_species")) == "Existing species"
+        assert (
+            connection.scalar(text("SELECT name FROM fish_species"))
+            == "Existing species"
+        )
         command.upgrade(config, "location_ids_and_follows")
         assert inspect(connection).has_table("users")
 
@@ -97,21 +106,17 @@ def test_location_migration_refuses_to_discard_legacy_follows(empty_mysql):
         config.attributes["connection"] = connection
         command.upgrade(config, "b01_location_models")
         connection.execute(
-            text(
-                "INSERT INTO follows (follower_id, followed_id) "
-                "VALUES (101, 202)"
-            )
+            text("INSERT INTO follows (follower_id, followed_id) VALUES (101, 202)")
         )
 
         with pytest.raises(RuntimeError, match="Cannot change the follows relation"):
             command.upgrade(config, "head")
 
-        assert connection.scalar(
-            text("SELECT follower_id FROM follows")
-        ) == 101
-        assert connection.scalar(
-            text("SELECT version_num FROM alembic_version")
-        ) == "user_images"
+        assert connection.scalar(text("SELECT follower_id FROM follows")) == 101
+        assert (
+            connection.scalar(text("SELECT version_num FROM alembic_version"))
+            == "user_images"
+        )
 
 
 def test_user_defaults_profile_and_unsigned_id_are_persisted(user_database):
@@ -131,7 +136,10 @@ def test_user_defaults_profile_and_unsigned_id_are_persisted(user_database):
         assert stored.created_at is not None
         assert stored.updated_at is not None
 
-    columns = {column["name"]: column for column in inspect(user_database.engine).get_columns("users")}
+    columns = {
+        column["name"]: column
+        for column in inspect(user_database.engine).get_columns("users")
+    }
     assert columns["id"]["type"].unsigned
     assert columns["auth_version"]["type"].unsigned
 
@@ -148,12 +156,17 @@ def test_duplicate_normalized_email_rolls_back_without_second_user(user_database
         assert session.scalar(select(func.count()).select_from(User)) == 1
 
 
-@pytest.mark.parametrize(("changes", "error_number"), [
-    ({"role": "superadmin"}, 3819),
-    ({"auth_version": 0}, 3819),
-    ({"first_name": None}, 1048),
-])
-def test_database_rejects_invalid_identity_without_partial_write(user_database, changes, error_number):
+@pytest.mark.parametrize(
+    ("changes", "error_number"),
+    [
+        ({"role": "superadmin"}, 3819),
+        ({"auth_version": 0}, 3819),
+        ({"first_name": None}, 1048),
+    ],
+)
+def test_database_rejects_invalid_identity_without_partial_write(
+    user_database, changes, error_number
+):
     with pytest.raises(DatabaseError) as raised:
         with user_database.sessions.begin() as session:
             session.add(User(**profile(**changes)))

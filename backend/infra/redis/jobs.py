@@ -10,7 +10,13 @@ from rq.exceptions import NoSuchJobError
 from rq.job import Job
 from rq.serializers import JSONSerializer
 
-from backend.services.job_queue import JobArgument, JobState, QueueFull, QueueName, QueueUnavailable
+from backend.services.job_queue import (
+    JobArgument,
+    JobState,
+    QueueFull,
+    QueueName,
+    QueueUnavailable,
+)
 from backend.services.report_pdf import REPORT_JOB_KIND
 
 
@@ -48,7 +54,11 @@ def rq_queue(name: QueueName, connection: Redis) -> Queue:
 
 class RqJobQueue:
     def __init__(
-        self, connection: Redis, *, settings: QueueSettings, logger: logging.Logger = LOGGER
+        self,
+        connection: Redis,
+        *,
+        settings: QueueSettings,
+        logger: logging.Logger = LOGGER,
     ) -> None:
         self._connection = connection
         self._logger = logger
@@ -76,7 +86,9 @@ class RqJobQueue:
         )
         return job_id
 
-    def _admit_once(self, queue: QueueName, args: tuple[JobArgument, ...], job_id: str) -> None:
+    def _admit_once(
+        self, queue: QueueName, args: tuple[JobArgument, ...], job_id: str
+    ) -> None:
         policy = self._settings.policy(queue)
         target = self._queues[queue]
         with self._connection.pipeline() as pipe:
@@ -113,11 +125,15 @@ class RqJobQueue:
         with self._connection.pipeline(transaction=False) as checks:
             for job_id in waiting:
                 checks.exists(Job.key_for(job_id.decode()))
-            return [job_id for job_id, live in zip(waiting, checks.execute()) if not live]
+            return [
+                job_id for job_id, live in zip(waiting, checks.execute()) if not live
+            ]
 
     def status(self, job_id: str) -> Optional[JobState]:
         try:
-            job = Job.fetch(job_id, connection=self._connection, serializer=JSONSerializer)
+            job = Job.fetch(
+                job_id, connection=self._connection, serializer=JSONSerializer
+            )
             if job.origin not in self._queues:
                 return None
             return JobState(job.get_status(refresh=False).value)
@@ -128,7 +144,9 @@ class RqJobQueue:
 
     def owned_report_status(self, job_id: str, requester_id: str) -> Optional[JobState]:
         try:
-            job = Job.fetch(job_id, connection=self._connection, serializer=JSONSerializer)
+            job = Job.fetch(
+                job_id, connection=self._connection, serializer=JSONSerializer
+            )
             if (
                 job.origin != QueueName.REPORTS.value
                 or job.func_name != DISPATCH_FUNCTION

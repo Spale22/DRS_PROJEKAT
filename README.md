@@ -4,23 +4,23 @@ A distributed web application designed for anglers to discover, share, and explo
 
 ## Project Information
 
-| Item | Details |
-|---|---|
-| Course | Distributed Computer Systems (DRS) |
-| Academic Year | 2026/2027 |
-| Team | Team 3 |
-| Project Topic | Fishing Locations and Catch Sharing Platform |
-| Status | In Development |
+| Item          | Details                                        |
+| ------------- | ---------------------------------------------- |
+| Course        | Distributed Computer Systems (DRS)             |
+| Academic Year | 2026/2027                                      |
+| Team          | Team 3                                         |
+| Project Topic | Fishing Locations and Catch Sharing Platform   |
+| Status        | In Development                                 |
 | Documentation | [Project Documentation](docs/Documentation.md) |
 
 ## Team Members
 
-| Student ID | First Name | Last Name |
-|---|---|---|
-| PR 18/2023 | Veljko | Spasić |
-| PR 30/2023 | Sara | Pavlović |
-| PR 32/2023 | Pavle | Stanković |
-| PR 10/2023 | Nikola | Krsmanović |
+| Student ID | First Name | Last Name  |
+| ---------- | ---------- | ---------- |
+| PR 18/2023 | Veljko     | Spasić     |
+| PR 30/2023 | Sara       | Pavlović   |
+| PR 32/2023 | Pavle      | Stanković  |
+| PR 10/2023 | Nikola     | Krsmanović |
 
 ## Project Overview
 
@@ -42,17 +42,17 @@ The system consists of a web client, an application engine, a relational databas
 
 ## Technology Stack
 
-| Component | Technologies |
-|---|---|
-| Frontend | React, TypeScript, Vite, Material UI |
-| Backend | Python 3.9, Flask, SQLAlchemy |
-| Database | MySQL |
-| Caching | Redis |
-| Background Processing | Redis Queue (RQ), Python multiprocessing |
-| Real-Time Communication | WebSocket, Redis Pub/Sub |
-| External Services | Open-Meteo, SMTP |
-| Infrastructure | Docker, Docker Compose, Nginx |
-| Continuous Integration | GitHub Actions |
+| Component               | Technologies                             |
+| ----------------------- | ---------------------------------------- |
+| Frontend                | React, TypeScript, Vite, Material UI     |
+| Backend                 | Python 3.9, Flask, SQLAlchemy            |
+| Database                | MySQL                                    |
+| Caching                 | Redis                                    |
+| Background Processing   | Redis Queue (RQ), Python multiprocessing |
+| Real-Time Communication | WebSocket, Redis Pub/Sub                 |
+| External Services       | Open-Meteo, SMTP                         |
+| Infrastructure          | Docker, Docker Compose, Nginx            |
+| Continuous Integration  | GitHub Actions                           |
 
 ## Architecture
 

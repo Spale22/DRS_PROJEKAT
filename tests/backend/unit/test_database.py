@@ -8,7 +8,9 @@ from backend.infra.persistence.database import build_engine
 
 def test_engine_uses_supplied_timeouts(monkeypatch):
     monkeypatch.setenv("DB_POOL_TIMEOUT", "invalid")
-    settings = SimpleNamespace(pool_timeout=2.5, connect_timeout=3, read_timeout=None, write_timeout=7)
+    settings = SimpleNamespace(
+        pool_timeout=2.5, connect_timeout=3, read_timeout=None, write_timeout=7
+    )
     with patch("backend.infra.persistence.database.create_engine") as create_engine:
         build_engine(URL.create("mysql+mysqlconnector"), settings=settings)
 

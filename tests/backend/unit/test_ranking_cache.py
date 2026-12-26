@@ -5,7 +5,10 @@ import pytest
 from backend.bootstrap.config import RANKING_TTL_SECONDS
 from backend.services.cache import CacheUnavailable
 from backend.services.ranking_cache import (
-    Ranking, RankingCache, RankingChange, affected_rankings,
+    Ranking,
+    RankingCache,
+    RankingChange,
+    affected_rankings,
 )
 
 
@@ -58,12 +61,18 @@ def test_old_sql_fill_cannot_pollute_new_generation():
     assert cache.data["rank:locations:1"] == b"new"
 
 
-@pytest.mark.parametrize("change,expected", [
-    (RankingChange.LOCATION, tuple(Ranking)), (RankingChange.RATING, tuple(Ranking)),
-    (RankingChange.AUTHOR_PROFILE, tuple(Ranking)), (RankingChange.USER_DELETED, tuple(Ranking)),
-    (RankingChange.FAVORITE, (Ranking.LOCATIONS,)),
-    (RankingChange.CATCH, ()), (RankingChange.COMMENT, ()),
-])
+@pytest.mark.parametrize(
+    "change,expected",
+    [
+        (RankingChange.LOCATION, tuple(Ranking)),
+        (RankingChange.RATING, tuple(Ranking)),
+        (RankingChange.AUTHOR_PROFILE, tuple(Ranking)),
+        (RankingChange.USER_DELETED, tuple(Ranking)),
+        (RankingChange.FAVORITE, (Ranking.LOCATIONS,)),
+        (RankingChange.CATCH, ()),
+        (RankingChange.COMMENT, ()),
+    ],
+)
 def test_policy(change, expected):
     assert affected_rankings(change) == expected
 
@@ -74,10 +83,17 @@ def test_sql_fallback_when_cache_unavailable(failure_at):
     generations = Mock()
     generations.current.return_value = 0
     cache.get.return_value = None
-    target = {"generation": generations.current, "read": cache.get, "write": cache.set}[failure_at]
+    target = {"generation": generations.current, "read": cache.get, "write": cache.set}[
+        failure_at
+    ]
     target.side_effect = CacheUnavailable()
     load = Mock(return_value=b"sql")
-    assert RankingCache(cache, generations, RANKING_TTL_SECONDS).get_or_load(Ranking.AUTHORS, load) == b"sql"
+    assert (
+        RankingCache(cache, generations, RANKING_TTL_SECONDS).get_or_load(
+            Ranking.AUTHORS, load
+        )
+        == b"sql"
+    )
     load.assert_called_once_with()
 
 
@@ -91,4 +107,6 @@ def test_invalidation_failure_is_best_effort():
 def test_sql_exception_is_not_swallowed():
     service = RankingCache(MemoryCache(), MemoryGenerations(), RANKING_TTL_SECONDS)
     with pytest.raises(RuntimeError):
-        service.get_or_load(Ranking.AUTHORS, Mock(side_effect=RuntimeError("SQL failure")))
+        service.get_or_load(
+            Ranking.AUTHORS, Mock(side_effect=RuntimeError("SQL failure"))
+        )

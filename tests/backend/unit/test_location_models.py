@@ -28,7 +28,13 @@ def test_location_coordinates_and_author_column_exist():
 
 
 def test_interaction_tables_use_composite_keys():
-    for table_name in ("location_target_species", "location_tags", "ratings", "favorites", "follows"):
+    for table_name in (
+        "location_target_species",
+        "location_tags",
+        "ratings",
+        "favorites",
+        "follows",
+    ):
         table = Base.metadata.tables[table_name]
         assert table.primary_key.columns
 

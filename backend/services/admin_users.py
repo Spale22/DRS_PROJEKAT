@@ -8,7 +8,13 @@ from typing import Callable, Protocol
 
 from backend.services.authentication import CurrentUser
 from backend.services.author_requests import validate_pagination
-from backend.services.errors import Conflict, Forbidden, NotFound, Unavailable, ValidationError
+from backend.services.errors import (
+    Conflict,
+    Forbidden,
+    NotFound,
+    Unavailable,
+    ValidationError,
+)
 from backend.services.profile import ProfileUsers
 from backend.services.ranking_cache import RankingChange
 from backend.services.unit_of_work import UnitOfWork
@@ -65,8 +71,11 @@ class AdminUserUnitOfWork(UnitOfWork, Protocol):
 
 
 class AdminUserService:
-    def __init__(self, uow_factory: Callable[[], AdminUserUnitOfWork],
-                 invalidate: Callable[[RankingChange], bool]):
+    def __init__(
+        self,
+        uow_factory: Callable[[], AdminUserUnitOfWork],
+        invalidate: Callable[[RankingChange], bool],
+    ):
         self._uow_factory = uow_factory
         self._invalidate = invalidate
 
@@ -75,8 +84,9 @@ class AdminUserService:
         if actor.role != "admin":
             raise Forbidden("Samo administrator može upravljati korisnicima.")
 
-    def list(self, actor: CurrentUser, role: str = "all", page: int = 1,
-             page_size: int = 20) -> AdminUserPage:
+    def list(
+        self, actor: CurrentUser, role: str = "all", page: int = 1, page_size: int = 20
+    ) -> AdminUserPage:
         self._require_admin(actor)
         validate_pagination(page, page_size)
         if role not in ("all", "fisher", "author", "admin"):
@@ -87,12 +97,17 @@ class AdminUserService:
 
     def delete(self, actor: CurrentUser, user_id: str, mode: str) -> DeletedUser:
         self._require_admin(actor)
-        if (not isinstance(user_id, str) or re.fullmatch(r"[1-9][0-9]{0,19}", user_id) is None
-                or int(user_id) > 2**64 - 1):
+        if (
+            not isinstance(user_id, str)
+            or re.fullmatch(r"[1-9][0-9]{0,19}", user_id) is None
+            or int(user_id) > 2**64 - 1
+        ):
             raise NotFound("Korisnik nije pronađen.")
         if mode not in DELETION_MODES:
-            raise ValidationError("Izaberite režim brisanja.",
-                                  {"mode": "Izaberite account_only ili with_resources."})
+            raise ValidationError(
+                "Izaberite režim brisanja.",
+                {"mode": "Izaberite account_only ili with_resources."},
+            )
         with self._uow_factory() as uow:
             target = uow.accounts.lock_target(actor, user_id)
             if target.id == actor.id:

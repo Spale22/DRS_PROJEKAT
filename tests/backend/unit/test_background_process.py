@@ -66,7 +66,10 @@ def test_timeout_kills_and_reaps_child_ignoring_terminate(tmp_path, caplog):
 
 def test_rq_execution_timeout_still_reaps_child(tmp_path):
     pid_file = tmp_path / "pid"
-    with pytest.raises(JobTimeoutException), UnixSignalDeathPenalty(2, JobTimeoutException):
+    with (
+        pytest.raises(JobTimeoutException),
+        UnixSignalDeathPenalty(2, JobTimeoutException),
+    ):
         run_child(_ignore_terminate, "rq-timeout", (pid_file,), timeout=10)
     with pytest.raises(ProcessLookupError):
         os.kill(int(pid_file.read_text()), 0)
@@ -91,14 +94,23 @@ def test_locked_rq_dispatcher_configuration(monkeypatch):
         worker_names = []
         monkeypatch.setattr(redis, "client_setname", worker_names.append)
         monkeypatch.setattr(
-            redis, "client_list", lambda: [{"name": worker_names[-1], "addr": "localhost"}]
+            redis,
+            "client_list",
+            lambda: [{"name": worker_names[-1], "addr": "localhost"}],
         )
         worker = build_dispatcher(redis)
         assert isinstance(worker, rq.SimpleWorker)
         assert worker.serializer is JSONSerializer
-        assert [queue.name for queue in worker.queues] == ["emails", "weather", "reports"]
+        assert [queue.name for queue in worker.queues] == [
+            "emails",
+            "weather",
+            "reports",
+        ]
         assert worker.worker_ttl > 60
-        assert redis.connection_pool.connection_kwargs["socket_timeout"] > worker.dequeue_timeout
+        assert (
+            redis.connection_pool.connection_kwargs["socket_timeout"]
+            > worker.dequeue_timeout
+        )
 
 
 def test_queue_full_before_enqueue(monkeypatch):

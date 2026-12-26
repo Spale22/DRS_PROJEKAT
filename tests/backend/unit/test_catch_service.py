@@ -7,17 +7,37 @@ import pytest
 
 from backend.services.authentication import CurrentUser, Unauthenticated
 from backend.services.catch_queries import CatchRecord, MAX_RESOURCE_ID
-from backend.services.catches import CatchService, validate_catch_fields, validate_catch_page
+from backend.services.catches import (
+    CatchService,
+    validate_catch_fields,
+    validate_catch_page,
+)
 from backend.services.errors import Forbidden, NotFound, Unavailable, ValidationError
 from backend.services.fishing_config import CATCH_MAX_PAGE, CATCH_MAX_PAGE_SIZE
 from backend.services.realtime import CATCH_CREATED
 
 
 ACTOR = CurrentUser("42", "fisher", "session", 1)
-FIELDS = {"species_id": "8", "weight_kg": Decimal("2.125"), "length_cm": Decimal("35.50"),
-          "caught_on": "2026-12-20"}
-RECORD = CatchRecord("9", "7", "River", "8", "Carp", "42", "Nikola", "Primer",
-                     Decimal("2.125"), Decimal("35.50"), date(2026, 12, 20), True)
+FIELDS = {
+    "species_id": "8",
+    "weight_kg": Decimal("2.125"),
+    "length_cm": Decimal("35.50"),
+    "caught_on": "2026-12-20",
+}
+RECORD = CatchRecord(
+    "9",
+    "7",
+    "River",
+    "8",
+    "Carp",
+    "42",
+    "Nikola",
+    "Primer",
+    Decimal("2.125"),
+    Decimal("35.50"),
+    date(2026, 12, 20),
+    True,
+)
 
 
 @pytest.fixture
@@ -30,25 +50,49 @@ def ports():
     uow.catches.lock_owner.return_value = ACTOR.id
     processor = Mock()
     publisher = Mock()
-    return CatchService(lambda: uow, process_image=processor, publisher=publisher), uow, processor, publisher
+    return (
+        CatchService(lambda: uow, process_image=processor, publisher=publisher),
+        uow,
+        processor,
+        publisher,
+    )
 
 
 def test_valid_catch_has_exact_mysql_precision_and_unsigned_species():
-    result, remove = validate_catch_fields({**FIELDS, "species_id": str(MAX_RESOURCE_ID)})
-    assert result == {"species_id": MAX_RESOURCE_ID, "weight_kg": Decimal("2.125"),
-                      "length_cm": Decimal("35.50"), "caught_on": date(2026, 12, 20)}
+    result, remove = validate_catch_fields(
+        {**FIELDS, "species_id": str(MAX_RESOURCE_ID)}
+    )
+    assert result == {
+        "species_id": MAX_RESOURCE_ID,
+        "weight_kg": Decimal("2.125"),
+        "length_cm": Decimal("35.50"),
+        "caught_on": date(2026, 12, 20),
+    }
     assert not remove
 
 
-@pytest.mark.parametrize(("name", "value"), [
-    ("species_id", True), ("species_id", "01"), ("species_id", MAX_RESOURCE_ID + 1),
-    ("weight_kg", 0), ("weight_kg", -1), ("weight_kg", "1.3"),
-    ("weight_kg", Decimal("1.0001")), ("weight_kg", Decimal("100000")),
-    ("weight_kg", Decimal("NaN")), ("length_cm", float("inf")),
-    ("length_cm", True), ("length_cm", Decimal("99999.999")),
-    ("caught_on", "2026-02-30"), ("caught_on", "20261220"), ("caught_on", "0999-12-31"),
-    ("user_id", "99"), ("location_id", "9"),
-])
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("species_id", True),
+        ("species_id", "01"),
+        ("species_id", MAX_RESOURCE_ID + 1),
+        ("weight_kg", 0),
+        ("weight_kg", -1),
+        ("weight_kg", "1.3"),
+        ("weight_kg", Decimal("1.0001")),
+        ("weight_kg", Decimal("100000")),
+        ("weight_kg", Decimal("NaN")),
+        ("length_cm", float("inf")),
+        ("length_cm", True),
+        ("length_cm", Decimal("99999.999")),
+        ("caught_on", "2026-02-30"),
+        ("caught_on", "20261220"),
+        ("caught_on", "0999-12-31"),
+        ("user_id", "99"),
+        ("location_id", "9"),
+    ],
+)
 def test_invalid_catch_data_is_rejected(name, value):
     with pytest.raises(ValidationError) as error:
         validate_catch_fields({**FIELDS, name: value})
@@ -64,8 +108,10 @@ def test_create_requires_all_fields_and_patch_supports_explicit_removal():
         validate_catch_fields({"remove_image": "true"}, partial=True)
 
 
-@pytest.mark.parametrize(("page", "size"), [(0, 1), (True, 1), (1, 0),
-    (CATCH_MAX_PAGE + 1, 1), (1, CATCH_MAX_PAGE_SIZE + 1)])
+@pytest.mark.parametrize(
+    ("page", "size"),
+    [(0, 1), (True, 1), (1, 0), (CATCH_MAX_PAGE + 1, 1), (1, CATCH_MAX_PAGE_SIZE + 1)],
+)
 def test_invalid_pagination(page, size):
     with pytest.raises(ValidationError):
         validate_catch_page(page, size)
@@ -81,10 +127,18 @@ def test_create_uses_shared_transaction_and_publishes_only_after_context_exit(po
     uow.users.read.assert_called_once_with(ACTOR, lock=True)
     uow.catches.require_location.assert_called_once_with(7, lock=True)
     uow.catches.require_species.assert_called_once_with(8)
-    uow.catches.create.assert_called_once_with(7, 42, validate_catch_fields(FIELDS)[0], processor.return_value)
-    publisher.publish_event.assert_called_once_with(CATCH_CREATED, {"location_id": "7", "catch_id": "9"})
+    uow.catches.create.assert_called_once_with(
+        7, 42, validate_catch_fields(FIELDS)[0], processor.return_value
+    )
+    publisher.publish_event.assert_called_once_with(
+        CATCH_CREATED, {"location_id": "7", "catch_id": "9"}
+    )
     names = [call[0] for call in order.mock_calls]
-    assert names.index("uow.commit") < names.index("uow.__exit__") < names.index("publisher.publish_event")
+    assert (
+        names.index("uow.commit")
+        < names.index("uow.__exit__")
+        < names.index("publisher.publish_event")
+    )
 
 
 def test_failed_commit_never_publishes(ports):
@@ -119,7 +173,9 @@ def test_only_owner_can_update_or_delete(ports, owner):
 def test_patch_preserves_omitted_image_and_does_not_publish(ports):
     service, uow, processor, publisher = ports
     service.update(ACTOR, "9", {"weight_kg": 4})
-    uow.catches.update.assert_called_once_with(9, {"weight_kg": Decimal("4.000")}, None, False)
+    uow.catches.update.assert_called_once_with(
+        9, {"weight_kg": Decimal("4.000")}, None, False
+    )
     processor.assert_not_called()
     publisher.publish_event.assert_not_called()
     service.update(ACTOR, "9", {"remove_image": True})

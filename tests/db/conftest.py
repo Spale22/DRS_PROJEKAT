@@ -22,11 +22,15 @@ def _test_database_url():
 
 @contextmanager
 def _empty_schema(url):
-    engine = build_engine(url, settings=DatabaseSettings(read_timeout=30, write_timeout=30))
+    engine = build_engine(
+        url, settings=DatabaseSettings(read_timeout=30, write_timeout=30)
+    )
     config = Config(str(Path(__file__).resolve().parents[2] / "db" / "alembic.ini"))
     try:
         if inspect(engine).get_table_names():
-            pytest.fail("Refusing to modify a nonempty database; use an empty disposable schema.")
+            pytest.fail(
+                "Refusing to modify a nonempty database; use an empty disposable schema."
+            )
         try:
             yield Database(engine), config
         finally:
@@ -57,7 +61,9 @@ def _migrated_mysql():
     url = _test_database_url()
     schema = os.environ["TEST_MYSQL_SCHEMA"]
     if schema == url.database:
-        pytest.fail("The reusable schema must be separate from the migration test schema.")
+        pytest.fail(
+            "The reusable schema must be separate from the migration test schema."
+        )
     if os.environ.get("PYTEST_XDIST_WORKER"):
         pytest.fail("The reusable MySQL schema requires one pytest process.")
 
@@ -65,7 +71,9 @@ def _migrated_mysql():
         _upgrade_to_head(database, config)
         order = inspect(database.engine).get_sorted_table_and_fkc_names()
         if any(name is None and constraints for name, constraints in order):
-            pytest.fail("Cannot clean the reusable schema because its foreign keys contain a cycle.")
+            pytest.fail(
+                "Cannot clean the reusable schema because its foreign keys contain a cycle."
+            )
         metadata = MetaData()
         tables = [
             Table(name, metadata)
@@ -86,9 +94,10 @@ def user_database(request):
     database, tables = request.getfixturevalue("_migrated_mysql")
     with database.engine.connect() as connection:
         for table in tables:
-            assert connection.scalar(select(literal(1)).select_from(table).limit(1)) is None, (
-                f"Reusable MySQL schema contains leftover rows in {table.name}."
-            )
+            assert (
+                connection.scalar(select(literal(1)).select_from(table).limit(1))
+                is None
+            ), f"Reusable MySQL schema contains leftover rows in {table.name}."
     try:
         yield database
     finally:

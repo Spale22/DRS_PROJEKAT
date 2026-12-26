@@ -29,7 +29,9 @@ else:
         run_online(connection)
     else:
         url = database_url()
-        settings = replace(DatabaseSettings.from_env(), read_timeout=None, write_timeout=None)
+        settings = replace(
+            DatabaseSettings.from_env(), read_timeout=None, write_timeout=None
+        )
         engine = build_engine(url, settings=settings)
         try:
             with engine.connect() as connection:

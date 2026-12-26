@@ -53,7 +53,10 @@ class ControlledWeatherProvider:
         assert scenario == b"success"
         now = datetime.now(timezone.utc)
         weather = DailyWeather(20, 15, 25, 15, 180, 1000, 4)
-        days = tuple(WeatherDay(now.date() + timedelta(days=i), 24, 24, weather) for i in range(5))
+        days = tuple(
+            WeatherDay(now.date() + timedelta(days=i), 24, 24, weather)
+            for i in range(5)
+        )
         return WeatherForecast(now, "UTC", days)
 
 
@@ -61,17 +64,23 @@ def _run_with_controlled_provider(resources, location_id, revision, reserved_id)
     # This runs in the spawned child, which imports the production registration.
     handler = JOB_HANDLERS[QueueName.WEATHER]
     provider = ControlledWeatherProvider(resources.cache, location_id)
-    with patch("backend.bootstrap.weather_jobs.OpenMeteoWeatherProvider", return_value=provider) as factory:
+    with patch(
+        "backend.bootstrap.weather_jobs.OpenMeteoWeatherProvider", return_value=provider
+    ) as factory:
         handler.run(resources, location_id, revision, reserved_id)
     factory.assert_called_once_with(connect_timeout=1.5, read_timeout=4.0)
 
 
 def _dispatch_weather_probe():
     production_handler = JOB_HANDLERS[QueueName.WEATHER]
-    JOB_HANDLERS[QueueName.WEATHER] = JobHandler(_run_with_controlled_provider, production_handler.on_failure)
+    JOB_HANDLERS[QueueName.WEATHER] = JobHandler(
+        _run_with_controlled_provider, production_handler.on_failure
+    )
     os.environ["RQ_WEATHER_CHILD_TIMEOUT"] = str(WEATHER_CHILD_TIMEOUT)
     with build_redis(RedisSettings.from_env()) as redis:
-        build_dispatcher(redis).work(burst=True, dequeue_strategy=DequeueStrategy.ROUND_ROBIN)
+        build_dispatcher(redis).work(
+            burst=True, dequeue_strategy=DequeueStrategy.ROUND_ROBIN
+        )
 
 
 @pytest.fixture
@@ -93,13 +102,17 @@ def rq_redis(user_database, monkeypatch):
     with build_redis(RedisSettings.from_env()) as redis:
         assert not Worker.all(connection=redis), "Use Redis without a live RQ worker."
         assert all(rq_queue(name, redis).count == 0 for name in QueueName)
-        assert not list(redis.scan_iter(match=redis_key("weather:*"))), "Use empty disposable weather Redis state."
+        assert not list(redis.scan_iter(match=redis_key("weather:*"))), (
+            "Use empty disposable weather Redis state."
+        )
         yield redis
 
 
 def test_weather_cache_and_job_service_through_dispatcher(user_database, rq_redis):
     breaker_key = redis_key("weather:breaker")
-    cache = build_weather_cache(rq_redis, WeatherSettings.from_env(), JobSettings.from_env())
+    cache = build_weather_cache(
+        rq_redis, WeatherSettings.from_env(), JobSettings.from_env()
+    )
     queue = rq_queue(QueueName.WEATHER, rq_redis)
     cases = (
         ("success", b"success", JobState.FINISHED),
@@ -113,11 +126,18 @@ def test_weather_cache_and_job_service_through_dispatcher(user_database, rq_redi
     with user_database.sessions.begin() as session:
         locations = [
             Location(
-                name=case, latitude=44.8, longitude=20.4, weather_revision=REVISION,
-                water_type="river", recommended_season="spring",
-                recommended_time_of_day="morning", duration_minutes=60,
-                difficulty="beginner", recommended_fisher_count=1,
-                equipment_bait="Bait", technique_steps="Cast",
+                name=case,
+                latitude=44.8,
+                longitude=20.4,
+                weather_revision=REVISION,
+                water_type="river",
+                recommended_season="spring",
+                recommended_time_of_day="morning",
+                duration_minutes=60,
+                difficulty="beginner",
+                recommended_fisher_count=1,
+                equipment_bait="Bait",
+                technique_steps="Cast",
             )
             for case, *_ in cases
         ]
@@ -125,7 +145,9 @@ def test_weather_cache_and_job_service_through_dispatcher(user_database, rq_redi
         session.flush()
         location_ids = [location.id for location in locations]
 
-    dispatcher = multiprocessing.get_context("spawn").Process(target=_dispatch_weather_probe)
+    dispatcher = multiprocessing.get_context("spawn").Process(
+        target=_dispatch_weather_probe
+    )
     jobs = []
     redis_keys = [breaker_key]
     try:
@@ -136,13 +158,26 @@ def test_weather_cache_and_job_service_through_dispatcher(user_database, rq_redi
                 redis_key(weather_key(location_id, REVISION, suffix))
                 for suffix in ("fresh", "last_good", "job", "retry_after", "lock")
             )
-            redis_keys.extend((scenario_key, pid_key, fresh, last_good, pointer, retry, lock))
+            redis_keys.extend(
+                (scenario_key, pid_key, fresh, last_good, pointer, retry, lock)
+            )
             rq_redis.set(scenario_key, scenario, ex=90)
             if status == JobState.FAILED:
                 rq_redis.set(last_good, b"previous forecast", ex=90)
             pending = cache.reserve_refresh(location_id, REVISION)
             assert pending.job_id is not None
-            jobs.append((pending.job_id, case, location_id, status, pid_key, fresh, last_good, retry))
+            jobs.append(
+                (
+                    pending.job_id,
+                    case,
+                    location_id,
+                    status,
+                    pid_key,
+                    fresh,
+                    last_good,
+                    retry,
+                )
+            )
             assert cache.reserve_refresh(location_id, REVISION) == pending
             if case == "outdated revision":
                 with user_database.sessions.begin() as session:
@@ -158,8 +193,12 @@ def test_weather_cache_and_job_service_through_dispatcher(user_database, rq_redi
         adapter = RqJobQueue(rq_redis, settings=JobSettings())
         for job_id, case, location_id, status, pid_key, fresh, last_good, retry in jobs:
             while adapter.status(job_id) not in (JobState.FINISHED, JobState.FAILED):
-                assert dispatcher.exitcode in (None, 0), f"Dispatcher failed before {case} completed."
-                assert time.monotonic() < deadline, f"Dispatcher did not finish {case} in time."
+                assert dispatcher.exitcode in (None, 0), (
+                    f"Dispatcher failed before {case} completed."
+                )
+                assert time.monotonic() < deadline, (
+                    f"Dispatcher did not finish {case} in time."
+                )
                 time.sleep(0.05)
             assert adapter.status(job_id) == status, case
             forecast = cache.snapshot(location_id, REVISION)

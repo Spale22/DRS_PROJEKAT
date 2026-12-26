@@ -12,7 +12,11 @@ from redis.exceptions import RedisError, TimeoutError
 from backend.infra.notifications.connections import Connections
 from backend.infra.redis.keys import redis_key
 from backend.services.realtime import (
-    CATCH_CREATED, ROLE_REQUEST_CREATED, SESSION_REVOKED, FollowerReader, event_payload,
+    CATCH_CREATED,
+    ROLE_REQUEST_CREATED,
+    SESSION_REVOKED,
+    FollowerReader,
+    event_payload,
 )
 
 
@@ -60,7 +64,10 @@ class RedisEventListener:
         with self._lock:
             if self._thread is None and not self._stop.is_set():
                 self._thread = Thread(
-                    target=self._run, args=(worker_stopping,), name="redis-ws-listener", daemon=True
+                    target=self._run,
+                    args=(worker_stopping,),
+                    name="redis-ws-listener",
+                    daemon=True,
                 )
                 self._thread.start()
 
@@ -72,7 +79,9 @@ class RedisEventListener:
         if thread is not None:
             thread.join(timeout=self._settings.redis_shutdown_timeout_seconds)
             if thread.is_alive():
-                self._logger.warning("Redis real-time listener exceeded the shutdown deadline.")
+                self._logger.warning(
+                    "Redis real-time listener exceeded the shutdown deadline."
+                )
 
     def _run(self, worker_stopping: Callable[[], bool]) -> None:
         def stopping() -> bool:
@@ -88,30 +97,46 @@ class RedisEventListener:
                         deadline = monotonic() + settings.redis_response_timeout_seconds
                         next_ping = None
                         while not stopping():
-                            message = subscription.get_message(timeout=settings.redis_poll_interval_seconds)
+                            message = subscription.get_message(
+                                timeout=settings.redis_poll_interval_seconds
+                            )
                             now = monotonic()
                             if message:
                                 if message["type"] == "subscribe":
                                     self._connections.subscribed()
                                     delay = settings.redis_reconnect_initial_seconds
-                                    deadline, next_ping = None, now + settings.redis_heartbeat_interval_seconds
+                                    deadline, next_ping = (
+                                        None,
+                                        now + settings.redis_heartbeat_interval_seconds,
+                                    )
                                 elif message["type"] == "pong":
-                                    deadline, next_ping = None, now + settings.redis_heartbeat_interval_seconds
+                                    deadline, next_ping = (
+                                        None,
+                                        now + settings.redis_heartbeat_interval_seconds,
+                                    )
                                 elif message["type"] == "message":
                                     self._dispatch(message["data"])
                             if deadline is not None and now >= deadline:
                                 raise TimeoutError("Redis Pub/Sub response timed out.")
                             if next_ping is not None and now >= next_ping:
                                 subscription.ping("ws")
-                                deadline, next_ping = now + settings.redis_response_timeout_seconds, None
+                                deadline, next_ping = (
+                                    now + settings.redis_response_timeout_seconds,
+                                    None,
+                                )
                 except (RedisError, OSError):
                     if stopping():
                         break
                     self._connections.disconnected()
-                    self._logger.warning("Redis real-time subscription interrupted. Retrying in %gs.", delay)
+                    self._logger.warning(
+                        "Redis real-time subscription interrupted. Retrying in %gs.",
+                        delay,
+                    )
                     retry_at = monotonic() + delay
                     while not stopping() and (remaining := retry_at - monotonic()) > 0:
-                        self._stop.wait(min(remaining, settings.redis_poll_interval_seconds))
+                        self._stop.wait(
+                            min(remaining, settings.redis_poll_interval_seconds)
+                        )
                     delay = min(delay * 2, settings.redis_reconnect_max_seconds)
         finally:
             self._connections.disconnected(stopping=True)
@@ -132,11 +157,15 @@ class RedisEventListener:
         if event["type"] == SESSION_REVOKED:
             self._connections.revoke(event["data"]["session_id"])
         elif event["type"] == ROLE_REQUEST_CREATED:
-            self._connections.send_to_role("admin", json.dumps(event, separators=(",", ":")))
+            self._connections.send_to_role(
+                "admin", json.dumps(event, separators=(",", ":"))
+            )
         elif event["type"] == CATCH_CREATED and self._list_follower_ids is not None:
             try:
                 recipients = set(self._list_follower_ids(event["data"]["location_id"]))
             except Exception:
                 self._logger.warning("Could not resolve catch notification followers.")
                 return
-            self._connections.send_to_users(recipients, json.dumps(event, separators=(",", ":")))
+            self._connections.send_to_users(
+                recipients, json.dumps(event, separators=(",", ":"))
+            )

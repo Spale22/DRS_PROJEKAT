@@ -63,7 +63,9 @@ class SmtpMailSender(MailSender):
                 if self._security == "starttls":
                     smtp.starttls(context=tls_context)
                 smtp.login(self._username, self._password)
-                smtp.send_message(message, from_addr=self._sender, to_addrs=[destination])
+                smtp.send_message(
+                    message, from_addr=self._sender, to_addrs=[destination]
+                )
                 accepted = True
         except smtplib.SMTPResponseException as error:
             if not accepted:

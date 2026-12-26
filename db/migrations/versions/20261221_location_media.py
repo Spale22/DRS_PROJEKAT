@@ -15,7 +15,9 @@ branch_labels = None
 depends_on = None
 
 
-def _create_image_table(table_name: str, owner_table: str, constraint_prefix: str) -> None:
+def _create_image_table(
+    table_name: str, owner_table: str, constraint_prefix: str
+) -> None:
     op.create_table(
         table_name,
         sa.Column("owner_id", mysql.BIGINT(unsigned=True), nullable=False),

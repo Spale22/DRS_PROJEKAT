@@ -14,7 +14,9 @@ from backend.infra.media.images import (
 
 def encoded_image(image_format, *, size=(16, 12)):
     mode = "RGBA" if image_format in {"PNG", "WEBP"} else "RGB"
-    image = Image.new(mode, size, (20, 80, 140, 180) if mode == "RGBA" else (20, 80, 140))
+    image = Image.new(
+        mode, size, (20, 80, 140, 180) if mode == "RGBA" else (20, 80, 140)
+    )
     output = BytesIO()
     options = {}
     if image_format == "JPEG":

@@ -3,17 +3,33 @@ from unittest.mock import Mock
 
 import pytest
 from redis import Redis
-from redis.exceptions import ConnectionError as RedisConnectionError, LockNotOwnedError, ResponseError
+from redis.exceptions import (
+    ConnectionError as RedisConnectionError,
+    LockNotOwnedError,
+    ResponseError,
+)
 from redis.lock import Lock
 
 from backend.bootstrap.config import DEFAULT_WEATHER_CACHE
 from backend.infra.redis.keys import redis_key
-from backend.infra.redis.weather_cache import RedisWeatherForecastWriter, RedisWeatherLockStore
+from backend.infra.redis.weather_cache import (
+    RedisWeatherForecastWriter,
+    RedisWeatherLockStore,
+)
 from backend.services import weather_cache as weather_cache_module
 from backend.services.cache import CacheUnavailable
-from backend.services.job_queue import JobQueue, JobState, QueueFull, QueueName, QueueUnavailable
+from backend.services.job_queue import (
+    JobQueue,
+    JobState,
+    QueueFull,
+    QueueName,
+    QueueUnavailable,
+)
 from backend.services.weather_cache import (
-    WeatherCacheService, WeatherCacheState, WeatherForecastWriter, weather_key,
+    WeatherCacheService,
+    WeatherCacheState,
+    WeatherForecastWriter,
+    weather_key,
 )
 
 
@@ -48,8 +64,15 @@ class MemoryLease:
         return self.store.tokens.get(self.lock_key) == self.token
 
     def reserve_job(
-        self, pointer_key, fresh_key, retry_key, expected_pointer, job_id, *,
-        ttl_seconds, min_remaining_ms
+        self,
+        pointer_key,
+        fresh_key,
+        retry_key,
+        expected_pointer,
+        job_id,
+        *,
+        ttl_seconds,
+        min_remaining_ms,
     ):
         self.store.before_reserve()
         cache = self.store.cache
@@ -65,7 +88,9 @@ class MemoryLease:
         self.store.after_reserve()
         return True
 
-    def can_enqueue(self, pointer_key, fresh_key, retry_key, job_id, *, min_remaining_ms):
+    def can_enqueue(
+        self, pointer_key, fresh_key, retry_key, job_id, *, min_remaining_ms
+    ):
         cache = self.store.cache
         return (
             self.owns()
@@ -121,14 +146,22 @@ def weather():
     jobs.enqueue.side_effect = enqueue
     jobs.status.side_effect = states.get
 
-    def store_forecast(fresh_key, last_good_key, payload, *, fresh_ttl_seconds, last_good_ttl_seconds):
+    def store_forecast(
+        fresh_key, last_good_key, payload, *, fresh_ttl_seconds, last_good_ttl_seconds
+    ):
         cache.data.update({fresh_key: payload, last_good_key: payload})
-        cache.ttls.update({fresh_key: fresh_ttl_seconds, last_good_key: last_good_ttl_seconds})
+        cache.ttls.update(
+            {fresh_key: fresh_ttl_seconds, last_good_key: last_good_ttl_seconds}
+        )
 
     writer = Mock(spec=WeatherForecastWriter)
     writer.store.side_effect = store_forecast
     return SimpleNamespace(
-        cache=cache, locks=locks, jobs=jobs, states=states, writer=writer,
+        cache=cache,
+        locks=locks,
+        jobs=jobs,
+        states=states,
+        writer=writer,
         service=WeatherCacheService(cache, locks, jobs, writer, DEFAULT_WEATHER_CACHE),
     )
 
@@ -155,7 +188,10 @@ def test_active_job_returns_stale_if_available_otherwise_pending(weather, state,
         weather.cache.data[key("last_good")] = stale
     weather.states["job-1"] = state
 
-    for result in (weather.service.snapshot(1, 2), weather.service.reserve_refresh(1, 2)):
+    for result in (
+        weather.service.snapshot(1, 2),
+        weather.service.reserve_refresh(1, 2),
+    ):
         assert result.state == (
             WeatherCacheState.STALE if stale is not None else WeatherCacheState.PENDING
         )
@@ -178,7 +214,9 @@ def test_stale_without_an_active_job_does_not_request_polling(weather):
 
 
 def test_store_success_sets_fresh_and_last_good_ttls(weather, monkeypatch):
-    separate_write = Mock(side_effect=AssertionError("Forecast entries require an atomic write."))
+    separate_write = Mock(
+        side_effect=AssertionError("Forecast entries require an atomic write.")
+    )
     monkeypatch.setattr(weather.cache, "set", separate_write)
     assert weather.service.store_success(1, 2, b"payload")
     assert weather.cache.get(key("fresh")) == b"payload"
@@ -186,8 +224,11 @@ def test_store_success_sets_fresh_and_last_good_ttls(weather, monkeypatch):
     assert weather.cache.ttls[key("fresh")] == 1800
     assert weather.cache.ttls[key("last_good")] == 172800
     weather.writer.store.assert_called_once_with(
-        key("fresh"), key("last_good"), b"payload",
-        fresh_ttl_seconds=1800, last_good_ttl_seconds=172800,
+        key("fresh"),
+        key("last_good"),
+        b"payload",
+        fresh_ttl_seconds=1800,
+        last_good_ttl_seconds=172800,
     )
     separate_write.assert_not_called()
     weather.cache.delete(key("fresh"))
@@ -197,7 +238,9 @@ def test_store_success_sets_fresh_and_last_good_ttls(weather, monkeypatch):
 
 @pytest.mark.parametrize("existing_fresh", [None, b"old-fresh"])
 def test_failed_forecast_publication_preserves_existing_payloads_and_ttls(
-    weather, monkeypatch, existing_fresh,
+    weather,
+    monkeypatch,
+    existing_fresh,
 ):
     weather.cache.set(key("last_good"), b"previous", ttl_seconds=1234)
     if existing_fresh is not None:
@@ -205,14 +248,19 @@ def test_failed_forecast_publication_preserves_existing_payloads_and_ttls(
     previous_data = weather.cache.data.copy()
     previous_ttls = weather.cache.ttls.copy()
     weather.writer.store.side_effect = CacheUnavailable()
-    separate_write = Mock(side_effect=AssertionError("Forecast entries require an atomic write."))
+    separate_write = Mock(
+        side_effect=AssertionError("Forecast entries require an atomic write.")
+    )
     monkeypatch.setattr(weather.cache, "set", separate_write)
 
     assert not weather.service.store_success(1, 2, b"new-payload")
 
     weather.writer.store.assert_called_once_with(
-        key("fresh"), key("last_good"), b"new-payload",
-        fresh_ttl_seconds=1800, last_good_ttl_seconds=172800,
+        key("fresh"),
+        key("last_good"),
+        b"new-payload",
+        fresh_ttl_seconds=1800,
+        last_good_ttl_seconds=172800,
     )
     separate_write.assert_not_called()
     assert weather.cache.data == previous_data
@@ -228,6 +276,7 @@ def test_failed_first_publication_does_not_create_cache_entries(weather):
     assert weather.cache.get(key("last_good")) is None
     assert weather.cache.ttls == {}
     assert weather.service.snapshot(1, 2).state == WeatherCacheState.UNAVAILABLE
+
 
 def test_failure_preserves_last_good_expiry_and_prevents_retry(weather):
     weather.cache.set(key("last_good"), b"stale", ttl_seconds=1234)
@@ -301,9 +350,10 @@ def test_refresh_reserves_matching_pointer_and_deduplicates(weather, stale):
     )
 
 
-@pytest.mark.parametrize("state", [
-    None, JobState.FINISHED, JobState.FAILED, JobState.CANCELED, JobState.STOPPED
-])
+@pytest.mark.parametrize(
+    "state",
+    [None, JobState.FINISHED, JobState.FAILED, JobState.CANCELED, JobState.STOPPED],
+)
 def test_missing_or_terminal_job_pointer_is_replaced(weather, state):
     weather.cache.data[key("job")] = b"previous-job"
     weather.states["previous-job"] = state
@@ -330,7 +380,9 @@ def test_corrupt_pointer_is_replaced_without_a_status_lookup(weather):
 
 @pytest.mark.parametrize("error", [QueueUnavailable, QueueFull])
 @pytest.mark.parametrize("stale", [None, b"stale"])
-def test_enqueue_failure_clears_matching_pointer_and_returns_fallback(weather, error, stale):
+def test_enqueue_failure_clears_matching_pointer_and_returns_fallback(
+    weather, error, stale
+):
     if stale is not None:
         weather.cache.data[key("last_good")] = stale
     weather.jobs.enqueue.side_effect = error()
@@ -389,7 +441,10 @@ def test_status_failure_does_not_discard_stale_or_enqueue_another_job(weather):
     weather.cache.data.update({key("last_good"): b"stale", key("job"): b"job-1"})
     weather.jobs.status.side_effect = QueueUnavailable()
 
-    for result in (weather.service.snapshot(1, 2), weather.service.reserve_refresh(1, 2)):
+    for result in (
+        weather.service.snapshot(1, 2),
+        weather.service.reserve_refresh(1, 2),
+    ):
         assert result.state == WeatherCacheState.STALE
         assert result.payload == b"stale"
         assert not result.refresh_pending
@@ -549,27 +604,57 @@ def test_redis_lock_adapter_uses_shared_namespace_and_atomic_operations():
 
     lease = RedisWeatherLockStore(client).acquire(key("lock"), "token", 10)
 
-    client.lock.assert_called_once_with(redis_key(key("lock")), timeout=10, blocking=False)
+    client.lock.assert_called_once_with(
+        redis_key(key("lock")), timeout=10, blocking=False
+    )
     lock.acquire.assert_called_once_with(blocking=False, token="token")
     assert lease is not None
     assert lease.reserve_job(
-        key("job"), key("fresh"), key("retry_after"), b"old", "new",
-        ttl_seconds=600, min_remaining_ms=5000,
+        key("job"),
+        key("fresh"),
+        key("retry_after"),
+        b"old",
+        "new",
+        ttl_seconds=600,
+        min_remaining_ms=5000,
     )
     assert client.eval.call_args.args[1:] == (
-        4, redis_key(key("lock")), redis_key(key("job")), redis_key(key("fresh")),
-        redis_key(key("retry_after")), "token", 5000, "1", b"old", "new", 600,
+        4,
+        redis_key(key("lock")),
+        redis_key(key("job")),
+        redis_key(key("fresh")),
+        redis_key(key("retry_after")),
+        "token",
+        5000,
+        "1",
+        b"old",
+        "new",
+        600,
     )
     assert lease.can_enqueue(
-        key("job"), key("fresh"), key("retry_after"), "new", min_remaining_ms=5000,
+        key("job"),
+        key("fresh"),
+        key("retry_after"),
+        "new",
+        min_remaining_ms=5000,
     )
     assert client.eval.call_args.args[1:] == (
-        4, redis_key(key("lock")), redis_key(key("job")), redis_key(key("fresh")),
-        redis_key(key("retry_after")), "token", 5000, "new",
+        4,
+        redis_key(key("lock")),
+        redis_key(key("job")),
+        redis_key(key("fresh")),
+        redis_key(key("retry_after")),
+        "token",
+        5000,
+        "new",
     )
     assert lease.discard_job(key("job"), "new")
     assert client.eval.call_args.args[1:] == (
-        2, redis_key(key("lock")), redis_key(key("job")), "token", "new",
+        2,
+        redis_key(key("lock")),
+        redis_key(key("job")),
+        "token",
+        "new",
     )
     assert lease.release()
     lock.release.assert_called_once_with()
@@ -600,40 +685,54 @@ def test_redis_lock_adapter_translates_redis_errors():
         store.acquire(key("lock"), "token", 10)
 
 
-
 def test_redis_forecast_writer_publishes_both_keys_using_one_script():
     client = Mock(spec=Redis)
     client.eval.return_value = 1
     writer = RedisWeatherForecastWriter(client)
 
     writer.store(
-        key("fresh"), key("last_good"), b"forecast",
-        fresh_ttl_seconds=1800, last_good_ttl_seconds=172800,
+        key("fresh"),
+        key("last_good"),
+        b"forecast",
+        fresh_ttl_seconds=1800,
+        last_good_ttl_seconds=172800,
     )
 
     client.eval.assert_called_once()
     assert client.eval.call_args.args[1:] == (
-        2, redis_key(key("fresh")), redis_key(key("last_good")),
-        b"forecast", 1800, 172800,
+        2,
+        redis_key(key("fresh")),
+        redis_key(key("last_good")),
+        b"forecast",
+        1800,
+        172800,
     )
     client.set.assert_not_called()
     client.expire.assert_not_called()
     client.delete.assert_not_called()
 
 
-@pytest.mark.parametrize("error", [
-    RedisConnectionError("Connection closed before receipt"),
-    ResponseError("ERR Weather cache expiry is not permitted"),
-])
-def test_redis_forecast_writer_reports_uncertain_result_without_retrying_single_key_writes(error):
+@pytest.mark.parametrize(
+    "error",
+    [
+        RedisConnectionError("Connection closed before receipt"),
+        ResponseError("ERR Weather cache expiry is not permitted"),
+    ],
+)
+def test_redis_forecast_writer_reports_uncertain_result_without_retrying_single_key_writes(
+    error,
+):
     client = Mock(spec=Redis)
     client.eval.side_effect = error
     writer = RedisWeatherForecastWriter(client)
 
     with pytest.raises(CacheUnavailable):
         writer.store(
-            key("fresh"), key("last_good"), b"forecast",
-            fresh_ttl_seconds=1800, last_good_ttl_seconds=172800,
+            key("fresh"),
+            key("last_good"),
+            b"forecast",
+            fresh_ttl_seconds=1800,
+            last_good_ttl_seconds=172800,
         )
 
     client.eval.assert_called_once()
@@ -647,22 +746,38 @@ def test_redis_forecast_writer_rejects_unexpected_script_result():
     client.eval.return_value = 0
     with pytest.raises(CacheUnavailable):
         RedisWeatherForecastWriter(client).store(
-            key("fresh"), key("last_good"), b"forecast",
-            fresh_ttl_seconds=1800, last_good_ttl_seconds=172800,
+            key("fresh"),
+            key("last_good"),
+            b"forecast",
+            fresh_ttl_seconds=1800,
+            last_good_ttl_seconds=172800,
         )
     client.set.assert_not_called()
 
 
-@pytest.mark.parametrize("fresh_ttl, last_good_ttl", [
-    (0, 172800), (1800, -1), (1800, 1800), (1800, 60), (True, 172800),
-    (1800, 2**31), (1.5, 172800),
-])
-def test_redis_forecast_writer_rejects_invalid_expiry_before_writing(fresh_ttl, last_good_ttl):
+@pytest.mark.parametrize(
+    "fresh_ttl, last_good_ttl",
+    [
+        (0, 172800),
+        (1800, -1),
+        (1800, 1800),
+        (1800, 60),
+        (True, 172800),
+        (1800, 2**31),
+        (1.5, 172800),
+    ],
+)
+def test_redis_forecast_writer_rejects_invalid_expiry_before_writing(
+    fresh_ttl, last_good_ttl
+):
     client = Mock(spec=Redis)
     with pytest.raises(ValueError, match="Invalid forecast cache expiry"):
         RedisWeatherForecastWriter(client).store(
-            key("fresh"), key("last_good"), b"forecast",
-            fresh_ttl_seconds=fresh_ttl, last_good_ttl_seconds=last_good_ttl,
+            key("fresh"),
+            key("last_good"),
+            b"forecast",
+            fresh_ttl_seconds=fresh_ttl,
+            last_good_ttl_seconds=last_good_ttl,
         )
     client.eval.assert_not_called()
 
@@ -671,11 +786,13 @@ def test_redis_forecast_writer_rejects_duplicate_keys_before_writing():
     client = Mock(spec=Redis)
     with pytest.raises(ValueError, match="distinct keys"):
         RedisWeatherForecastWriter(client).store(
-            key("fresh"), key("fresh"), b"forecast",
-            fresh_ttl_seconds=1800, last_good_ttl_seconds=172800,
+            key("fresh"),
+            key("fresh"),
+            b"forecast",
+            fresh_ttl_seconds=1800,
+            last_good_ttl_seconds=172800,
         )
     client.eval.assert_not_called()
-
 
 
 @pytest.mark.parametrize("payload", [b"", None, "forecast"])
@@ -683,7 +800,10 @@ def test_redis_forecast_writer_rejects_invalid_payload_before_writing(payload):
     client = Mock(spec=Redis)
     with pytest.raises(ValueError, match="nonempty bytes"):
         RedisWeatherForecastWriter(client).store(
-            key("fresh"), key("last_good"), payload,
-            fresh_ttl_seconds=1800, last_good_ttl_seconds=172800,
+            key("fresh"),
+            key("last_good"),
+            payload,
+            fresh_ttl_seconds=1800,
+            last_good_ttl_seconds=172800,
         )
     client.eval.assert_not_called()

@@ -10,8 +10,12 @@ from backend.domain.users import normalize_email
 from backend.infra.redis.keys import redis_key
 from backend.services.errors import Unavailable
 from backend.services.login import (
-    BLOCK_SECONDS, FAILURE_LIMIT, FAILURE_WINDOW_SECONDS, IP_LIMIT,
-    IP_WINDOW_SECONDS, LoginThrottled,
+    BLOCK_SECONDS,
+    FAILURE_LIMIT,
+    FAILURE_WINDOW_SECONDS,
+    IP_LIMIT,
+    IP_WINDOW_SECONDS,
+    LoginThrottled,
 )
 
 
@@ -61,7 +65,9 @@ class RedisLoginAttempts:
 
     def _account_keys(self, email: str) -> tuple[str, str]:
         digest = hmac.digest(
-            self._secret, b"login-email:" + normalize_email(email).encode("utf-8"), "sha256",
+            self._secret,
+            b"login-email:" + normalize_email(email).encode("utf-8"),
+            "sha256",
         ).hex()
         return redis_key(f"auth:failed:{digest}"), redis_key(f"auth:block:{digest}")
 
@@ -69,21 +75,38 @@ class RedisLoginAttempts:
         try:
             result = self._client.eval(script, len(keys), *keys, *args)
         except RedisError:
-            raise Unavailable("Prijava trenutno nije dostupna. Pokušajte ponovo kasnije.") from None
+            raise Unavailable(
+                "Prijava trenutno nije dostupna. Pokušajte ponovo kasnije."
+            ) from None
         if result == [0, 0]:
             return
-        if (isinstance(result, list) and len(result) == 2 and result[0] in (1, 2)
-                and type(result[1]) is int and result[1] > 0):
+        if (
+            isinstance(result, list)
+            and len(result) == 2
+            and result[0] in (1, 2)
+            and type(result[1]) is int
+            and result[1] > 0
+        ):
             raise LoginThrottled(result[1])
         raise Unavailable("Prijava trenutno nije dostupna. Pokušajte ponovo kasnije.")
 
     def check(self, email: str, client_ip: str) -> None:
         _, block = self._account_keys(email)
-        self._run(_CHECK, (redis_key(f"auth:ip:{client_ip}"), block), IP_LIMIT, IP_WINDOW_SECONDS * 1000)
+        self._run(
+            _CHECK,
+            (redis_key(f"auth:ip:{client_ip}"), block),
+            IP_LIMIT,
+            IP_WINDOW_SECONDS * 1000,
+        )
 
     def finish(self, email: str, *, succeeded: bool) -> None:
         failed, block = self._account_keys(email)
         self._run(
-            _FINISH, (failed, block), int(succeeded), FAILURE_WINDOW_SECONDS * 1000,
-            FAILURE_LIMIT, BLOCK_SECONDS * 1000, uuid4().hex,
+            _FINISH,
+            (failed, block),
+            int(succeeded),
+            FAILURE_WINDOW_SECONDS * 1000,
+            FAILURE_LIMIT,
+            BLOCK_SECONDS * 1000,
+            uuid4().hex,
         )

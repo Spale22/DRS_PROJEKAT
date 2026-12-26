@@ -115,10 +115,10 @@ From the repository root run `docker compose up -d --build --wait`. Engine
 applies Alembic migrations and runs `python -m db.seed` before starting
 Gunicorn and the dispatcher. Open `http://127.0.0.1:8080` with the default ports.
 
-| Login | Scenario |
-| --- | --- |
-| `ADMIN_EMAIL` | Existing administrator credentials |
-| `author1@demo.example.test` through `author5@demo.example.test` | Shared `AUTHOR_DEMO_PSWD`. Author 5 has an approved request. |
+| Login                                                            | Scenario                                                                                                                 |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `ADMIN_EMAIL`                                                    | Existing administrator credentials                                                                                       |
+| `author1@demo.example.test` through `author5@demo.example.test`  | Shared `AUTHOR_DEMO_PSWD`. Author 5 has an approved request.                                                             |
 | `fisher1@demo.example.test` through `fisher10@demo.example.test` | Shared `FISHER_DEMO_PSWD`. Fishers 1 and 3 have pending requests, fisher 2 has a rejection and fisher 10 has no catches. |
 
 The [dataset](../db/seed/demo/dataset.json) includes 20 locations, 25 catches,
@@ -182,17 +182,17 @@ existing same-origin proxy and does not use `API_PROXY_TARGET`.
 Start at `/`. After signing in, the home page shows the first page of published
 locations. Older Serbian routes redirect to their English equivalents.
 
-| Page | Access | What you can do |
-|---|---|---|
-| `/register`, `/login` | Visitors | Create an account, then sign in |
-| `/locations`, `/locations/{id}` | All signed-in users | Search, filter, browse popular locations and open details |
-| `/locations/new` | Authors | Publish a location with a photo |
-| `/catches` | Fishers and authors | Manage personal catches |
-| `/forecast` | All signed-in users | Search locations and inspect weather forecasts and fishing suitability |
-| `/authors/top`, `/authors/{id}` | All signed-in users | Compare ratings and explore an author's locations |
-| `/profile` | All signed-in users | Manage your account and see actions available to your role |
-| `/admin/author-requests`, `/admin/users` | Administrators | Decide requests and manage accounts |
-| `/admin/statistics` | Administrators | View statistics and generate a PDF |
+| Page                                     | Access              | What you can do                                                        |
+| ---------------------------------------- | ------------------- | ---------------------------------------------------------------------- |
+| `/register`, `/login`                    | Visitors            | Create an account, then sign in                                        |
+| `/locations`, `/locations/{id}`          | All signed-in users | Search, filter, browse popular locations and open details              |
+| `/locations/new`                         | Authors             | Publish a location with a photo                                        |
+| `/catches`                               | Fishers and authors | Manage personal catches                                                |
+| `/forecast`                              | All signed-in users | Search locations and inspect weather forecasts and fishing suitability |
+| `/authors/top`, `/authors/{id}`          | All signed-in users | Compare ratings and explore an author's locations                      |
+| `/profile`                               | All signed-in users | Manage your account and see actions available to your role             |
+| `/admin/author-requests`, `/admin/users` | Administrators      | Decide requests and manage accounts                                    |
+| `/admin/statistics`                      | Administrators      | View statistics and generate a PDF                                     |
 
 API paths throughout this guide use the `/api/v1` prefix. Protected operations use the
 [active cookie session](#cookie-sessions-identity-and-authorization).
@@ -230,19 +230,19 @@ search remains available for custom or older values.
 The location API is mounted under `/api/v1` and requires an authenticated
 session.
 
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| GET | `/fish-species`, `/tags` | Read form catalogs |
-| GET | `/locations?page=&page_size=&search=&water_type=` | Search and paginate locations |
-| GET | `/locations/popular`, `/me/favorites`, `/me/following` | Read ranked, favorite and followed locations |
-| GET | `/locations/{id}`, `/locations/{id}/image` | Read location details and image |
-| POST | `/locations` | Create a location using multipart `data` (JSON) and required `image` |
-| PATCH / DELETE | `/locations/{id}` | Update an owned location or delete one when permitted |
-| PUT / DELETE | `/locations/{id}/favorite` | Add or remove a favorite |
-| PUT / DELETE | `/locations/{id}/follow` | Follow or unfollow a location |
-| PUT | `/locations/{id}/rating` | Create or replace a rating |
-| GET / POST | `/locations/{id}/comments` | Read comments or create a comment with optional image |
-| GET | `/comments/{id}/image` | Read a comment image |
+| Method         | Endpoint                                               | Purpose                                                              |
+| -------------- | ------------------------------------------------------ | -------------------------------------------------------------------- |
+| GET            | `/fish-species`, `/tags`                               | Read form catalogs                                                   |
+| GET            | `/locations?page=&page_size=&search=&water_type=`      | Search and paginate locations                                        |
+| GET            | `/locations/popular`, `/me/favorites`, `/me/following` | Read ranked, favorite and followed locations                         |
+| GET            | `/locations/{id}`, `/locations/{id}/image`             | Read location details and image                                      |
+| POST           | `/locations`                                           | Create a location using multipart `data` (JSON) and required `image` |
+| PATCH / DELETE | `/locations/{id}`                                      | Update an owned location or delete one when permitted                |
+| PUT / DELETE   | `/locations/{id}/favorite`                             | Add or remove a favorite                                             |
+| PUT / DELETE   | `/locations/{id}/follow`                               | Follow or unfollow a location                                        |
+| PUT            | `/locations/{id}/rating`                               | Create or replace a rating                                           |
+| GET / POST     | `/locations/{id}/comments`                             | Read comments or create a comment with optional image                |
+| GET            | `/comments/{id}/image`                                 | Read a comment image                                                 |
 
 Location creation JSON uses `target_species_ids` and `tag_codes`; ratings use
 `{"score": 1..5}` and comments use `{"title": "...", "body": "..."}`. Image
@@ -264,13 +264,13 @@ Record the species, date, weight and length, and optionally attach a photo.
 The diary lists personal entries. Location details show the shared list and
 the heaviest catch, including catches recorded by other people.
 
-| Method | Path under `/api/v1` | Purpose |
-|---|---|---|
-| GET | `/me/catches` | Browse your diary |
-| GET, POST | `/locations/{id}/catches` | Browse catches or record a new one |
-| GET | `/locations/{id}/catches/record` | Read the location record |
-| PATCH, DELETE | `/catches/{id}` | Edit or remove your own catch |
-| GET | `/catches/{id}/image` | Retrieve a catch photo |
+| Method        | Path under `/api/v1`             | Purpose                            |
+| ------------- | -------------------------------- | ---------------------------------- |
+| GET           | `/me/catches`                    | Browse your diary                  |
+| GET, POST     | `/locations/{id}/catches`        | Browse catches or record a new one |
+| GET           | `/locations/{id}/catches/record` | Read the location record           |
+| PATCH, DELETE | `/catches/{id}`                  | Edit or remove your own catch      |
+| GET           | `/catches/{id}/image`            | Retrieve a catch photo             |
 
 The same records contribute to the [public author profile](#public-author-profiles)
 through the location where each fish was caught.
@@ -299,9 +299,9 @@ view is closed or left. Users can manually select **Osveži prognozu** to check 
 Manual checks respect the existing server-side caching and job
 deduplication policies.
 
-| Method | Path under `/api/v1` | Purpose |
-|---|---|---|
-| GET | `/locations/{id}/forecast` | Read fresh, stale, pending or unavailable forecast data |
+| Method | Path under `/api/v1`       | Purpose                                                 |
+| ------ | -------------------------- | ------------------------------------------------------- |
+| GET    | `/locations/{id}/forecast` | Read fresh, stale, pending or unavailable forecast data |
 
 The forecast response uses the selected location's current coordinates and
 SQL weather revision. Redis and background-job state provide caching and
@@ -326,14 +326,14 @@ to the profile and its selected page.
 Use a positive decimal account ID. The response is a JSON object with these
 public fields.
 
-| Field | Meaning |
-|---|---|
-| `id`, `first_name`, `last_name` | String identifier and public name of the active author |
-| `created_at` | UTC joining timestamp |
-| `image_url` | Authenticated `/api/v1/users/{id}/image` path or `null` |
-| `average_rating` | Numeric rating or `null` if no location is rated |
-| `largest_catch` | `location_id`, `location_name`, `species_name`, `weight_kg` and `caught_on` (YYYY-MM-DD), or `null` |
-| `locations` | `items`, `page`, `page_size` and `total` across all pages. Each item contains `id`, `name`, `water_type` and a nullable authenticated `image_url`. |
+| Field                           | Meaning                                                                                                                                            |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`, `first_name`, `last_name` | String identifier and public name of the active author                                                                                             |
+| `created_at`                    | UTC joining timestamp                                                                                                                              |
+| `image_url`                     | Authenticated `/api/v1/users/{id}/image` path or `null`                                                                                            |
+| `average_rating`                | Numeric rating or `null` if no location is rated                                                                                                   |
+| `largest_catch`                 | `location_id`, `location_name`, `species_name`, `weight_kg` and `caught_on` (YYYY-MM-DD), or `null`                                                |
+| `locations`                     | `items`, `page`, `page_size` and `total` across all pages. Each item contains `id`, `name`, `water_type` and a nullable authenticated `image_url`. |
 
 Locations are ordered by descending ID. Pages start at 1 and default to 20
 items, with a maximum of 100. An empty page has an empty array and retains
@@ -447,12 +447,12 @@ local development. There is no generated fallback. `JWT_COOKIE_SECURE=false`
 supports local/LAN HTTP; use `true` with HTTPS. Tokens use HS256 and are accepted
 only from cookies, never Authorization headers or query parameters.
 
-| Endpoint | Request | Success |
-| --- | --- | --- |
-| `POST /api/v1/auth/login` | JSON `email`, `password`; exact allowed Origin | 200, user identity and access/refresh cookies |
-| `POST /api/v1/auth/refresh` | Refresh cookie, refresh CSRF header, allowed Origin; empty body permitted | 200, user identity and new access/CSRF cookies |
-| `POST /api/v1/auth/logout` | Refresh cookie, refresh CSRF header, allowed Origin; empty body permitted | 204, current SID revoked and cookies cleared |
-| `GET /api/v1/me` | Access cookie | 200, private profile (see [account details](#private-user-profile)) |
+| Endpoint                    | Request                                                                   | Success                                                             |
+| --------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `POST /api/v1/auth/login`   | JSON `email`, `password`; exact allowed Origin                            | 200, user identity and access/refresh cookies                       |
+| `POST /api/v1/auth/refresh` | Refresh cookie, refresh CSRF header, allowed Origin; empty body permitted | 200, user identity and new access/CSRF cookies                      |
+| `POST /api/v1/auth/logout`  | Refresh cookie, refresh CSRF header, allowed Origin; empty body permitted | 204, current SID revoked and cookies cleared                        |
+| `GET /api/v1/me`            | Access cookie                                                             | 200, private profile (see [account details](#private-user-profile)) |
 
 Identity responses use `{ "user": { "id": "42", "email": "user@example.test",
 "first_name": "Ime", "last_name": "Prezime", "role": "fisher" } }`. They never
@@ -575,10 +575,10 @@ identity in navigation and supersedes earlier background identity reads.
 
 #### Reading and updating account details
 
-| Endpoint | Request | Success |
-| --- | --- | --- |
-| `GET /api/v1/me` | Valid access session | 200, `{ "user": { ... } }` with private profile |
-| `PATCH /api/v1/me` | Valid access session, access CSRF, exact allowed Origin, JSON | 200, updated private profile |
+| Endpoint           | Request                                                       | Success                                         |
+| ------------------ | ------------------------------------------------------------- | ----------------------------------------------- |
+| `GET /api/v1/me`   | Valid access session                                          | 200, `{ "user": { ... } }` with private profile |
+| `PATCH /api/v1/me` | Valid access session, access CSRF, exact allowed Origin, JSON | 200, updated private profile                    |
 
 The private user object contains `id` (decimal string), `email`, `first_name`,
 `last_name`, `birth_date` (`YYYY-MM-DD`), `gender`, `country`, `street`,
@@ -677,10 +677,10 @@ MySQL as BLOBs and read independently of a browser's local preview or query cach
 
 The routes under `/api/v1` are:
 
-| Method / path | Contract |
-| --- | --- |
-| `PUT /me/image` | Fisher/author only. Exactly one multipart `image` part, no extra fields. Confirmed commit returns `200` with `image_url: /api/v1/users/{id}/image`. |
-| `DELETE /me/image` | Fisher/author only, empty body. Idempotent removal returns `200` with `image_url: null`. |
+| Method / path           | Contract                                                                                                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT /me/image`         | Fisher/author only. Exactly one multipart `image` part, no extra fields. Confirmed commit returns `200` with `image_url: /api/v1/users/{id}/image`.                                |
+| `DELETE /me/image`      | Fisher/author only, empty body. Idempotent removal returns `200` with `image_url: null`.                                                                                           |
 | `GET /users/{id}/image` | Authenticated owner/admin, or another authenticated user reading an active author's image. Returns validated binary content; missing owner/image is `404`, denied access is `403`. |
 
 Mutations use the existing access-cookie/CSRF and exact Origin checks. Owner ID
@@ -746,9 +746,9 @@ status/time and user/status indexes. The application creates only `pending`
 records with no decision fields. The subsequent `location_ids_and_follows`
 migration aligns the location/interaction user FKs in the same migration chain.
 
-| Method / path under `/api/v1` | Access and response |
-| --- | --- |
-| `POST /me/author-requests` | Fisher only; access cookie/CSRF, exact Origin, JSON `{}` without query parameters. Returns `201 {request: ...}` only after commit. |
+| Method / path under `/api/v1`                 | Access and response                                                                                                                       |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /me/author-requests`                    | Fisher only; access cookie/CSRF, exact Origin, JSON `{}` without query parameters. Returns `201 {request: ...}` only after commit.        |
 | `GET /me/author-requests?page=1&page_size=20` | Fisher/author only; own history. Defaults 1/20, page 1–1,000,000, page size 1–50. Returns `{items, page, page_size, total, has_pending}`. |
 
 A request DTO contains string `id`, `status` (`pending`, `approved`, `rejected`),
@@ -804,10 +804,10 @@ approved and rejected history, with a status filter and pagination (10 per page)
 It shows the requester's name/email, submission time, status and decision
 details. Personal address, birth date, password and session data are not included.
 
-| Method / path under `/api/v1` | Contract |
-| --- | --- |
-| `GET /admin/author-requests?status=pending&page=1&page_size=20` | Admin only. Exact status `pending`, `approved` or `rejected`; pagination has the same bounds as private history. Returns `{items, page, page_size, total}`. |
-| `POST /admin/author-requests/{id}/decision` | Admin only; access CSRF, exact Origin and JSON. Send `{decision: "approved"}` or `{decision: "rejected", reason: "..."}`. Returns `200 {request, email_queued}` after commit. |
+| Method / path under `/api/v1`                                   | Contract                                                                                                                                                                      |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /admin/author-requests?status=pending&page=1&page_size=20` | Admin only. Exact status `pending`, `approved` or `rejected`; pagination has the same bounds as private history. Returns `{items, page, page_size, total}`.                   |
+| `POST /admin/author-requests/{id}/decision`                     | Admin only; access CSRF, exact Origin and JSON. Send `{decision: "approved"}` or `{decision: "rejected", reason: "..."}`. Returns `200 {request, email_queued}` after commit. |
 
 Admin request items extend the private request DTO with `requester`
 (`id`, `first_name`, `last_name`, `email`, current `role`) and nullable string
@@ -881,10 +881,10 @@ request is pending, and the dialog cannot close during that request.
 
 #### User API and deletion rules
 
-| Method / path under `/api/v1` | Contract |
-| --- | --- |
-| `GET /admin/users?role=all&page=1&page_size=20` | Admin only. Role is `all`, `fisher`, `author` or `admin`. Returns `{items, page, page_size, total}`. |
-| `DELETE /admin/users/{id}?mode=account_only` | Admin only; access CSRF, exact allowed Origin and empty body. Explicit mode must be `account_only` or `with_resources`. Returns `200 {id, mode}` after commit. |
+| Method / path under `/api/v1`                   | Contract                                                                                                                                                       |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /admin/users?role=all&page=1&page_size=20` | Admin only. Role is `all`, `fisher`, `author` or `admin`. Returns `{items, page, page_size, total}`.                                                           |
+| `DELETE /admin/users/{id}?mode=account_only`    | Admin only; access CSRF, exact allowed Origin and empty body. Explicit mode must be `account_only` or `with_resources`. Returns `200 {id, mode}` after commit. |
 
 List items contain only `id`, `first_name`, `last_name`, `email`, `role` and UTC
 `created_at`. IDs are decimal unsigned 64-bit strings. Results are ordered by
@@ -982,12 +982,12 @@ separately. Save the downloaded file if you need a lasting copy.
 
 #### Troubleshooting reports
 
-| Result | What to do |
-| --- | --- |
-| Download returns `409 Conflict` | Check the status. Only `finished` jobs can be downloaded. If still pending, wait and check again. |
-| Status is `failed`, `canceled` or `stopped` | Select **Generiši PDF** to submit a new job. If failures persist, inspect the Engine worker logs. |
-| Status or download returns `404 Not Found` | Confirm you are signed in as the requester. The API returns the same response for invalid IDs, missing or expired jobs and jobs owned by another administrator. The PDF can also expire before its status. Select **Generiši PDF** for a fresh report. |
-| Submission returns `503 Service Unavailable` | Check Redis and the Engine dispatcher. Retry once the queue has capacity and the services are available. |
+| Result                                       | What to do                                                                                                                                                                                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Download returns `409 Conflict`              | Check the status. Only `finished` jobs can be downloaded. If still pending, wait and check again.                                                                                                                                                      |
+| Status is `failed`, `canceled` or `stopped`  | Select **Generiši PDF** to submit a new job. If failures persist, inspect the Engine worker logs.                                                                                                                                                      |
+| Status or download returns `404 Not Found`   | Confirm you are signed in as the requester. The API returns the same response for invalid IDs, missing or expired jobs and jobs owned by another administrator. The PDF can also expire before its status. Select **Generiši PDF** for a fresh report. |
+| Submission returns `503 Service Unavailable` | Check Redis and the Engine dispatcher. Retry once the queue has capacity and the services are available.                                                                                                                                               |
 
 ## Three-computer LAN deployment
 

@@ -39,7 +39,10 @@ def stop_processes(processes: Dict[str, subprocess.Popen], signum: int) -> None:
             time.sleep(ENGINE_POLL_INTERVAL)
 
     for pid in active_groups:
-        print(f"Process group {pid} exceeded shutdown deadline. Sending SIGKILL.", file=sys.stderr)
+        print(
+            f"Process group {pid} exceeded shutdown deadline. Sending SIGKILL.",
+            file=sys.stderr,
+        )
         signal_group(pid, signal.SIGKILL)
     for process in processes.values():
         process.wait(timeout=ENGINE_FINAL_WAIT_TIMEOUT)
@@ -59,7 +62,9 @@ def main() -> int:
     app = os.environ.get("ENGINE_APP", "").strip()
     worker_module = os.environ.get("WORKER_MODULE", "").strip()
     if not app or not worker_module:
-        print("Set ENGINE_APP and WORKER_MODULE before starting Engine.", file=sys.stderr)
+        print(
+            "Set ENGINE_APP and WORKER_MODULE before starting Engine.", file=sys.stderr
+        )
         return 1
 
     try:
@@ -82,11 +87,16 @@ def main() -> int:
     commands = {
         "Gunicorn": [
             "gunicorn",
-            "--bind", f"0.0.0.0:{port}",
-            "--worker-class", "backend.bootstrap.ws_worker.WebSocketWorker",
-            "--workers", "1",
-            "--threads", str(threads),
-            "--graceful-timeout", str(GUNICORN_GRACEFUL_TIMEOUT),
+            "--bind",
+            f"0.0.0.0:{port}",
+            "--worker-class",
+            "backend.bootstrap.ws_worker.WebSocketWorker",
+            "--workers",
+            "1",
+            "--threads",
+            str(threads),
+            "--graceful-timeout",
+            str(GUNICORN_GRACEFUL_TIMEOUT),
             app,
         ],
         "RQ dispatcher": [sys.executable, "-m", worker_module],
@@ -107,7 +117,10 @@ def main() -> int:
             for name, process in processes.items():
                 status = process.poll()
                 if status is not None and shutdown_signal is None:
-                    print(f"{name} exited unexpectedly (status {status}).", file=sys.stderr)
+                    print(
+                        f"{name} exited unexpectedly (status {status}).",
+                        file=sys.stderr,
+                    )
                     return 1
             time.sleep(ENGINE_POLL_INTERVAL)
         return 0

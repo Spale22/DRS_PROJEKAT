@@ -16,7 +16,18 @@ def test_demo_initializes_in_order_only_when_enabled(monkeypatch):
         monkeypatch.setenv("DEMO_SEED", "true")
         initialize_demo()
         assert run.call_args_list == [
-            call([sys.executable, "-m", "alembic", "-c", "db/alembic.ini", "upgrade", "head"], check=True),
+            call(
+                [
+                    sys.executable,
+                    "-m",
+                    "alembic",
+                    "-c",
+                    "db/alembic.ini",
+                    "upgrade",
+                    "head",
+                ],
+                check=True,
+            ),
             call([sys.executable, "-m", "db.seed"], check=True),
         ]
 
@@ -36,7 +47,10 @@ def test_failed_migration_stops_engine_before_seeding(monkeypatch):
     monkeypatch.setenv("DEMO_SEED", "true")
     monkeypatch.setenv("ENGINE_APP", "app")
     monkeypatch.setenv("WORKER_MODULE", "worker")
-    with patch("backend.bootstrap.engine.subprocess.run") as run, patch("backend.bootstrap.engine.subprocess.Popen") as start:
+    with (
+        patch("backend.bootstrap.engine.subprocess.run") as run,
+        patch("backend.bootstrap.engine.subprocess.Popen") as start,
+    ):
         run.side_effect = subprocess.CalledProcessError(1, "alembic")
         assert main() == 1
         run.assert_called_once()

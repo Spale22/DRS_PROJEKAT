@@ -18,9 +18,7 @@ def commit_and_enqueue_email(
     return _enqueue(queue, kind_value, resource_id)
 
 
-def enqueue_email(
-    queue: JobQueue, kind: EmailKind, resource_id: int
-) -> Optional[str]:
+def enqueue_email(queue: JobQueue, kind: EmailKind, resource_id: int) -> Optional[str]:
     """Enqueue an email job after its related write has already committed."""
     return _enqueue(queue, _validated_kind(kind, resource_id), resource_id)
 

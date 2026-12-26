@@ -12,7 +12,9 @@ class PasswordSchema(Schema):
     new_password = fields.String(required=True)
 
 
-def password_blueprint(service: PasswordService, allowed_origins: tuple[str, ...]) -> Blueprint:
+def password_blueprint(
+    service: PasswordService, allowed_origins: tuple[str, ...]
+) -> Blueprint:
     blueprint = Blueprint("passwords", __name__)
 
     @blueprint.after_request

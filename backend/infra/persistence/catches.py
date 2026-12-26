@@ -7,7 +7,11 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, TimeoutError
 from sqlalchemy.orm import Session
 
 from backend.infra.media.images import validate_image_input
-from backend.infra.persistence.catch_queries import _catch_projection, _record_from_row, _record_query
+from backend.infra.persistence.catch_queries import (
+    _catch_projection,
+    _record_from_row,
+    _record_query,
+)
 from backend.infra.persistence.image_storage import ImageStorage
 from backend.infra.persistence.models import Catch, CatchImage, FishSpecies, Location
 from backend.infra.persistence.profile import SqlAlchemyProfileUsers
@@ -50,19 +54,37 @@ class SqlAlchemyCatches:
 
     def require_species(self, species_id: int) -> None:
         with _catch_errors():
-            if self._session.scalar(select(FishSpecies.id).where(FishSpecies.id == species_id).with_for_update(read=True)) is None:
-                raise ValidationError("Vrsta ribe nije dostupna.", {"species_id": "Izaberite postojeću vrstu ribe."})
+            if (
+                self._session.scalar(
+                    select(FishSpecies.id)
+                    .where(FishSpecies.id == species_id)
+                    .with_for_update(read=True)
+                )
+                is None
+            ):
+                raise ValidationError(
+                    "Vrsta ribe nije dostupna.",
+                    {"species_id": "Izaberite postojeću vrstu ribe."},
+                )
 
     def _page(self, predicate, page: int, page_size: int) -> CatchPage:
-        query = (_catch_projection().where(predicate)
-                 .order_by(Catch.caught_on.desc(), Catch.id.desc())
-                 .offset((page - 1) * page_size).limit(page_size))
+        query = (
+            _catch_projection()
+            .where(predicate)
+            .order_by(Catch.caught_on.desc(), Catch.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
         with _catch_errors():
             total = self._session.scalar(select(func.count(Catch.id)).where(predicate))
-            items = tuple(_record_from_row(row) for row in self._session.execute(query).mappings())
+            items = tuple(
+                _record_from_row(row) for row in self._session.execute(query).mappings()
+            )
             return CatchPage(items, page, page_size, int(total))
 
-    def list_by_location(self, location_id: int, page: int, page_size: int) -> CatchPage:
+    def list_by_location(
+        self, location_id: int, page: int, page_size: int
+    ) -> CatchPage:
         return self._page(Catch.location_id == location_id, page, page_size)
 
     def list_by_user(self, user_id: int, page: int, page_size: int) -> CatchPage:
@@ -70,11 +92,21 @@ class SqlAlchemyCatches:
 
     def record(self, location_id: int):
         with _catch_errors():
-            row = self._session.execute(_record_query().where(Catch.location_id == location_id)).mappings().one_or_none()
+            row = (
+                self._session.execute(
+                    _record_query().where(Catch.location_id == location_id)
+                )
+                .mappings()
+                .one_or_none()
+            )
             return None if row is None else _record_from_row(row)
 
     def _get(self, catch_id: int, *, lock: bool = False) -> Catch:
-        query = select(Catch).where(Catch.id == catch_id).execution_options(populate_existing=True)
+        query = (
+            select(Catch)
+            .where(Catch.id == catch_id)
+            .execution_options(populate_existing=True)
+        )
         if lock:
             query = query.with_for_update()
         with _catch_errors():
@@ -88,7 +120,11 @@ class SqlAlchemyCatches:
         return None if row.user_id is None else str(row.user_id)
 
     def _record(self, catch_id: int):
-        row = self._session.execute(_catch_projection().where(Catch.id == catch_id)).mappings().one()
+        row = (
+            self._session.execute(_catch_projection().where(Catch.id == catch_id))
+            .mappings()
+            .one()
+        )
         return _record_from_row(row)
 
     def create(self, location_id: int, user_id: int, fields: dict, image):

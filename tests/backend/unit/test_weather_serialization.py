@@ -8,8 +8,11 @@ from backend.domain.weather import FORMULA_VERSION, calculate_suitability
 from backend.services.weather_forecast import FishingDay, FishingForecast
 from backend.services.weather_provider import DailyWeather, WeatherDay
 from backend.services.weather_serialization import (
-    InvalidForecastPayload, MAX_CACHED_FORECAST_BYTES,
-    deserialize_forecast, forecast_for_now, serialize_forecast,
+    InvalidForecastPayload,
+    MAX_CACHED_FORECAST_BYTES,
+    deserialize_forecast,
+    forecast_for_now,
+    serialize_forecast,
 )
 
 
@@ -18,12 +21,22 @@ def example_forecast():
     weather = DailyWeather(20.25, 15, 25, 15, 180, 1000, 4)
     score = calculate_suitability(20.25, 15, 4)
     days = tuple(
-        FishingDay(WeatherDay(start + timedelta(days=i), 25 if i == 1 else 24,
-                              25 if i == 1 else 24, weather), score)
-        if i != 2 else FishingDay(WeatherDay(start + timedelta(days=i), 3, 24, None), None)
+        FishingDay(
+            WeatherDay(
+                start + timedelta(days=i),
+                25 if i == 1 else 24,
+                25 if i == 1 else 24,
+                weather,
+            ),
+            score,
+        )
+        if i != 2
+        else FishingDay(WeatherDay(start + timedelta(days=i), 3, 24, None), None)
         for i in range(5)
     )
-    return FishingForecast(datetime(2026, 10, 24, 12, tzinfo=timezone.utc), "Europe/Belgrade", days)
+    return FishingForecast(
+        datetime(2026, 10, 24, 12, tzinfo=timezone.utc), "Europe/Belgrade", days
+    )
 
 
 def test_forecast_round_trip_preserves_complete_data():
@@ -50,7 +63,9 @@ def test_serialization_normalizes_aware_timestamp_to_utc():
     forecast = example_forecast()
     aware = forecast.fetched_at.astimezone(timezone(timedelta(hours=2)))
 
-    result = deserialize_forecast(serialize_forecast(replace(forecast, fetched_at=aware)))
+    result = deserialize_forecast(
+        serialize_forecast(replace(forecast, fetched_at=aware))
+    )
 
     assert result.fetched_at == forecast.fetched_at
     assert result.fetched_at.utcoffset() == timedelta(0)
@@ -67,7 +82,10 @@ def test_filter_forecast_uses_location_date_not_utc_midnight():
     assert remaining.fetched_at == forecast.fetched_at
     assert remaining.timezone == forecast.timezone
     assert [item.day.date for item in remaining.days] == [
-        date(2026, 10, 25), date(2026, 10, 26), date(2026, 10, 27), date(2026, 10, 28)
+        date(2026, 10, 25),
+        date(2026, 10, 26),
+        date(2026, 10, 27),
+        date(2026, 10, 28),
     ]
     assert remaining.days[1].day.weather is None
     assert remaining.days[1].suitability is None
@@ -77,8 +95,7 @@ def test_filter_forecast_uses_location_date_not_utc_midnight():
 def test_no_valid_current_or_future_days_returns_none():
     forecast = example_forecast()
     unavailable = tuple(
-        FishingDay(replace(item.day, weather=None), None)
-        for item in forecast.days[1:]
+        FishingDay(replace(item.day, weather=None), None) for item in forecast.days[1:]
     )
     only_first_day_usable = replace(forecast, days=(forecast.days[0], *unavailable))
     after_first_day = datetime(2026, 10, 25, 12, tzinfo=timezone.utc)
@@ -101,29 +118,35 @@ def test_current_day_is_retained():
     assert forecast_for_now(forecast, now) == forecast
 
 
-@pytest.mark.parametrize("payload", [
-    b"",
-    b"\xff",
-    b"not json",
-    b"[]",
-    b"{}",
-    b'{"timezone":"UTC","timezone":"Europe/Belgrade"}',
-    b'{"score":NaN}',
-    pytest.param(b"x" * (MAX_CACHED_FORECAST_BYTES + 1), id="oversized-payload"),
-    "not bytes",
-])
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"",
+        b"\xff",
+        b"not json",
+        b"[]",
+        b"{}",
+        b'{"timezone":"UTC","timezone":"Europe/Belgrade"}',
+        b'{"score":NaN}',
+        pytest.param(b"x" * (MAX_CACHED_FORECAST_BYTES + 1), id="oversized-payload"),
+        "not bytes",
+    ],
+)
 def test_invalid_cached_payload_is_rejected(payload):
     with pytest.raises(InvalidForecastPayload):
         deserialize_forecast(payload)
 
 
-@pytest.mark.parametrize("field, value", [
-    ("fetched_at", "2026-10-24T12:00:00"),
-    ("fetched_at", "2026-10-24T12:00:00+02:00"),
-    ("timezone", "Not/A_Timezone"),
-    ("days", []),
-    ("days", None),
-])
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("fetched_at", "2026-10-24T12:00:00"),
+        ("fetched_at", "2026-10-24T12:00:00+02:00"),
+        ("timezone", "Not/A_Timezone"),
+        ("days", []),
+        ("days", None),
+    ],
+)
 def test_invalid_forecast_top_level_fields(field, value):
     data = json.loads(serialize_forecast(example_forecast()))
     data[field] = value
@@ -132,28 +155,31 @@ def test_invalid_forecast_top_level_fields(field, value):
         deserialize_forecast(json.dumps(data).encode())
 
 
-@pytest.mark.parametrize("change", [
-    lambda day: day.update(date="2026-09-01"),
-    lambda day: day.update(valid_hours=26),
-    lambda day: day.update(valid_hours=True),
-    lambda day: day.update(valid_hours=1),
-    lambda day: day.update(expected_hours=26),
-    lambda day: day.update(weather=None),
-    lambda day: day.update(suitability=None),
-    lambda day: day["weather"].update(temperature_mean_c=1000),
-    lambda day: day["weather"].update(wind_max_kmh=-1),
-    lambda day: day["weather"].update(wind_direction_deg=360),
-    lambda day: day["weather"].update(pressure_mean_hpa=0),
-    lambda day: day["weather"].update(pressure_range_hpa=-1),
-    lambda day: day["weather"].update(temperature_mean_c=float("inf")),
-    lambda day: day["weather"].update(wind_max_kmh=True),
-    lambda day: day["suitability"].update(score=101),
-    lambda day: day["suitability"].update(category="unknown"),
-    lambda day: day["suitability"].update(category="unfavorable"),
-    lambda day: day["suitability"].update(temperature_score=-1),
-    lambda day: day["suitability"].update(recommendation=""),
-    lambda day: day["suitability"].update(formula_version=0),
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda day: day.update(date="2026-09-01"),
+        lambda day: day.update(valid_hours=26),
+        lambda day: day.update(valid_hours=True),
+        lambda day: day.update(valid_hours=1),
+        lambda day: day.update(expected_hours=26),
+        lambda day: day.update(weather=None),
+        lambda day: day.update(suitability=None),
+        lambda day: day["weather"].update(temperature_mean_c=1000),
+        lambda day: day["weather"].update(wind_max_kmh=-1),
+        lambda day: day["weather"].update(wind_direction_deg=360),
+        lambda day: day["weather"].update(pressure_mean_hpa=0),
+        lambda day: day["weather"].update(pressure_range_hpa=-1),
+        lambda day: day["weather"].update(temperature_mean_c=float("inf")),
+        lambda day: day["weather"].update(wind_max_kmh=True),
+        lambda day: day["suitability"].update(score=101),
+        lambda day: day["suitability"].update(category="unknown"),
+        lambda day: day["suitability"].update(category="unfavorable"),
+        lambda day: day["suitability"].update(temperature_score=-1),
+        lambda day: day["suitability"].update(recommendation=""),
+        lambda day: day["suitability"].update(formula_version=0),
+    ],
+)
 def test_invalid_cached_day_is_rejected(change):
     data = json.loads(serialize_forecast(example_forecast()))
     change(data["days"][0])
@@ -180,7 +206,9 @@ def test_invalid_unavailable_day_cannot_contain_a_score():
 
 def test_all_unavailable_days_are_not_a_successful_forecast():
     forecast = example_forecast()
-    days = tuple(FishingDay(replace(item.day, weather=None), None) for item in forecast.days)
+    days = tuple(
+        FishingDay(replace(item.day, weather=None), None) for item in forecast.days
+    )
 
     with pytest.raises(InvalidForecastPayload):
         serialize_forecast(replace(forecast, days=days))
@@ -206,32 +234,45 @@ def test_filtered_forecast_cannot_replace_the_complete_cache_payload():
 def test_cached_forecast_with_unsupported_formula_version_is_rejected():
     data = json.loads(serialize_forecast(example_forecast()))
     data["days"][0]["suitability"]["formula_version"] = FORMULA_VERSION + 1
-    with pytest.raises(InvalidForecastPayload, match="Unsupported suitability formula version"):
+    with pytest.raises(
+        InvalidForecastPayload, match="Unsupported suitability formula version"
+    ):
         deserialize_forecast(json.dumps(data).encode())
 
 
-@pytest.mark.parametrize("field, value", [
-    ("temperature_score", 99.0),
-    ("wind_score", 51.0),
-    ("pressure_score", 79.0),
-    ("score", 78.0),
-])
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("temperature_score", 99.0),
+        ("wind_score", 51.0),
+        ("pressure_score", 79.0),
+        ("score", 78.0),
+    ],
+)
 def test_in_range_but_inconsistent_scores_are_rejected(field, value):
     data = json.loads(serialize_forecast(example_forecast()))
     data["days"][0]["suitability"][field] = value
-    with pytest.raises(InvalidForecastPayload, match="Cached suitability does not match weather data"):
+    with pytest.raises(
+        InvalidForecastPayload, match="Cached suitability does not match weather data"
+    ):
         deserialize_forecast(json.dumps(data).encode())
 
 
-@pytest.mark.parametrize("changes", [
-    {"temperature_min_c": 10.0, "temperature_mean_c": 14.0},
-    {"wind_max_kmh": 16.0},
-    {"pressure_range_hpa": 5.0},
-], ids=["temperature", "wind", "pressure"])
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"temperature_min_c": 10.0, "temperature_mean_c": 14.0},
+        {"wind_max_kmh": 16.0},
+        {"pressure_range_hpa": 5.0},
+    ],
+    ids=["temperature", "wind", "pressure"],
+)
 def test_changed_weather_requires_matching_suitability(changes):
     data = json.loads(serialize_forecast(example_forecast()))
     data["days"][0]["weather"].update(changes)
-    with pytest.raises(InvalidForecastPayload, match="Cached suitability does not match weather data"):
+    with pytest.raises(
+        InvalidForecastPayload, match="Cached suitability does not match weather data"
+    ):
         deserialize_forecast(json.dumps(data).encode())
 
 
@@ -250,7 +291,9 @@ def test_inconsistent_suitability_is_rejected_before_serialization():
     forecast = example_forecast()
     first = forecast.days[0]
     changed = replace(first, suitability=replace(first.suitability, score=78.0))
-    with pytest.raises(InvalidForecastPayload, match="Cached suitability does not match weather data"):
+    with pytest.raises(
+        InvalidForecastPayload, match="Cached suitability does not match weather data"
+    ):
         serialize_forecast(replace(forecast, days=(changed, *forecast.days[1:])))
 
 
@@ -258,17 +301,21 @@ def test_unsupported_formula_version_is_rejected_before_serialization():
     forecast = example_forecast()
     first = forecast.days[0]
     changed = replace(
-        first, suitability=replace(first.suitability, formula_version=FORMULA_VERSION + 1)
+        first,
+        suitability=replace(first.suitability, formula_version=FORMULA_VERSION + 1),
     )
-    with pytest.raises(InvalidForecastPayload, match="Unsupported suitability formula version"):
+    with pytest.raises(
+        InvalidForecastPayload, match="Unsupported suitability formula version"
+    ):
         serialize_forecast(replace(forecast, days=(changed, *forecast.days[1:])))
-
 
 
 def test_cached_forecast_with_inconsistent_recommendation_is_rejected():
     data = json.loads(serialize_forecast(example_forecast()))
     data["days"][0]["suitability"]["recommendation"] = "Consider another day."
-    with pytest.raises(InvalidForecastPayload, match="Cached suitability recommendation does not match"):
+    with pytest.raises(
+        InvalidForecastPayload, match="Cached suitability recommendation does not match"
+    ):
         deserialize_forecast(json.dumps(data).encode())
 
 
@@ -276,7 +323,10 @@ def test_inconsistent_recommendation_is_rejected_before_serialization():
     forecast = example_forecast()
     first = forecast.days[0]
     changed = replace(
-        first, suitability=replace(first.suitability, recommendation="Consider another day.")
+        first,
+        suitability=replace(first.suitability, recommendation="Consider another day."),
     )
-    with pytest.raises(InvalidForecastPayload, match="Cached suitability recommendation does not match"):
+    with pytest.raises(
+        InvalidForecastPayload, match="Cached suitability recommendation does not match"
+    ):
         serialize_forecast(replace(forecast, days=(changed, *forecast.days[1:])))

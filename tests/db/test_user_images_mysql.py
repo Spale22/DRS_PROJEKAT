@@ -23,16 +23,30 @@ class ProfileImage:
     height: int
 
 
-def test_user_image_storage_obeys_caller_transactions_and_cascades_with_user(user_database):
+def test_user_image_storage_obeys_caller_transactions_and_cascades_with_user(
+    user_database,
+):
     inspector = inspect(user_database.engine)
-    columns = {column["name"]: column["type"] for column in inspector.get_columns("user_images")}
-    assert set(columns) == {"owner_id", "content", "mime_type", "size_bytes", "width", "height"}
-    assert inspector.get_pk_constraint("user_images")["constrained_columns"] == ["owner_id"]
+    columns = {
+        column["name"]: column["type"]
+        for column in inspector.get_columns("user_images")
+    }
+    assert set(columns) == {
+        "owner_id",
+        "content",
+        "mime_type",
+        "size_bytes",
+        "width",
+        "height",
+    }
+    assert inspector.get_pk_constraint("user_images")["constrained_columns"] == [
+        "owner_id"
+    ]
     assert isinstance(columns["owner_id"], BIGINT)
     assert isinstance(columns["content"], MEDIUMBLOB)
     for name in ("owner_id", "size_bytes", "width", "height"):
         assert columns[name].unsigned
-    foreign_key, = inspector.get_foreign_keys("user_images")
+    (foreign_key,) = inspector.get_foreign_keys("user_images")
     assert foreign_key["constrained_columns"] == ["owner_id"]
     assert foreign_key["referred_table"] == "users"
     assert foreign_key["referred_columns"] == ["id"]
@@ -45,7 +59,7 @@ def test_user_image_storage_obeys_caller_transactions_and_cascades_with_user(use
     assert isinstance(table.c.content.type, MEDIUMBLOB)
     for name in ("owner_id", "size_bytes", "width", "height"):
         assert table.c[name].type.unsigned
-    mapped_fk, = table.c.owner_id.foreign_keys
+    (mapped_fk,) = table.c.owner_id.foreign_keys
     assert mapped_fk.target_fullname == "users.id"
     assert mapped_fk.ondelete == "CASCADE"
 
@@ -58,9 +72,14 @@ def test_user_image_storage_obeys_caller_transactions_and_cascades_with_user(use
     owner = str(user_id)
     original = process_image(_small_png("blue"))
     replacement = process_image(_small_png("red"))
-    expected = ProfileImage(original.content, original.mime_type, original.width, original.height)
+    expected = ProfileImage(
+        original.content, original.mime_type, original.width, original.height
+    )
     expected_replacement = ProfileImage(
-        replacement.content, replacement.mime_type, replacement.width, replacement.height,
+        replacement.content,
+        replacement.mime_type,
+        replacement.width,
+        replacement.height,
     )
     with user_database.sessions() as session:
         images = SqlAlchemyUserImages(session, ProfileImage)

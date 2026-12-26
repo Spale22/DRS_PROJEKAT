@@ -37,7 +37,11 @@ def test_rejects_unbounded_or_invalid_socket_timeout(monkeypatch, value):
 
 @pytest.mark.parametrize(
     "url",
-    ["not-a-url", "redis://:secret@redis:bad/0", "redis://:secret@redis/0?socket_timeout=0"],
+    [
+        "not-a-url",
+        "redis://:secret@redis:bad/0",
+        "redis://:secret@redis/0?socket_timeout=0",
+    ],
 )
 def test_rejects_invalid_redis_url_without_exposing_it(url):
     with pytest.raises(ValueError, match="REDIS_URL") as error:
@@ -68,7 +72,9 @@ def test_cache_set_attaches_expiry_in_the_same_command():
         ("delete", ("key",), {}, ConnectionError),
     ],
 )
-def test_cache_reports_backend_errors_instead_of_a_miss(command, args, kwargs, error_type):
+def test_cache_reports_backend_errors_instead_of_a_miss(
+    command, args, kwargs, error_type
+):
     client = Mock(spec=Redis)
     getattr(client, command).side_effect = error_type("private connection details")
     cache = RedisCache(client)

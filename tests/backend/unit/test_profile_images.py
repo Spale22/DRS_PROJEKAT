@@ -10,7 +10,11 @@ from backend.api.errors import register_error_handlers
 from backend.api.profile_images import profile_image_blueprint
 from backend.services.authentication import CurrentUser, Unauthenticated
 from backend.services.errors import Forbidden, NotFound, Unavailable, ValidationError
-from backend.services.profile_images import MAX_IMAGE_BYTES, ProfileImage, ProfileImageService
+from backend.services.profile_images import (
+    MAX_IMAGE_BYTES,
+    ProfileImage,
+    ProfileImageService,
+)
 from backend.services.ranking_cache import RankingChange
 
 
@@ -23,14 +27,21 @@ def wired():
     uow = MagicMock()
     uow.__enter__.return_value = uow
     prepare, invalidate = MagicMock(return_value=IMAGE), MagicMock(return_value=True)
-    return ProfileImageService(lambda: uow, prepare, invalidate), uow, prepare, invalidate
+    return (
+        ProfileImageService(lambda: uow, prepare, invalidate),
+        uow,
+        prepare,
+        invalidate,
+    )
 
 
 @pytest.mark.parametrize("operation", ["read", "store", "delete"])
 def test_unconfigured_dependency_is_explicitly_unavailable(operation):
     service = ProfileImageService()
     with pytest.raises(Unavailable):
-        getattr(service, operation)(ACTOR, *({"read": ["42"], "store": [b"input"], "delete": []}[operation]))
+        getattr(service, operation)(
+            ACTOR, *({"read": ["42"], "store": [b"input"], "delete": []}[operation])
+        )
 
 
 def test_validation_precedes_transaction_and_author_invalidation_follows_commit():
@@ -48,7 +59,10 @@ def test_validation_precedes_transaction_and_author_invalidation_follows_commit(
     invalidate.assert_called_once_with(RankingChange.AUTHOR_PROFILE)
 
 
-@pytest.mark.parametrize("error", [ValidationError("bad image"), Unavailable("storage down"), Unauthenticated()])
+@pytest.mark.parametrize(
+    "error",
+    [ValidationError("bad image"), Unavailable("storage down"), Unauthenticated()],
+)
 def test_failed_validation_identity_or_commit_never_invalidates(error):
     service, uow, prepare, invalidate = wired()
     if isinstance(error, ValidationError):
@@ -71,22 +85,31 @@ def test_invalid_upload_size_never_reaches_decoder_or_storage(content):
     uow.__enter__.assert_not_called()
 
 
-@pytest.mark.parametrize("mime,width,height,content", [
-    ("image/svg+xml", 10, 10, b"x"), ("image/png", 4097, 10, b"x"),
-    ("image/png", 10, 0, b"x"), ("image/png", True, 10, b"x"),
-    ("image/png", 10, 10, b"x" * (MAX_IMAGE_BYTES + 1)),
-])
+@pytest.mark.parametrize(
+    "mime,width,height,content",
+    [
+        ("image/svg+xml", 10, 10, b"x"),
+        ("image/png", 4097, 10, b"x"),
+        ("image/png", 10, 0, b"x"),
+        ("image/png", True, 10, b"x"),
+        ("image/png", 10, 10, b"x" * (MAX_IMAGE_BYTES + 1)),
+    ],
+)
 def test_output_metadata_and_encoded_size_are_bounded(mime, width, height, content):
     with pytest.raises(ValidationError):
         ProfileImage(content, mime, width, height)
 
 
-@pytest.mark.parametrize("actor,target,role,allowed", [
-    (ACTOR, "42", "author", True), (ACTOR, "43", "author", True),
-    (ACTOR, "43", "fisher", False),
-    (CurrentUser("42", "admin", "sid", 1), "43", "fisher", True),
-    (CurrentUser("42", "fisher", "sid", 1), "43", "author", True),
-])
+@pytest.mark.parametrize(
+    "actor,target,role,allowed",
+    [
+        (ACTOR, "42", "author", True),
+        (ACTOR, "43", "author", True),
+        (ACTOR, "43", "fisher", False),
+        (CurrentUser("42", "admin", "sid", 1), "43", "fisher", True),
+        (CurrentUser("42", "fisher", "sid", 1), "43", "author", True),
+    ],
+)
 def test_read_authorizes_owner_admin_or_active_author(actor, target, role, allowed):
     service, uow, _, _ = wired()
     uow.users.role_of.return_value = role
@@ -150,7 +173,9 @@ def image_http(monkeypatch):
     app.config["MAX_CONTENT_LENGTH"] = 6 * 1024 * 1024
     app.extensions["authentication"] = actor
     register_error_handlers(app)
-    app.register_blueprint(profile_image_blueprint(service, (ORIGIN,)), url_prefix="/api/v1")
+    app.register_blueprint(
+        profile_image_blueprint(service, (ORIGIN,)), url_prefix="/api/v1"
+    )
     return app.test_client(), service, actor
 
 
@@ -166,16 +191,27 @@ def test_http_reads_private_bytes_and_writes_only_authenticated_owner(image_http
     assert read.headers["Cache-Control"] == "private, no-store"
     assert read.headers["X-Content-Type-Options"] == "nosniff"
     stored = client.put("/api/v1/me/image", data=upload(), headers={"Origin": ORIGIN})
-    assert stored.status_code == 200 and stored.json == {"image_url": "/api/v1/users/42/image"}
+    assert stored.status_code == 200 and stored.json == {
+        "image_url": "/api/v1/users/42/image"
+    }
     service.store.assert_called_once_with(ACTOR, b"raw")
     deleted = client.delete("/api/v1/me/image", headers={"Origin": ORIGIN})
     assert deleted.status_code == 200 and deleted.json == {"image_url": None}
 
 
-@pytest.mark.parametrize("kind,status", [
-    ("origin", 403), ("json", 415), ("extra", 422), ("mime", 422),
-    ("empty", 422), ("duplicate", 422), ("file_limit", 413), ("http_limit", 413),
-])
+@pytest.mark.parametrize(
+    "kind,status",
+    [
+        ("origin", 403),
+        ("json", 415),
+        ("extra", 422),
+        ("mime", 422),
+        ("empty", 422),
+        ("duplicate", 422),
+        ("file_limit", 413),
+        ("http_limit", 413),
+    ],
+)
 def test_http_rejects_invalid_upload_transport(image_http, kind, status):
     client, service, _ = image_http
     options = {"headers": {"Origin": ORIGIN}, "data": upload()}
@@ -191,10 +227,16 @@ def test_http_rejects_invalid_upload_transport(image_http, kind, status):
         options["data"] = {}
         options["content_type"] = "multipart/form-data"
     elif kind == "duplicate":
-        options["data"] = {"image": [(BytesIO(b"one"), "one.png", "image/png"),
-                                     (BytesIO(b"two"), "two.png", "image/png")]}
+        options["data"] = {
+            "image": [
+                (BytesIO(b"one"), "one.png", "image/png"),
+                (BytesIO(b"two"), "two.png", "image/png"),
+            ]
+        }
     elif kind in ("file_limit", "http_limit"):
-        options["data"] = upload(b"x" * (MAX_IMAGE_BYTES + 1 if kind == "file_limit" else 6 * 1024 * 1024))
+        options["data"] = upload(
+            b"x" * (MAX_IMAGE_BYTES + 1 if kind == "file_limit" else 6 * 1024 * 1024)
+        )
     response = client.put("/api/v1/me/image", **options)
     assert response.status_code == status
     assert response.headers["Cache-Control"] == "private, no-store"
@@ -205,10 +247,22 @@ def test_http_requires_auth_and_forbids_admin_writes_and_delete_payload(image_ht
     client, service, authentication = image_http
     authentication.current.side_effect = Unauthenticated()
     assert client.get("/api/v1/users/42/image").status_code == 401
-    assert client.put("/api/v1/me/image", data=upload(), headers={"Origin": ORIGIN}).status_code == 401
+    assert (
+        client.put(
+            "/api/v1/me/image", data=upload(), headers={"Origin": ORIGIN}
+        ).status_code
+        == 401
+    )
     authentication.current.side_effect = None
     authentication.current.return_value.user = CurrentUser("42", "admin", "sid", 1)
-    assert client.delete("/api/v1/me/image", headers={"Origin": ORIGIN}).status_code == 403
+    assert (
+        client.delete("/api/v1/me/image", headers={"Origin": ORIGIN}).status_code == 403
+    )
     authentication.current.return_value.user = ACTOR
-    assert client.delete("/api/v1/me/image", json={"user_id": "43"}, headers={"Origin": ORIGIN}).status_code == 422
+    assert (
+        client.delete(
+            "/api/v1/me/image", json={"user_id": "43"}, headers={"Origin": ORIGIN}
+        ).status_code
+        == 422
+    )
     service.delete.assert_not_called()

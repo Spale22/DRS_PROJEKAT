@@ -4,10 +4,16 @@ from flask import Blueprint, abort, current_app, jsonify, request
 
 from backend.api.authentication import get_active_user, require_role
 from backend.services.errors import ValidationError
-from backend.services.profile_images import IMAGE_TYPES, MAX_IMAGE_BYTES, ProfileImageService
+from backend.services.profile_images import (
+    IMAGE_TYPES,
+    MAX_IMAGE_BYTES,
+    ProfileImageService,
+)
 
 
-def profile_image_blueprint(service: ProfileImageService, allowed_origins: tuple[str, ...]) -> Blueprint:
+def profile_image_blueprint(
+    service: ProfileImageService, allowed_origins: tuple[str, ...]
+) -> Blueprint:
     blueprint = Blueprint("profile_images", __name__)
 
     @blueprint.after_request
@@ -31,11 +37,19 @@ def profile_image_blueprint(service: ProfileImageService, allowed_origins: tuple
         check_origin()
         if request.mimetype != "multipart/form-data":
             abort(415)
-        if request.form or set(request.files) != {"image"} or len(request.files.getlist("image")) != 1:
-            raise ValidationError("Pošaljite samo jednu sliku.", {"image": "Očekuje se samo polje image."})
+        if (
+            request.form
+            or set(request.files) != {"image"}
+            or len(request.files.getlist("image")) != 1
+        ):
+            raise ValidationError(
+                "Pošaljite samo jednu sliku.", {"image": "Očekuje se samo polje image."}
+            )
         upload = request.files["image"]
         if upload.mimetype not in IMAGE_TYPES:
-            raise ValidationError("Slika nije ispravna.", {"image": "Dozvoljeni su JPEG, PNG i WebP."})
+            raise ValidationError(
+                "Slika nije ispravna.", {"image": "Dozvoljeni su JPEG, PNG i WebP."}
+            )
         content = upload.stream.read(MAX_IMAGE_BYTES + 1)
         if len(content) > MAX_IMAGE_BYTES:
             abort(413)

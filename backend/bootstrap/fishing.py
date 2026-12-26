@@ -17,17 +17,27 @@ from backend.services.realtime import EventPublisher
 
 
 def configure_fishing(
-    api: Blueprint, database: Database, redis: Redis, settings: Settings,
+    api: Blueprint,
+    database: Database,
+    redis: Redis,
+    settings: Settings,
     publisher: EventPublisher,
 ) -> None:
-    api.register_blueprint(catches_blueprint(
-        CatchService(
-            lambda: SqlAlchemyCatchUnitOfWork(database.sessions),
-            process_image=process_image, publisher=publisher,
-        ),
-        settings.allowed_origins,
-    ))
-    api.register_blueprint(forecast_blueprint(ForecastService(
-        ForecastLocations(database.sessions),
-        build_weather_cache(redis, settings.weather, settings.jobs),
-    )))
+    api.register_blueprint(
+        catches_blueprint(
+            CatchService(
+                lambda: SqlAlchemyCatchUnitOfWork(database.sessions),
+                process_image=process_image,
+                publisher=publisher,
+            ),
+            settings.allowed_origins,
+        )
+    )
+    api.register_blueprint(
+        forecast_blueprint(
+            ForecastService(
+                ForecastLocations(database.sessions),
+                build_weather_cache(redis, settings.weather, settings.jobs),
+            )
+        )
+    )

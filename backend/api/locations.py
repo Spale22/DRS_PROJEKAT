@@ -4,7 +4,12 @@ from datetime import datetime, timezone
 import json
 
 from flask import Blueprint, abort, current_app, jsonify, request
-from marshmallow import RAISE, Schema, ValidationError as MarshmallowValidationError, fields
+from marshmallow import (
+    RAISE,
+    Schema,
+    ValidationError as MarshmallowValidationError,
+    fields,
+)
 from marshmallow.validate import OneOf
 
 from backend.api.authentication import get_active_user, require_role
@@ -62,7 +67,11 @@ class CommentSchema(Schema):
 def utc_timestamp(value: datetime) -> str:
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    return (
+        value.astimezone(timezone.utc)
+        .isoformat(timespec="seconds")
+        .replace("+00:00", "Z")
+    )
 
 
 def _catalog_json(item: CatalogItem) -> dict:
@@ -98,7 +107,9 @@ def location_json(location: LocationSummary) -> dict:
         "is_favorite": location.is_favorite,
         "is_following": location.is_following,
         "has_image": location.has_image,
-        "image_url": f"/api/v1/locations/{location.id}/image" if location.has_image else None,
+        "image_url": f"/api/v1/locations/{location.id}/image"
+        if location.has_image
+        else None,
         "created_at": utc_timestamp(location.created_at),
         "updated_at": utc_timestamp(location.updated_at),
         "can_edit": location.can_edit,
@@ -116,7 +127,9 @@ def comment_json(comment: LocationComment) -> dict:
         "body": comment.body,
         "created_at": utc_timestamp(comment.created_at),
         "has_image": comment.has_image,
-        "image_url": f"/api/v1/comments/{comment.id}/image" if comment.has_image else None,
+        "image_url": f"/api/v1/comments/{comment.id}/image"
+        if comment.has_image
+        else None,
     }
 
 
@@ -135,7 +148,8 @@ def page_number(name: str, default: int) -> int:
         return default
     if not raw.isascii() or not raw.isdecimal():
         raise ValidationError(
-            "Paginacija nije ispravna.", {name: "Vrednost mora biti pozitivan ceo broj."}
+            "Paginacija nije ispravna.",
+            {name: "Vrednost mora biti pozitivan ceo broj."},
         )
     digits = raw.lstrip("0") or "0"
     if len(digits) > len(str(MAX_PAGE)):
@@ -164,7 +178,9 @@ def _payload(schema: Schema) -> dict:
     else:
         abort(415)
     if not isinstance(payload, dict):
-        raise ValidationError("Podaci zahteva nisu ispravni.", {"_schema": "Očekuje se JSON objekat."})
+        raise ValidationError(
+            "Podaci zahteva nisu ispravni.", {"_schema": "Očekuje se JSON objekat."}
+        )
     try:
         return schema.load(payload)
     except MarshmallowValidationError as error:
@@ -178,17 +194,25 @@ def _payload(schema: Schema) -> dict:
 def _upload(name: str, *, required: bool) -> bytes | None:
     if request.mimetype != "multipart/form-data":
         if required:
-            raise ValidationError("Slika lokacije je obavezna.", {"image": "Dodajte sliku lokacije."})
+            raise ValidationError(
+                "Slika lokacije je obavezna.", {"image": "Dodajte sliku lokacije."}
+            )
         return None
     if request.form and set(request.form) != {"data"}:
-        raise ValidationError("Podaci zahteva nisu ispravni.", {"data": "Nepoznato multipart polje."})
+        raise ValidationError(
+            "Podaci zahteva nisu ispravni.", {"data": "Nepoznato multipart polje."}
+        )
     file_names = set(request.files)
     if file_names - {name} or len(request.files.getlist(name)) > 1:
-        raise ValidationError("Slika nije ispravna.", {name: "Pošaljite najviše jednu sliku."})
+        raise ValidationError(
+            "Slika nije ispravna.", {name: "Pošaljite najviše jednu sliku."}
+        )
     uploaded = request.files.get(name)
     if uploaded is None:
         if required:
-            raise ValidationError("Slika lokacije je obavezna.", {"image": "Dodajte sliku lokacije."})
+            raise ValidationError(
+                "Slika lokacije je obavezna.", {"image": "Dodajte sliku lokacije."}
+            )
         return None
     if uploaded.mimetype not in IMAGE_MIME_TYPES:
         raise ValidationError(
@@ -236,7 +260,12 @@ def locations_blueprint(service: LocationService) -> Blueprint:
     @blueprint.get("/locations/popular")
     def popular_locations():
         items = service.popular_locations(get_active_user())
-        return jsonify(items=[location_json(item) for item in items], page=1, page_size=20, total=len(items))
+        return jsonify(
+            items=[location_json(item) for item in items],
+            page=1,
+            page_size=20,
+            total=len(items),
+        )
 
     @blueprint.get("/me/favorites")
     def favorites():

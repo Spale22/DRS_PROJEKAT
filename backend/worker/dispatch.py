@@ -36,7 +36,9 @@ def execute_job(*args: JobArgument) -> dict[str, int]:
     timeout = min(policy.child_timeout, execution_timeout - RQ_CHILD_CLEANUP_MARGIN)
     if timeout <= 0:
         raise ChildFailed("Background job has insufficient time for child cleanup.")
-    pid = run_child(_execute_in_child, job.id, (handler.run, job.result_ttl, *args), timeout=timeout)
+    pid = run_child(
+        _execute_in_child, job.id, (handler.run, job.result_ttl, *args), timeout=timeout
+    )
     return {"child_pid": pid}
 
 

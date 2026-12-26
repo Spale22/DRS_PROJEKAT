@@ -16,6 +16,8 @@ def author_ranking_blueprint(ranking: AuthorRanking) -> Blueprint:
     def top_authors():
         get_active_user()
         items = ranking.top_authors()
-        return jsonify(items=items, page=1, page_size=TOP_AUTHOR_LIMIT, total=len(items))
+        return jsonify(
+            items=items, page=1, page_size=TOP_AUTHOR_LIMIT, total=len(items)
+        )
 
     return blueprint

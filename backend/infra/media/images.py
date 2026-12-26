@@ -84,8 +84,7 @@ def validate_image_input(image: ImageInput) -> None:
             {"image": "Dozvoljeni su JPEG, PNG i WebP."},
         )
     if any(
-        type(dimension) is not int
-        or not 0 < dimension <= MAX_IMAGE_DIMENSION
+        type(dimension) is not int or not 0 < dimension <= MAX_IMAGE_DIMENSION
         for dimension in (image.width, image.height)
     ):
         raise ImageDimensionsError()
@@ -111,8 +110,7 @@ def _decode_image(content: bytes) -> tuple[Image.Image, str]:
                 decoded.load()
                 oriented = ImageOps.exif_transpose(decoded)
                 has_alpha = (
-                    "A" in oriented.getbands()
-                    or "transparency" in oriented.info
+                    "A" in oriented.getbands() or "transparency" in oriented.info
                 )
                 normalized = oriented.convert(
                     "RGB" if mime_type == "image/jpeg" or not has_alpha else "RGBA"

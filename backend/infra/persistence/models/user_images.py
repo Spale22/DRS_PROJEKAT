@@ -36,6 +36,8 @@ class UserImage(Base):
     )
     content: Mapped[bytes] = mapped_column(mysql.MEDIUMBLOB, nullable=False)
     mime_type: Mapped[str] = mapped_column(String(64), nullable=False)
-    size_bytes: Mapped[int] = mapped_column(mysql.INTEGER(unsigned=True), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(
+        mysql.INTEGER(unsigned=True), nullable=False
+    )
     width: Mapped[int] = mapped_column(mysql.INTEGER(unsigned=True), nullable=False)
     height: Mapped[int] = mapped_column(mysql.INTEGER(unsigned=True), nullable=False)

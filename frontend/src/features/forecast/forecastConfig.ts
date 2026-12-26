@@ -13,20 +13,24 @@ export const forecastConfig = {
   pressureWeight: 25,
   degreesPerCircle: 360,
   millisecondsPerSecond: 1_000,
-  locale: 'sr-Latn-RS',
-} as const
+  locale: "sr-Latn-RS",
+} as const;
 
 export const suitabilityLabels = {
-  unfavorable: 'Nepovoljno',
-  moderate: 'Umereno povoljno',
-  favorable: 'Povoljno',
-} as const
+  unfavorable: "Nepovoljno",
+  moderate: "Umereno povoljno",
+  favorable: "Povoljno",
+} as const;
 
 export const recommendationTranslations: Record<string, string> = {
-  'Consider another day.': 'Razmotrite drugi dan za ribolov.',
-  'Plan a flexible fishing trip.': 'Planirajte ribolov uz mogućnost izmene termina.',
-  'Conditions are favorable by this heuristic.': 'Uslovi su povoljni prema proceni.',
-  'Pay particular attention to temperature.': 'Obratite posebnu pažnju na temperaturu vazduha.',
-  'Pay particular attention to wind.': 'Obratite posebnu pažnju na vetar.',
-  'Pay particular attention to pressure stability.': 'Obratite posebnu pažnju na stabilnost pritiska.',
-}
+  "Consider another day.": "Razmotrite drugi dan za ribolov.",
+  "Plan a flexible fishing trip.":
+    "Planirajte ribolov uz mogućnost izmene termina.",
+  "Conditions are favorable by this heuristic.":
+    "Uslovi su povoljni prema proceni.",
+  "Pay particular attention to temperature.":
+    "Obratite posebnu pažnju na temperaturu vazduha.",
+  "Pay particular attention to wind.": "Obratite posebnu pažnju na vetar.",
+  "Pay particular attention to pressure stability.":
+    "Obratite posebnu pažnju na stabilnost pritiska.",
+};

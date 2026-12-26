@@ -25,7 +25,10 @@ class EmailQueueTests(unittest.TestCase):
         self.assertIs(job_id, dependencies.queue.enqueue.return_value)
         self.assertEqual(
             dependencies.mock_calls,
-            [call.uow.commit(), call.queue.enqueue(QueueName.EMAILS, "role_decision", 42)],
+            [
+                call.uow.commit(),
+                call.queue.enqueue(QueueName.EMAILS, "role_decision", 42),
+            ],
         )
 
     def test_commit_failure_prevents_enqueue(self):
@@ -42,7 +45,9 @@ class EmailQueueTests(unittest.TestCase):
         queue.enqueue.side_effect = QueueFull()
 
         with self.assertLogs("backend.services.email_queue", "WARNING"):
-            result = commit_and_enqueue_email(uow, queue, EmailKind.LOCATION_COMMENT, 42)
+            result = commit_and_enqueue_email(
+                uow, queue, EmailKind.LOCATION_COMMENT, 42
+            )
 
         self.assertIsNone(result)
         uow.commit.assert_called_once_with()
@@ -57,7 +62,9 @@ class EmailMessageTests(unittest.TestCase):
         self.assertIn("odobren", approved.subject)
         self.assertIn("odbijen", rejected.subject)
         self.assertIn("Nedovoljno podataka", rejected.text)
-        self.assertEqual((approved.recipient, rejected.recipient), (RECIPIENT, RECIPIENT))
+        self.assertEqual(
+            (approved.recipient, rejected.recipient), (RECIPIENT, RECIPIENT)
+        )
 
     def test_comment_includes_location_commenter_title_and_text(self):
         notification = location_comment_email(
@@ -75,7 +82,8 @@ class EmailJobTests(unittest.TestCase):
     def test_sends_after_releasing_the_database_session(self, read_notification, smtp):
         session_context = MagicMock()
         resources = SimpleNamespace(
-            job_id="email-job", database=Mock(sessions=Mock(return_value=session_context))
+            job_id="email-job",
+            database=Mock(sessions=Mock(return_value=session_context)),
         )
         read_notification.return_value = location_comment_email(
             RECIPIENT, "Jezero", None, "Naslov", "Tekst."
@@ -92,7 +100,9 @@ class EmailJobTests(unittest.TestCase):
         smtp.return_value.send.assert_called_once()
         self.assertIn("outcome=smtp_accepted", logs.output[0])
 
-    def test_skips_smtp_for_missing_resource_or_recipient(self, read_notification, smtp):
+    def test_skips_smtp_for_missing_resource_or_recipient(
+        self, read_notification, smtp
+    ):
         resources = SimpleNamespace(job_id="email-job", database=Mock())
         resources.database.sessions.return_value = nullcontext(Mock())
         read_notification.return_value = None
@@ -107,7 +117,9 @@ class EmailJobTests(unittest.TestCase):
         session = Mock()
         resources = SimpleNamespace(job_id="email-job", database=Mock())
         resources.database.sessions.return_value = nullcontext(session)
-        read_notification.return_value = role_decision_email(RECIPIENT, "approved", None)
+        read_notification.return_value = role_decision_email(
+            RECIPIENT, "approved", None
+        )
         smtp.return_value.send.side_effect = MailDeliveryError("Private SMTP details.")
         result = MagicMock()
 
@@ -116,7 +128,10 @@ class EmailJobTests(unittest.TestCase):
             self.assertRaises(SystemExit) as failed,
         ):
             _run_target(
-                result, lambda _id: run_email_job(resources, "role_decision", 42), "email-job", ()
+                result,
+                lambda _id: run_email_job(resources, "role_decision", 42),
+                "email-job",
+                (),
             )
 
         read_notification.assert_called_once_with(session, EmailKind.ROLE_DECISION, 42)

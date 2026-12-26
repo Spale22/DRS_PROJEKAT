@@ -7,7 +7,13 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError, TimeoutError
 from sqlalchemy.orm import Session, sessionmaker
 
-from backend.infra.persistence.models import Catch, CatchImage, FishSpecies, Location, User
+from backend.infra.persistence.models import (
+    Catch,
+    CatchImage,
+    FishSpecies,
+    Location,
+    User,
+)
 from backend.services.catch_queries import (
     CatchRecord,
     LocationCatchCount,
@@ -112,9 +118,13 @@ class SqlAlchemyCatchQueries:
         numeric_id = parse_resource_id(location_id, "location_id")
         return self._read_record(_record_query().where(Catch.location_id == numeric_id))
 
-    def get_author_location_record(self, author_id: ResourceId) -> Optional[CatchRecord]:
+    def get_author_location_record(
+        self, author_id: ResourceId
+    ) -> Optional[CatchRecord]:
         numeric_id = parse_resource_id(author_id, "author_id")
-        return self._read_record(_record_query().where(Location.author_id == numeric_id))
+        return self._read_record(
+            _record_query().where(Location.author_id == numeric_id)
+        )
 
     def count(self) -> int:
         with self._read_session() as session:
@@ -127,10 +137,16 @@ class SqlAlchemyCatchQueries:
 
     def most_caught_species(self) -> Optional[SpeciesCatchCount]:
         with self._read_session() as session:
-            row = session.execute(_species_counts_query().limit(1)).mappings().one_or_none()
+            row = (
+                session.execute(_species_counts_query().limit(1))
+                .mappings()
+                .one_or_none()
+            )
             return None if row is None else _species_count_from_row(row)
 
-    def counts_by_author_locations(self, author_id: ResourceId) -> list[LocationCatchCount]:
+    def counts_by_author_locations(
+        self, author_id: ResourceId
+    ) -> list[LocationCatchCount]:
         numeric_id = parse_resource_id(author_id, "author_id")
         query = (
             select(

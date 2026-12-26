@@ -6,14 +6,24 @@ from sqlalchemy.dialects.mysql import BIGINT, INTEGER, MEDIUMBLOB
 from sqlalchemy.orm import Session
 
 from backend.infra.persistence.catches import delete_user_catches
-from backend.infra.persistence.models import Base, Catch, CatchImage, FishSpecies, Location, User
+from backend.infra.persistence.models import (
+    Base,
+    Catch,
+    CatchImage,
+    FishSpecies,
+    Location,
+    User,
+)
 
 
-@pytest.mark.parametrize("column, target, unsigned, nullable, ondelete", [
-    ("user_id", "users.id", True, True, "SET NULL"),
-    ("location_id", "locations.id", True, False, "CASCADE"),
-    ("species_id", "fish_species.id", True, False, "RESTRICT"),
-])
+@pytest.mark.parametrize(
+    "column, target, unsigned, nullable, ondelete",
+    [
+        ("user_id", "users.id", True, True, "SET NULL"),
+        ("location_id", "locations.id", True, False, "CASCADE"),
+        ("species_id", "fish_species.id", True, False, "RESTRICT"),
+    ],
+)
 def test_catch_foreign_key_contract(column, target, unsigned, nullable, ondelete):
     field = Catch.__table__.c[column]
     assert isinstance(field.type, BIGINT)
@@ -67,15 +77,19 @@ def test_delete_failure_is_propagated_without_ending_the_transaction():
     assert [call[0] for call in session.mock_calls] == ["execute"]
 
 
-
 def test_catch_models_are_registered_in_shared_metadata():
     assert Base.metadata.tables["catches"] is Catch.__table__
     assert Base.metadata.tables["catch_images"] is CatchImage.__table__
 
 
-@pytest.mark.parametrize("column, parent", [
-    ("user_id", User), ("location_id", Location), ("species_id", FishSpecies),
-])
+@pytest.mark.parametrize(
+    "column, parent",
+    [
+        ("user_id", User),
+        ("location_id", Location),
+        ("species_id", FishSpecies),
+    ],
+)
 def test_foreign_key_types_match_parent_ids(column, parent):
     local_type = Catch.__table__.c[column].type
     parent_type = parent.__table__.c.id.type

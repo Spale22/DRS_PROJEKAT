@@ -1,20 +1,39 @@
-import { render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { expect, it, vi } from 'vitest'
-import { LocationDetailsDialog } from '../../src/features/locations/LocationDetailsDialog'
-import type { FishingLocation } from '../../src/features/locations/locationTypes'
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it, vi } from "vitest";
+import { LocationDetailsDialog } from "../../src/features/locations/LocationDetailsDialog";
+import type { FishingLocation } from "../../src/features/locations/locationTypes";
 
 const location: FishingLocation = {
-  id: '1', name: 'Jezero', latitude: 44, longitude: 20, waterType: 'Jezero',
-  targetSpecies: ['Šaran'], recommendedSeason: 'leto', recommendedTimeOfDay: 'jutro',
-  durationMinutes: 60, difficulty: 'beginner', recommendedFisherCount: 1,
-  equipmentBait: 'Mamci', techniqueSteps: 'Zabacivanje', tags: [], author: 'Autor',
-  rating: 0, ratingCount: 0, favoriteCount: 0, commentCount: 0,
-  myRating: null, canRate: true,
-}
+  id: "1",
+  name: "Jezero",
+  latitude: 44,
+  longitude: 20,
+  waterType: "Jezero",
+  targetSpecies: ["Šaran"],
+  recommendedSeason: "leto",
+  recommendedTimeOfDay: "jutro",
+  durationMinutes: 60,
+  difficulty: "beginner",
+  recommendedFisherCount: 1,
+  equipmentBait: "Mamci",
+  techniqueSteps: "Zabacivanje",
+  tags: [],
+  author: "Autor",
+  rating: 0,
+  ratingCount: 0,
+  favoriteCount: 0,
+  commentCount: 0,
+  myRating: null,
+  canRate: true,
+};
 
 function show(
-  addComment: (title: string, body: string, image: File | null) => Promise<boolean>,
+  addComment: (
+    title: string,
+    body: string,
+    image: File | null,
+  ) => Promise<boolean>,
   selectedLocation = location,
 ) {
   render(
@@ -41,48 +60,58 @@ function show(
       deleteSubmitting={false}
       canInteract
     />,
-  )
+  );
 }
 
-it('displays decimal coordinates without losing stored precision', () => {
-  show(vi.fn(), { ...location, latitude: 34.123456, longitude: -20.5 })
-  expect(screen.getByText('Koordinate: 34,123456 / -20,5')).toBeVisible()
-})
+it("displays decimal coordinates without losing stored precision", () => {
+  show(vi.fn(), { ...location, latitude: 34.123456, longitude: -20.5 });
+  expect(screen.getByText("Koordinate: 34,123456 / -20,5")).toBeVisible();
+});
 
-it('shows the selected location data in the redesigned details', () => {
+it("shows the selected location data in the redesigned details", () => {
   show(vi.fn(), {
-    ...location, difficulty: 'intermediate', durationMinutes: 125,
-    recommendedFisherCount: 3, rating: 4.5, ratingCount: 2, tags: ['free'],
-  })
-  expect(screen.getByRole('dialog', { name: 'Jezero' })).toBeVisible()
-  expect(screen.getByText('Srednji nivo')).toBeVisible()
-  expect(screen.getByText('4.5 (2 ocena)')).toBeVisible()
-  expect(screen.getByText('2 h 5 min')).toBeVisible()
-  expect(screen.getByText('do 3')).toBeVisible()
-  expect(screen.getByText('Besplatno')).toBeVisible()
-  expect(screen.getByText('Autor')).toBeVisible()
-})
+    ...location,
+    difficulty: "intermediate",
+    durationMinutes: 125,
+    recommendedFisherCount: 3,
+    rating: 4.5,
+    ratingCount: 2,
+    tags: ["free"],
+  });
+  expect(screen.getByRole("dialog", { name: "Jezero" })).toBeVisible();
+  expect(screen.getByText("Srednji nivo")).toBeVisible();
+  expect(screen.getByText("4.5 (2 ocena)")).toBeVisible();
+  expect(screen.getByText("2 h 5 min")).toBeVisible();
+  expect(screen.getByText("do 3")).toBeVisible();
+  expect(screen.getByText("Besplatno")).toBeVisible();
+  expect(screen.getByText("Autor")).toBeVisible();
+});
 
-it('submits the entered title, body and optional image and clears the form on success', async () => {
-  const submit = vi.fn().mockResolvedValue(true)
-  show(submit)
-  expect(screen.getByText('Koordinate: 44 / 20')).toBeVisible()
-  const user = userEvent.setup()
-  await user.type(screen.getByLabelText(/Naslov komentara/), 'Moj ulov')
-  await user.type(screen.getByLabelText(/Tekst komentara/), 'Upecao sam šarana.')
-  const file = new File(['image'], 'ulov.png', { type: 'image/png' })
-  await user.upload(screen.getByLabelText('Izaberi sliku (opciono)'), file)
-  await user.click(screen.getByRole('button', { name: 'Dodaj komentar' }))
-  expect(submit).toHaveBeenCalledWith('Moj ulov', 'Upecao sam šarana.', file)
-  await waitFor(() => expect(screen.getByLabelText(/Naslov komentara/)).toHaveValue(''))
-})
+it("submits the entered title, body and optional image and clears the form on success", async () => {
+  const submit = vi.fn().mockResolvedValue(true);
+  show(submit);
+  expect(screen.getByText("Koordinate: 44 / 20")).toBeVisible();
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText(/Naslov komentara/), "Moj ulov");
+  await user.type(
+    screen.getByLabelText(/Tekst komentara/),
+    "Upecao sam šarana.",
+  );
+  const file = new File(["image"], "ulov.png", { type: "image/png" });
+  await user.upload(screen.getByLabelText("Izaberi sliku (opciono)"), file);
+  await user.click(screen.getByRole("button", { name: "Dodaj komentar" }));
+  expect(submit).toHaveBeenCalledWith("Moj ulov", "Upecao sam šarana.", file);
+  await waitFor(() =>
+    expect(screen.getByLabelText(/Naslov komentara/)).toHaveValue(""),
+  );
+});
 
-it('preserves comment input when submission fails', async () => {
-  show(vi.fn().mockResolvedValue(false))
-  const user = userEvent.setup()
-  await user.type(screen.getByLabelText(/Naslov komentara/), 'Naslov')
-  await user.type(screen.getByLabelText(/Tekst komentara/), 'Tekst')
-  await user.click(screen.getByRole('button', { name: 'Dodaj komentar' }))
-  expect(screen.getByLabelText(/Naslov komentara/)).toHaveValue('Naslov')
-  expect(screen.getByLabelText(/Tekst komentara/)).toHaveValue('Tekst')
-})
+it("preserves comment input when submission fails", async () => {
+  show(vi.fn().mockResolvedValue(false));
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText(/Naslov komentara/), "Naslov");
+  await user.type(screen.getByLabelText(/Tekst komentara/), "Tekst");
+  await user.click(screen.getByRole("button", { name: "Dodaj komentar" }));
+  expect(screen.getByLabelText(/Naslov komentara/)).toHaveValue("Naslov");
+  expect(screen.getByLabelText(/Tekst komentara/)).toHaveValue("Tekst");
+});

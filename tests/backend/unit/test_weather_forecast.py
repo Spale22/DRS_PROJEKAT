@@ -5,7 +5,11 @@ import pytest
 from backend.domain.weather import SuitabilityCategory
 from backend.services.errors import ValidationError
 from backend.services.weather_breaker import (
-    BreakerSnapshot, BreakerState, CircuitOpen, WeatherCircuitBreaker, WeatherProviderError,
+    BreakerSnapshot,
+    BreakerState,
+    CircuitOpen,
+    WeatherCircuitBreaker,
+    WeatherProviderError,
 )
 from backend.services.weather_forecast import FishingForecastService
 from backend.services.weather_provider import DailyWeather, WeatherDay, WeatherForecast
@@ -33,16 +37,21 @@ class Provider:
             raise WeatherProviderError("provider failed")
         start = date(2026, 6, 1)
         weather = DailyWeather(20, 15, 25, 15, 180, 1000, 4)
-        days = tuple(WeatherDay(start + timedelta(days=i), 24, 24, weather)
-                     if i != 2 else WeatherDay(start + timedelta(days=i), 0, 24, None)
-                     for i in range(5))
+        days = tuple(
+            WeatherDay(start + timedelta(days=i), 24, 24, weather)
+            if i != 2
+            else WeatherDay(start + timedelta(days=i), 0, 24, None)
+            for i in range(5)
+        )
         return WeatherForecast(datetime(2026, 6, 1, tzinfo=timezone.utc), "UTC", days)
 
 
 def test_scoring_only_available_days():
     provider = Provider()
     store = MemoryStore()
-    result = FishingForecastService(provider, WeatherCircuitBreaker(store)).calculate(44.8, 20.4)
+    result = FishingForecastService(provider, WeatherCircuitBreaker(store)).calculate(
+        44.8, 20.4
+    )
     assert provider.calls == [(44.8, 20.4)]
     assert len(result.days) == 5
     assert result.days[0].suitability.score == pytest.approx(77.5)
@@ -58,7 +67,9 @@ def test_breaker_integration_blocks_calls_and_recovers():
     provider = Provider()
     provider.failing = True
     store = MemoryStore()
-    service = FishingForecastService(provider, WeatherCircuitBreaker(store, clock=lambda: now[0]))
+    service = FishingForecastService(
+        provider, WeatherCircuitBreaker(store, clock=lambda: now[0])
+    )
     for _ in range(3):
         with pytest.raises(WeatherProviderError):
             service.calculate(0, 0)

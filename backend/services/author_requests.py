@@ -34,7 +34,12 @@ class AuthorRequestPage:
 
 
 def validate_pagination(page: int, page_size: int) -> None:
-    if type(page) is not int or not 1 <= page <= 1_000_000 or type(page_size) is not int or not 1 <= page_size <= 50:
+    if (
+        type(page) is not int
+        or not 1 <= page <= 1_000_000
+        or type(page_size) is not int
+        or not 1 <= page_size <= 50
+    ):
         raise ValidationError("Paginacija nije ispravna.")
 
 
@@ -55,11 +60,17 @@ class AuthorRequestUnitOfWork(UnitOfWork, Protocol):
 
 
 class AuthorRequestService:
-    def __init__(self, uow_factory: Callable[[], AuthorRequestUnitOfWork], publisher: EventPublisher):
+    def __init__(
+        self,
+        uow_factory: Callable[[], AuthorRequestUnitOfWork],
+        publisher: EventPublisher,
+    ):
         self._uow_factory = uow_factory
         self._publisher = publisher
 
-    def history(self, actor: CurrentUser, page: int = 1, page_size: int = 20) -> AuthorRequestPage:
+    def history(
+        self, actor: CurrentUser, page: int = 1, page_size: int = 20
+    ) -> AuthorRequestPage:
         if actor.role not in ("fisher", "author"):
             raise Forbidden("Nemate pristup istoriji zahteva za autora.")
         validate_pagination(page, page_size)
@@ -78,9 +89,13 @@ class AuthorRequestService:
             result = uow.requests.create(actor.id)
             uow.commit()
         try:
-            delivered = self._publisher.publish_event(ROLE_REQUEST_CREATED, {"request_id": result.id})
+            delivered = self._publisher.publish_event(
+                ROLE_REQUEST_CREATED, {"request_id": result.id}
+            )
         except Unavailable:
             delivered = False
         if not delivered:
-            LOGGER.warning("Author request was committed; real-time event delivery was not confirmed.")
+            LOGGER.warning(
+                "Author request was committed; real-time event delivery was not confirmed."
+            )
         return result

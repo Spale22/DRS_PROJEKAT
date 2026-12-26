@@ -3,7 +3,12 @@ from queue import Empty, Full, Queue
 from threading import BoundedSemaphore, Lock
 from typing import Callable, Optional
 
-from backend.services.realtime import AUTH_REQUIRED, GOING_AWAY, TRY_AGAIN, WebSocketIdentity
+from backend.services.realtime import (
+    AUTH_REQUIRED,
+    GOING_AWAY,
+    TRY_AGAIN,
+    WebSocketIdentity,
+)
 
 
 @dataclass(eq=False)
@@ -39,13 +44,19 @@ class Connections:
 
     def admit(self) -> Optional[Connection]:
         with self._lock:
-            if not self._ready or self._stopping or not self._slots.acquire(blocking=False):
+            if (
+                not self._ready
+                or self._stopping
+                or not self._slots.acquire(blocking=False)
+            ):
                 return None
             connection = Connection(self, Queue(maxsize=self._queue_size))
             self._connections.add(connection)
             return connection
 
-    def _authenticate(self, connection: Connection, identity: WebSocketIdentity) -> None:
+    def _authenticate(
+        self, connection: Connection, identity: WebSocketIdentity
+    ) -> None:
         with self._lock:
             connection.identity = identity
 
@@ -76,7 +87,11 @@ class Connections:
         with self._lock:
             for connection in self._connections:
                 identity = connection.identity
-                if connection.close_code is not None or identity is None or not matches(identity):
+                if (
+                    connection.close_code is not None
+                    or identity is None
+                    or not matches(identity)
+                ):
                     continue
                 try:
                     connection._messages.put_nowait(message)

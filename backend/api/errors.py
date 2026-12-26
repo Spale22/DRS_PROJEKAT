@@ -5,7 +5,13 @@ from flask import Flask, Response, current_app, g, jsonify
 from marshmallow import ValidationError as SchemaValidationError
 from werkzeug.exceptions import HTTPException
 
-from backend.services.errors import Conflict, Forbidden, NotFound, Unavailable, ValidationError
+from backend.services.errors import (
+    Conflict,
+    Forbidden,
+    NotFound,
+    Unavailable,
+    ValidationError,
+)
 from backend.services.authentication import TokenExpired, Unauthenticated
 from backend.services.login import InvalidCredentials, LoginThrottled
 
@@ -53,7 +59,11 @@ def register_error_handlers(app: Flask) -> None:
 
     @app.errorhandler(SchemaValidationError)
     def handle_schema_validation(error: SchemaValidationError) -> Response:
-        fields = error.messages if isinstance(error.messages, dict) else {"_schema": error.messages}
+        fields = (
+            error.messages
+            if isinstance(error.messages, dict)
+            else {"_schema": error.messages}
+        )
         return error_response(422, "validation_error", "Invalid request data.", fields)
 
     def register_application_error(error_type: type, status: int) -> None:
@@ -95,5 +105,7 @@ def register_error_handlers(app: Flask) -> None:
 
     @app.errorhandler(Exception)
     def handle_unexpected_error(error: Exception) -> Response:
-        current_app.logger.error("Unhandled %s (request %s)", type(error).__name__, g.request_id)
+        current_app.logger.error(
+            "Unhandled %s (request %s)", type(error).__name__, g.request_id
+        )
         return error_response(500, "internal_error", "Internal server error.")

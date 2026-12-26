@@ -34,7 +34,8 @@ def main() -> None:
     logging.basicConfig(level=settings.log_level)
     with build_redis(settings.redis) as connection:
         build_dispatcher(connection).work(
-            dequeue_strategy=DequeueStrategy.ROUND_ROBIN, logging_level=settings.log_level
+            dequeue_strategy=DequeueStrategy.ROUND_ROBIN,
+            logging_level=settings.log_level,
         )
 
 

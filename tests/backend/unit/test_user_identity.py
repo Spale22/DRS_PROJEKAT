@@ -17,12 +17,18 @@ def test_empty_or_non_text_email_is_rejected(email):
         normalize_email(email)
 
 
-@pytest.mark.parametrize("env", [
-    {},
-    {"ADMIN_EMAIL": "not-an-email", "ADMIN_PASSWORD": "private-password"},
-    {"ADMIN_EMAIL": "admin@example.test"},
-    {"ADMIN_EMAIL": "x" * 255 + "@example.test", "ADMIN_PASSWORD": "private-password"},
-])
+@pytest.mark.parametrize(
+    "env",
+    [
+        {},
+        {"ADMIN_EMAIL": "not-an-email", "ADMIN_PASSWORD": "private-password"},
+        {"ADMIN_EMAIL": "admin@example.test"},
+        {
+            "ADMIN_EMAIL": "x" * 255 + "@example.test",
+            "ADMIN_PASSWORD": "private-password",
+        },
+    ],
+)
 def test_admin_credentials_fail_without_disclosing_values(env):
     with pytest.raises(ValueError) as raised:
         AdminCredentials.from_env(env)

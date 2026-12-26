@@ -46,10 +46,14 @@ class AuthorProfiles:
         self._read = read
         self._record = record
 
-    def get(self, author_id: str, page: int = 1, page_size: int = DEFAULT_PAGE_SIZE) -> AuthorProfile:
+    def get(
+        self, author_id: str, page: int = 1, page_size: int = DEFAULT_PAGE_SIZE
+    ) -> AuthorProfile:
         numeric_id = parse_resource_id(author_id, "author_id")
         LocationService.validate_page(page, page_size)
         author = self._read(numeric_id, page, page_size)
         if author is None:
             raise NotFound("Profil autora nije pronađen.")
-        return AuthorProfile(author, page, page_size, self._record(numeric_id) if author.total else None)
+        return AuthorProfile(
+            author, page, page_size, self._record(numeric_id) if author.total else None
+        )

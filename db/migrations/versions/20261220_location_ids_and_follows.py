@@ -123,9 +123,7 @@ def _assert_id_column_types(bind, *, unsigned):
 
 def _assert_follows_schema(bind, *, location_follow):
     inspector = sa.inspect(bind)
-    columns = {
-        column["name"]: column for column in inspector.get_columns("follows")
-    }
+    columns = {column["name"]: column for column in inspector.get_columns("follows")}
     expected_ids = (
         ("user_id", "location_id")
         if location_follow
@@ -169,9 +167,7 @@ def _assert_foreign_key_layout(bind, *, upgrading):
             constrained = foreign_key["constrained_columns"]
             referred = foreign_key["referred_columns"]
             if len(constrained) != 1 or len(referred) != 1:
-                raise RuntimeError(
-                    f"Unexpected composite foreign key on {table_name}"
-                )
+                raise RuntimeError(f"Unexpected composite foreign key on {table_name}")
             actual.add(
                 (
                     table_name,
@@ -238,9 +234,10 @@ def _assert_no_orphan_user_ids(bind):
 
 def _assert_follows_empty(bind):
     follows = sa.table("follows")
-    if bind.execute(
-        sa.select(sa.literal(1)).select_from(follows).limit(1)
-    ).first() is not None:
+    if (
+        bind.execute(sa.select(sa.literal(1)).select_from(follows).limit(1)).first()
+        is not None
+    ):
         raise RuntimeError(
             "Cannot change the follows relation while rows exist; "
             "export or migrate them explicitly before running this migration"
@@ -284,7 +281,13 @@ def _alter_id_columns(upgrading):
 
 
 def _create_location_foreign_keys():
-    for table_name, column_name, remote_table, remote_column, ondelete in LOCATION_FOREIGN_KEYS:
+    for (
+        table_name,
+        column_name,
+        remote_table,
+        remote_column,
+        ondelete,
+    ) in LOCATION_FOREIGN_KEYS:
         op.create_foreign_key(
             f"fk_{table_name}_{column_name}_{remote_table}",
             table_name,
@@ -325,6 +328,7 @@ def _create_follow_foreign_keys_for_unsigned_schema():
         ondelete="CASCADE",
     )
 
+
 def upgrade():
     bind = op.get_bind()
     inspector = sa.inspect(bind)
@@ -333,9 +337,7 @@ def upgrade():
         inspector.get_table_names()
     )
     if missing:
-        raise RuntimeError(
-            f"Missing prerequisite tables: {', '.join(sorted(missing))}"
-        )
+        raise RuntimeError(f"Missing prerequisite tables: {', '.join(sorted(missing))}")
 
     _assert_unsigned_user_id(bind)
     _assert_id_column_types(bind, unsigned=False)

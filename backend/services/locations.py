@@ -124,13 +124,23 @@ class LocationRepository(Protocol):
     ) -> list[LocationSummary]: ...
 
     def favorites(
-        self, user_id: int, *, page: int, page_size: int,
-        search: Optional[str], water_type: Optional[str],
+        self,
+        user_id: int,
+        *,
+        page: int,
+        page_size: int,
+        search: Optional[str],
+        water_type: Optional[str],
     ) -> LocationPage: ...
 
     def followed_locations(
-        self, user_id: int, *, page: int, page_size: int,
-        search: Optional[str], water_type: Optional[str],
+        self,
+        user_id: int,
+        *,
+        page: int,
+        page_size: int,
+        search: Optional[str],
+        water_type: Optional[str],
     ) -> LocationPage: ...
 
     def get_location(
@@ -249,7 +259,9 @@ class LocationService:
         self._ranking_cache = ranking_cache
 
     @staticmethod
-    def _active_user(uow: LocationUnitOfWork, actor: CurrentUser, *, lock: bool = False):
+    def _active_user(
+        uow: LocationUnitOfWork, actor: CurrentUser, *, lock: bool = False
+    ):
         account = uow.users.account(actor, lock=lock)
         if account.role != actor.role:
             raise Forbidden("Uloga naloga više nije važeća.")
@@ -270,7 +282,9 @@ class LocationService:
             actor.role == "admin" and location.author_id is None
         )
 
-    def catalogs(self, actor: CurrentUser) -> tuple[list[CatalogItem], list[CatalogItem]]:
+    def catalogs(
+        self, actor: CurrentUser
+    ) -> tuple[list[CatalogItem], list[CatalogItem]]:
         with self._uow_factory() as uow:
             self._active_user(uow, actor)
             return uow.locations.catalogs()
@@ -302,6 +316,7 @@ class LocationService:
         actor_id = _actor_id(actor)
         with self._uow_factory() as uow:
             self._active_user(uow, actor)
+
         def load_ids() -> bytes:
             with self._uow_factory() as uow:
                 return json.dumps(
@@ -327,34 +342,52 @@ class LocationService:
         return [self._present(actor, row) for row in rows]
 
     def favorites(
-        self, actor: CurrentUser, *, page: int = 1, page_size: int = DEFAULT_PAGE_SIZE,
-        search: Optional[str] = None, water_type: Optional[str] = None,
+        self,
+        actor: CurrentUser,
+        *,
+        page: int = 1,
+        page_size: int = DEFAULT_PAGE_SIZE,
+        search: Optional[str] = None,
+        water_type: Optional[str] = None,
     ) -> LocationPage:
         self.validate_page(page, page_size)
         self._require_interaction_role(actor)
         with self._uow_factory() as uow:
             user = self._active_user(uow, actor)
             result = uow.locations.favorites(
-                user.id, page=page, page_size=page_size,
-                search=search.strip() if search else None, water_type=water_type,
+                user.id,
+                page=page,
+                page_size=page_size,
+                search=search.strip() if search else None,
+                water_type=water_type,
             )
         return self._present_page(actor, result)
 
     def followed_locations(
-        self, actor: CurrentUser, *, page: int = 1, page_size: int = DEFAULT_PAGE_SIZE,
-        search: Optional[str] = None, water_type: Optional[str] = None,
+        self,
+        actor: CurrentUser,
+        *,
+        page: int = 1,
+        page_size: int = DEFAULT_PAGE_SIZE,
+        search: Optional[str] = None,
+        water_type: Optional[str] = None,
     ) -> LocationPage:
         self.validate_page(page, page_size)
         self._require_interaction_role(actor)
         with self._uow_factory() as uow:
             user = self._active_user(uow, actor)
             result = uow.locations.followed_locations(
-                user.id, page=page, page_size=page_size,
-                search=search.strip() if search else None, water_type=water_type,
+                user.id,
+                page=page,
+                page_size=page_size,
+                search=search.strip() if search else None,
+                water_type=water_type,
             )
         return self._present_page(actor, result)
 
-    def get_location(self, actor: CurrentUser, location_id: str | int) -> LocationSummary:
+    def get_location(
+        self, actor: CurrentUser, location_id: str | int
+    ) -> LocationSummary:
         parsed_id = _location_id(location_id)
         with self._uow_factory() as uow:
             user = self._active_user(uow, actor)
@@ -393,7 +426,9 @@ class LocationService:
                 location = uow.locations.get_location(parsed_id, user.id)
                 if not self._can_edit(actor, location):
                     raise Forbidden("Možete menjati samo lokaciju koju ste objavili.")
-        image = self._process_image(image_content) if image_content is not None else None
+        image = (
+            self._process_image(image_content) if image_content is not None else None
+        )
         with self._uow_factory() as uow:
             user = self._active_user(uow, actor, lock=True)
             before = uow.locations.get_location(parsed_id, user.id, lock=True)
@@ -401,7 +436,10 @@ class LocationService:
                 raise Forbidden("Možete menjati samo lokaciju koju ste objavili.")
             merged = self._merge_changes(uow.locations.details_for(before), changes)
             updated = uow.locations.update_location(parsed_id, merged, image)
-            changed = self._details_changed(uow.locations.details_for(before), merged) or image is not None
+            changed = (
+                self._details_changed(uow.locations.details_for(before), merged)
+                or image is not None
+            )
             uow.commit()
         if changed:
             self._invalidate(RankingChange.LOCATION)
@@ -482,7 +520,9 @@ class LocationService:
         with self._uow_factory() as uow:
             user = self._active_user(uow, actor)
             uow.locations.get_location(parsed_id, user.id)
-            return uow.locations.list_comments(parsed_id, page=page, page_size=page_size)
+            return uow.locations.list_comments(
+                parsed_id, page=page, page_size=page_size
+            )
 
     def create_comment(
         self,
@@ -495,7 +535,9 @@ class LocationService:
         self._require_interaction_role(actor)
         self._validate_comment(title, body)
         parsed_id = _location_id(location_id)
-        image = self._process_image(image_content) if image_content is not None else None
+        image = (
+            self._process_image(image_content) if image_content is not None else None
+        )
         with self._uow_factory() as uow:
             user = self._active_user(uow, actor, lock=True)
             uow.locations.get_location(parsed_id, user.id, lock=True)
@@ -510,9 +552,7 @@ class LocationService:
         )
         return comment, job_id, author_id is not None
 
-    def read_location_image(
-        self, actor: CurrentUser, location_id: str | int
-    ):
+    def read_location_image(self, actor: CurrentUser, location_id: str | int):
         parsed_id = _location_id(location_id)
         with self._uow_factory() as uow:
             user = self._active_user(uow, actor)
@@ -542,7 +582,9 @@ class LocationService:
 
     @classmethod
     def _present_page(cls, actor: CurrentUser, page: LocationPage) -> LocationPage:
-        return replace(page, items=tuple(cls._present(actor, item) for item in page.items))
+        return replace(
+            page, items=tuple(cls._present(actor, item) for item in page.items)
+        )
 
     @staticmethod
     def validate_page(page: int, page_size: int) -> None:
@@ -568,7 +610,9 @@ class LocationService:
             raise ValidationError("Komentar nije ispravan.", errors)
 
     @staticmethod
-    def _merge_changes(current: LocationDetails, changes: Mapping[str, object]) -> LocationDetails:
+    def _merge_changes(
+        current: LocationDetails, changes: Mapping[str, object]
+    ) -> LocationDetails:
         values = {
             "name": current.name,
             "latitude": current.latitude,
@@ -596,4 +640,3 @@ class LocationService:
     @staticmethod
     def _details_changed(before: LocationDetails, after: LocationDetails) -> bool:
         return before != after
-

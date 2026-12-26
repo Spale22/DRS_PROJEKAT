@@ -6,7 +6,9 @@ import pytest
 import requests
 
 from backend.infra.weather.open_meteo import (
-    FORECAST_URL, MAX_RESPONSE_BYTES, OpenMeteoWeatherProvider,
+    FORECAST_URL,
+    MAX_RESPONSE_BYTES,
+    OpenMeteoWeatherProvider,
 )
 from backend.services.errors import ValidationError
 from backend.services.weather_breaker import WeatherProviderError
@@ -17,17 +19,27 @@ NOW = datetime(2026, 6, 1, 9, tzinfo=timezone.utc)
 
 def payload_for(now=NOW, fixed_offset=False):
     first = now.astimezone(ZONE).date()
-    start = datetime(first.year, first.month, first.day, tzinfo=ZONE).astimezone(timezone.utc)
+    start = datetime(first.year, first.month, first.day, tzinfo=ZONE).astimezone(
+        timezone.utc
+    )
     last = first + timedelta(days=5)
-    end = datetime(last.year, last.month, last.day, tzinfo=ZONE).astimezone(timezone.utc)
+    end = datetime(last.year, last.month, last.day, tzinfo=ZONE).astimezone(
+        timezone.utc
+    )
     count = 120 if fixed_offset else int((end - start).total_seconds() / 3600)
     return {
         "timezone": "Europe/Belgrade",
-        "hourly_units": {"time": "unixtime", "temperature_2m": "°C",
-                         "wind_speed_10m": "km/h", "wind_direction_10m": "°",
-                         "surface_pressure": "hPa"},
+        "hourly_units": {
+            "time": "unixtime",
+            "temperature_2m": "°C",
+            "wind_speed_10m": "km/h",
+            "wind_direction_10m": "°",
+            "surface_pressure": "hPa",
+        },
         "hourly": {
-            "time": [int((start + timedelta(hours=i)).timestamp()) for i in range(count)],
+            "time": [
+                int((start + timedelta(hours=i)).timestamp()) for i in range(count)
+            ],
             "temperature_2m": [20.0] * count,
             "wind_speed_10m": [10.0] * count,
             "wind_direction_10m": [90.0] * count,
@@ -50,7 +62,7 @@ class FakeResponse:
 
     def iter_content(self, chunk_size):
         for offset in range(0, len(self.body), chunk_size):
-            yield self.body[offset:offset + chunk_size]
+            yield self.body[offset : offset + chunk_size]
 
 
 def make_provider(payload=None, *, now=NOW, status=200, body=None):
@@ -63,7 +75,11 @@ def make_provider(payload=None, *, now=NOW, status=200, body=None):
         calls.append((url, kwargs))
         return response
 
-    return OpenMeteoWeatherProvider(http_get=http_get, clock=lambda: now), response, calls
+    return (
+        OpenMeteoWeatherProvider(http_get=http_get, clock=lambda: now),
+        response,
+        calls,
+    )
 
 
 def test_request_contract_and_daily_aggregation():
@@ -82,10 +98,14 @@ def test_request_contract_and_daily_aggregation():
     assert kwargs["allow_redirects"] is False
     assert kwargs["stream"] is True
     assert kwargs["params"] == {
-        "latitude": 44.8, "longitude": 20.4,
+        "latitude": 44.8,
+        "longitude": 20.4,
         "hourly": "temperature_2m,wind_speed_10m,wind_direction_10m,surface_pressure",
-        "forecast_days": 5, "timezone": "auto", "timeformat": "unixtime",
-        "temperature_unit": "celsius", "wind_speed_unit": "kmh",
+        "forecast_days": 5,
+        "timezone": "auto",
+        "timeformat": "unixtime",
+        "temperature_unit": "celsius",
+        "wind_speed_unit": "kmh",
     }
     assert response.closed
     assert result.fetched_at == NOW
@@ -141,7 +161,10 @@ def test_no_usable_days_is_provider_failure():
         make_provider(data)[0].get_forecast(0, 0)
 
 
-@pytest.mark.parametrize("change", ["unit", "length", "timezone", "duplicate", "timestamp", "date", "missing"])
+@pytest.mark.parametrize(
+    "change",
+    ["unit", "length", "timezone", "duplicate", "timestamp", "date", "missing"],
+)
 def test_schema_failures(change):
     data = payload_for()
     if change == "unit":
@@ -155,7 +178,9 @@ def test_schema_failures(change):
     elif change == "timestamp":
         data["hourly"]["time"][0] = "not-a-timestamp"
     elif change == "date":
-        data["hourly"]["time"] = [value - 86400 * 10 for value in data["hourly"]["time"]]
+        data["hourly"]["time"] = [
+            value - 86400 * 10 for value in data["hourly"]["time"]
+        ]
     else:
         del data["hourly"]["surface_pressure"]
     with pytest.raises(WeatherProviderError):
@@ -191,12 +216,15 @@ def test_invalid_or_oversized_body(body):
 def test_transport_failure(error):
     def fail(*args, **kwargs):
         raise error("network failure")
+
     provider = OpenMeteoWeatherProvider(http_get=fail)
     with pytest.raises(WeatherProviderError, match="connection failed"):
         provider.get_forecast(0, 0)
 
 
-@pytest.mark.parametrize("latitude,longitude", [(91, 0), (0, -181), (float("nan"), 0), (True, 0)])
+@pytest.mark.parametrize(
+    "latitude,longitude", [(91, 0), (0, -181), (float("nan"), 0), (True, 0)]
+)
 def test_invalid_coordinates_do_not_call_http(latitude, longitude):
     provider, _, calls = make_provider()
     with pytest.raises(ValidationError):
@@ -209,10 +237,13 @@ def test_url_must_match_allowlist():
         OpenMeteoWeatherProvider(url="https://example.org/forecast")
 
 
-@pytest.mark.parametrize("now,expected", [
-    (datetime(2026, 3, 28, 9, tzinfo=timezone.utc), 23),
-    (datetime(2026, 10, 24, 9, tzinfo=timezone.utc), 25),
-])
+@pytest.mark.parametrize(
+    "now,expected",
+    [
+        (datetime(2026, 3, 28, 9, tzinfo=timezone.utc), 23),
+        (datetime(2026, 10, 24, 9, tzinfo=timezone.utc), 25),
+    ],
+)
 def test_dst_local_days_use_actual_expected_hours(now, expected):
     data = payload_for(now, fixed_offset=True)
     days = make_provider(data, now=now)[0].get_forecast(0, 0).days

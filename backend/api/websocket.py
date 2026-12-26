@@ -9,7 +9,12 @@ from simple_websocket import ConnectionClosed
 from wsproto.utilities import LocalProtocolError
 
 from backend.services.errors import Unavailable
-from backend.services.realtime import AUTH_REQUIRED, TRY_AGAIN, NotificationConnection, WebSocketIdentity
+from backend.services.realtime import (
+    AUTH_REQUIRED,
+    TRY_AGAIN,
+    NotificationConnection,
+    WebSocketIdentity,
+)
 
 
 class WebSocketAuth(Protocol):
@@ -74,7 +79,10 @@ def register_websocket(
                     break
                 message = connection.next_message()
                 if message is not None or monotonic() >= check_at:
-                    if auth.revalidate(identity) != identity or identity.expires_at <= time():
+                    if (
+                        auth.revalidate(identity) != identity
+                        or identity.expires_at <= time()
+                    ):
                         close_code = AUTH_REQUIRED
                         break
                     check_at = monotonic() + auth_check_interval

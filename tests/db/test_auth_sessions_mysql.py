@@ -20,7 +20,12 @@ from wsproto.events import AcceptConnection, CloseConnection, Request
 
 from backend.api.authentication import get_active_user, require_role
 from backend.bootstrap.app import create_app
-from backend.bootstrap.config import AuthSettings, RedisSettings, Settings, WebSocketSettings
+from backend.bootstrap.config import (
+    AuthSettings,
+    RedisSettings,
+    Settings,
+    WebSocketSettings,
+)
 from backend.infra.notifications.connections import Connections
 from backend.infra.persistence.identity import SqlAlchemyIdentities
 from backend.infra.persistence.models import User
@@ -53,19 +58,39 @@ def session_app(user_database):
         def admin():
             return jsonify(id=get_active_user().id)
 
-    app = create_app(Settings(
-        user_database.engine.url, RedisSettings(redis_url), allowed_origins=(ORIGIN,),
-        auth=AuthSettings(SECRET),
-        websocket=WebSocketSettings(auth_check_interval_seconds=0.05, receive_timeout_seconds=0.05),
-    ), configure_api=routes)
+    app = create_app(
+        Settings(
+            user_database.engine.url,
+            RedisSettings(redis_url),
+            allowed_origins=(ORIGIN,),
+            auth=AuthSettings(SECRET),
+            websocket=WebSocketSettings(
+                auth_check_interval_seconds=0.05, receive_timeout_seconds=0.05
+            ),
+        ),
+        configure_api=routes,
+    )
     app.config["TESTING"] = True
     redis = app.extensions["redis"]
-    assert not list(redis.scan_iter(match=redis_key("auth:*"))), "Use an empty disposable auth namespace."
+    assert not list(redis.scan_iter(match=redis_key("auth:*"))), (
+        "Use an empty disposable auth namespace."
+    )
     client = app.test_client()
-    response = client.post(AUTH + "register", headers={"Origin": ORIGIN}, json=dict(
-        first_name="Nikola", last_name="Primer", email="user@example.test", birth_date="2000-05-20",
-        gender="muski", country="Srbija", street="Primer", street_number="12A", password=PASSWORD,
-    ))
+    response = client.post(
+        AUTH + "register",
+        headers={"Origin": ORIGIN},
+        json=dict(
+            first_name="Nikola",
+            last_name="Primer",
+            email="user@example.test",
+            birth_date="2000-05-20",
+            gender="muski",
+            country="Srbija",
+            street="Primer",
+            street_number="12A",
+            password=PASSWORD,
+        ),
+    )
     assert response.status_code == 201
     app.config["TEST_USER_ID"] = response.json["id"]
     try:
@@ -80,21 +105,35 @@ def session_app(user_database):
 
 
 def login(client, **changes):
-    return client.post(AUTH + "login", headers={"Origin": ORIGIN}, json={
-        "email": " USER@Example.test ", "password": PASSWORD, **changes,
-    })
+    return client.post(
+        AUTH + "login",
+        headers={"Origin": ORIGIN},
+        json={
+            "email": " USER@Example.test ",
+            "password": PASSWORD,
+            **changes,
+        },
+    )
 
 
 def refresh_headers(client):
-    return {"Origin": ORIGIN, "X-CSRF-TOKEN": client.get_cookie("csrf_refresh_token").value}
+    return {
+        "Origin": ORIGIN,
+        "X-CSRF-TOKEN": client.get_cookie("csrf_refresh_token").value,
+    }
 
 
 def access_headers(client):
-    return {"Origin": ORIGIN, "X-CSRF-TOKEN": client.get_cookie("csrf_access_token").value}
+    return {
+        "Origin": ORIGIN,
+        "X-CSRF-TOKEN": client.get_cookie("csrf_access_token").value,
+    }
 
 
 def token_data(app, client, *, refresh=False):
-    name, path = ("refresh_token_cookie", AUTH) if refresh else ("access_token_cookie", "/")
+    name, path = (
+        ("refresh_token_cookie", AUTH) if refresh else ("access_token_cookie", "/")
+    )
     token = client.get_cookie(name, path=path).value
     with app.app_context():
         return decode_token(token), token
@@ -115,14 +154,27 @@ def test_login_issues_private_host_only_cookies_and_basic_me_identity(session_ap
     response = login(client)
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "no-store"
-    assert response.json == {"user": {"id": app.config["TEST_USER_ID"], "email": "user@example.test",
-                                      "first_name": "Nikola", "last_name": "Primer", "role": "fisher"}}
+    assert response.json == {
+        "user": {
+            "id": app.config["TEST_USER_ID"],
+            "email": "user@example.test",
+            "first_name": "Nikola",
+            "last_name": "Primer",
+            "role": "fisher",
+        }
+    }
     cookies = response.headers.getlist("Set-Cookie")
     assert len(cookies) == 4
     for cookie in cookies:
-        assert "SameSite=Lax" in cookie and "Domain=" not in cookie and "Secure" not in cookie
+        assert (
+            "SameSite=Lax" in cookie
+            and "Domain=" not in cookie
+            and "Secure" not in cookie
+        )
         assert ("HttpOnly" in cookie) == ("token_cookie=" in cookie)
-    assert "Path=/api/v1/auth/" in next(c for c in cookies if c.startswith("refresh_token_cookie="))
+    assert "Path=/api/v1/auth/" in next(
+        c for c in cookies if c.startswith("refresh_token_cookie=")
+    )
     claims, token = token_data(app, client)
     refresh, refresh_token = token_data(app, client, refresh=True)
     assert claims["sub"] == app.config["TEST_USER_ID"] and claims["auth_version"] == 1
@@ -134,23 +186,42 @@ def test_login_issues_private_host_only_cookies_and_basic_me_identity(session_ap
     assert token not in response.text and refresh_token not in response.text
     me = client.get("/api/v1/me")
     assert me.status_code == 200
-    assert {key: me.json["user"][key] for key in response.json["user"]} == response.json["user"]
+    assert {
+        key: me.json["user"][key] for key in response.json["user"]
+    } == response.json["user"]
     assert me.json["user"]["birth_date"] == "2000-05-20"
     assert database.engine.pool.checkedout() == 0
     assert app.extensions["database"].engine.pool.checkedout() == 0
 
 
-@pytest.mark.parametrize("method,expected", [("no_origin", 403), ("foreign_origin", 403), ("text", 415), ("malformed", 400), ("extra", 422), ("missing", 422), ("null", 422)])
+@pytest.mark.parametrize(
+    "method,expected",
+    [
+        ("no_origin", 403),
+        ("foreign_origin", 403),
+        ("text", 415),
+        ("malformed", 400),
+        ("extra", 422),
+        ("missing", 422),
+        ("null", 422),
+    ],
+)
 def test_invalid_login_transport_never_creates_session(session_app, method, expected):
     _, client, _, redis = session_app
-    options = {"json": {"email": "user@example.test", "password": PASSWORD}, "headers": {"Origin": ORIGIN}}
+    options = {
+        "json": {"email": "user@example.test", "password": PASSWORD},
+        "headers": {"Origin": ORIGIN},
+    }
     if method == "no_origin":
         options["headers"] = {}
     elif method == "foreign_origin":
         options["headers"] = {"Origin": "http://evil.example.test"}
     elif method in ("text", "malformed"):
         options.pop("json")
-        options.update(data="{", content_type="text/plain" if method == "text" else "application/json")
+        options.update(
+            data="{",
+            content_type="text/plain" if method == "text" else "application/json",
+        )
     elif method == "extra":
         options["json"]["role"] = "admin"
     elif method == "missing":
@@ -160,11 +231,15 @@ def test_invalid_login_transport_never_creates_session(session_app, method, expe
     response = client.post(AUTH + "login", **options)
     assert response.status_code == expected
     assert response.json["request_id"] == response.headers["X-Request-ID"]
-    assert response.headers["Cache-Control"] == "no-store" and not response.headers.getlist("Set-Cookie")
+    assert response.headers[
+        "Cache-Control"
+    ] == "no-store" and not response.headers.getlist("Set-Cookie")
     assert not list(redis.scan_iter(match=redis_key("auth:session:*")))
 
 
-def test_wrong_and_unknown_credentials_share_error_and_third_failure_blocks(session_app):
+def test_wrong_and_unknown_credentials_share_error_and_third_failure_blocks(
+    session_app,
+):
     _, client, _, redis = session_app
     wrong = login(client, password="wrong")
     unknown = login(client, email="missing@example.test", password="wrong")
@@ -174,7 +249,10 @@ def test_wrong_and_unknown_credentials_share_error_and_third_failure_blocks(sess
     blocked = login(client, password="wrong")
     assert blocked.status_code == 429
     assert 895 <= blocked.json["error"]["retry_after_seconds"] <= 900
-    assert int(blocked.headers["Retry-After"]) == blocked.json["error"]["retry_after_seconds"]
+    assert (
+        int(blocked.headers["Retry-After"])
+        == blocked.json["error"]["retry_after_seconds"]
+    )
     assert login(client).status_code == 429
     assert not list(redis.scan_iter(match=redis_key("auth:session:*")))
 
@@ -185,11 +263,26 @@ def test_access_requires_cookie_and_write_requires_matching_access_csrf(session_
     assert login(client).status_code == 200
     _, token = token_data(app, client)
     anonymous = app.test_client()
-    assert anonymous.get("/api/v1/me", headers={"Authorization": "Bearer " + token}).status_code == 401
+    assert (
+        anonymous.get(
+            "/api/v1/me", headers={"Authorization": "Bearer " + token}
+        ).status_code
+        == 401
+    )
     assert anonymous.get("/api/v1/me?jwt=" + token).status_code == 401
     assert client.post("/api/v1/auth-test/write").status_code == 403
-    assert client.post("/api/v1/auth-test/write", headers=refresh_headers(client)).status_code == 403
-    assert client.post("/api/v1/auth-test/write", headers=access_headers(client)).status_code == 200
+    assert (
+        client.post(
+            "/api/v1/auth-test/write", headers=refresh_headers(client)
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/v1/auth-test/write", headers=access_headers(client)
+        ).status_code
+        == 200
+    )
 
 
 def test_refresh_preserves_refresh_token_sid_and_absolute_ttl(session_app):
@@ -199,10 +292,15 @@ def test_refresh_preserves_refresh_token_sid_and_absolute_ttl(session_app):
     key = redis_key("auth:session:" + original["sid"])
     before = redis.pttl(key)
     assert client.post(AUTH + "refresh").status_code == 403
-    assert client.post(AUTH + "refresh", headers=access_headers(client)).status_code == 403
+    assert (
+        client.post(AUTH + "refresh", headers=access_headers(client)).status_code == 403
+    )
     response = client.post(AUTH + "refresh", headers=refresh_headers(client))
     assert response.status_code == 200
-    assert all(not cookie.startswith(("refresh_token_cookie=", "csrf_refresh_token=")) for cookie in response.headers.getlist("Set-Cookie"))
+    assert all(
+        not cookie.startswith(("refresh_token_cookie=", "csrf_refresh_token="))
+        for cookie in response.headers.getlist("Set-Cookie")
+    )
     assert token_data(app, client, refresh=True)[1] == refresh_token
     access, _ = token_data(app, client)
     assert access["sid"] == original["sid"] and access["session_exp"] == original["exp"]
@@ -214,16 +312,31 @@ def test_access_expiry_is_capped_at_session_deadline(session_app):
     assert login(client).status_code == 200
     claims, _ = token_data(app, client, refresh=True)
     claims["exp"] = claims["session_exp"] = int(time()) + 30
-    redis.set(redis_key("auth:session:" + claims["sid"]), app.json.dumps({
-        "user_id": claims["sub"], "auth_version": 1, "expires_at": claims["exp"],
-    }), exat=claims["exp"])
-    client.set_cookie("refresh_token_cookie", jwt.encode(claims, SECRET, algorithm="HS256"), path=AUTH)
-    assert client.post(AUTH + "refresh", headers=refresh_headers(client)).status_code == 200
+    redis.set(
+        redis_key("auth:session:" + claims["sid"]),
+        app.json.dumps(
+            {
+                "user_id": claims["sub"],
+                "auth_version": 1,
+                "expires_at": claims["exp"],
+            }
+        ),
+        exat=claims["exp"],
+    )
+    client.set_cookie(
+        "refresh_token_cookie", jwt.encode(claims, SECRET, algorithm="HS256"), path=AUTH
+    )
+    assert (
+        client.post(AUTH + "refresh", headers=refresh_headers(client)).status_code
+        == 200
+    )
     assert token_data(app, client)[0]["exp"] == claims["exp"]
 
 
 @pytest.mark.parametrize("path", ["refresh", "logout"])
-def test_refresh_and_logout_reject_foreign_origin_missing_or_expired_refresh(session_app, path):
+def test_refresh_and_logout_reject_foreign_origin_missing_or_expired_refresh(
+    session_app, path
+):
     app, client, _, redis = session_app
     assert login(client).status_code == 200
     claims, token = token_data(app, client, refresh=True)
@@ -231,29 +344,43 @@ def test_refresh_and_logout_reject_foreign_origin_missing_or_expired_refresh(ses
     good_headers = refresh_headers(client)
     for headers in ({}, {**good_headers, "Origin": "http://evil.example.test"}):
         response = client.post(AUTH + path, headers=headers)
-        assert response.status_code == 403 and not response.headers.getlist("Set-Cookie")
+        assert response.status_code == 403 and not response.headers.getlist(
+            "Set-Cookie"
+        )
         assert redis.exists(key) == 1
     client.delete_cookie("refresh_token_cookie", path=AUTH)
     response = client.post(AUTH + path, headers=good_headers)
     assert response.status_code == 401 and not response.headers.getlist("Set-Cookie")
     claims["exp"] = int(time()) - 1
-    client.set_cookie("refresh_token_cookie", jwt.encode(claims, SECRET, algorithm="HS256"), path=AUTH)
+    client.set_cookie(
+        "refresh_token_cookie", jwt.encode(claims, SECRET, algorithm="HS256"), path=AUTH
+    )
     response = client.post(AUTH + path, headers=good_headers)
-    assert response.status_code == 401 and response.json["error"]["code"] == "token_expired"
+    assert (
+        response.status_code == 401
+        and response.json["error"]["code"] == "token_expired"
+    )
     assert not response.headers.getlist("Set-Cookie") and redis.exists(key) == 1
     client.set_cookie("refresh_token_cookie", token, path=AUTH)
     assert client.get("/api/v1/me").status_code == 200
 
 
 @pytest.mark.parametrize("changes", [{"auth_version": 2}, {"delete": True}])
-def test_sql_revocation_rejects_access_refresh_and_logout_without_recreating_sid(session_app, changes):
+def test_sql_revocation_rejects_access_refresh_and_logout_without_recreating_sid(
+    session_app, changes
+):
     app, client, database, redis = session_app
     assert login(client).status_code == 200
     claims, _ = token_data(app, client)
     change_user(app, database, **changes)
     assert client.get("/api/v1/me").status_code == 401
-    assert client.post(AUTH + "refresh", headers=refresh_headers(client)).status_code == 401
-    assert client.post(AUTH + "logout", headers=refresh_headers(client)).status_code == 401
+    assert (
+        client.post(AUTH + "refresh", headers=refresh_headers(client)).status_code
+        == 401
+    )
+    assert (
+        client.post(AUTH + "logout", headers=refresh_headers(client)).status_code == 401
+    )
     assert redis.exists(redis_key("auth:session:" + claims["sid"])) == 1
 
 
@@ -264,10 +391,17 @@ def test_role_guards_read_sql_role_and_do_not_grant_implicit_admin_bypass(sessio
     change_user(app, database, role="admin")
     assert client.get("/api/v1/me").json["user"]["role"] == "admin"
     assert client.get("/api/v1/auth-test/admin").status_code == 200
-    assert client.post("/api/v1/auth-test/write", headers=access_headers(client)).status_code == 403
+    assert (
+        client.post(
+            "/api/v1/auth-test/write", headers=access_headers(client)
+        ).status_code
+        == 403
+    )
 
 
-def test_logout_with_expired_access_revokes_only_one_session_and_old_cookies_cannot_refresh(session_app):
+def test_logout_with_expired_access_revokes_only_one_session_and_old_cookies_cannot_refresh(
+    session_app,
+):
     app, client, _, redis = session_app
     assert login(client).status_code == 200
     other = app.test_client()
@@ -276,23 +410,36 @@ def test_logout_with_expired_access_revokes_only_one_session_and_old_cookies_can
     _, old_refresh = token_data(app, client, refresh=True)
     csrf = client.get_cookie("csrf_refresh_token").value
     access["exp"] = int(time()) - 1
-    client.set_cookie("access_token_cookie", jwt.encode(access, SECRET, algorithm="HS256"))
+    client.set_cookie(
+        "access_token_cookie", jwt.encode(access, SECRET, algorithm="HS256")
+    )
     assert client.get("/api/v1/me").json["error"]["code"] == "token_expired"
-    assert client.post(AUTH + "logout", headers=access_headers(client)).status_code == 403
+    assert (
+        client.post(AUTH + "logout", headers=access_headers(client)).status_code == 403
+    )
     assert redis.exists(redis_key("auth:session:" + access["sid"])) == 1
     response = client.post(AUTH + "logout", headers=refresh_headers(client))
-    assert response.status_code == 204 and len(response.headers.getlist("Set-Cookie")) == 4
+    assert (
+        response.status_code == 204 and len(response.headers.getlist("Set-Cookie")) == 4
+    )
     assert redis.exists(redis_key("auth:session:" + access["sid"])) == 0
     assert other.get("/api/v1/me").status_code == 200
     client.set_cookie("access_token_cookie", old_access)
     client.set_cookie("refresh_token_cookie", old_refresh, path=AUTH)
     assert client.get("/api/v1/me").status_code == 401
-    assert client.post(AUTH + "refresh", headers={"Origin": ORIGIN, "X-CSRF-TOKEN": csrf}).status_code == 401
+    assert (
+        client.post(
+            AUTH + "refresh", headers={"Origin": ORIGIN, "X-CSRF-TOKEN": csrf}
+        ).status_code
+        == 401
+    )
     assert redis.exists(redis_key("auth:session:" + access["sid"])) == 0
 
 
 @pytest.mark.parametrize("dependency", ["redis", "sql"])
-def test_dependency_failure_is_503_and_never_clears_or_issues_cookies(session_app, monkeypatch, caplog, dependency):
+def test_dependency_failure_is_503_and_never_clears_or_issues_cookies(
+    session_app, monkeypatch, caplog, dependency
+):
     _, client, _, redis = session_app
     assert login(client).status_code == 200
 
@@ -302,8 +449,16 @@ def test_dependency_failure_is_503_and_never_clears_or_issues_cookies(session_ap
         raise OperationalError(None, None, RuntimeError("private-dependency-details"))
 
     with monkeypatch.context() as patch:
-        patch.setattr(redis if dependency == "redis" else Session, "get" if dependency == "redis" else "execute", fail)
-        for method, path, headers in [("get", "/api/v1/me", {}), ("post", AUTH + "refresh", refresh_headers(client)), ("post", AUTH + "logout", refresh_headers(client))]:
+        patch.setattr(
+            redis if dependency == "redis" else Session,
+            "get" if dependency == "redis" else "execute",
+            fail,
+        )
+        for method, path, headers in [
+            ("get", "/api/v1/me", {}),
+            ("post", AUTH + "refresh", refresh_headers(client)),
+            ("post", AUTH + "logout", refresh_headers(client)),
+        ]:
             response = getattr(client, method)(path, headers=headers)
             assert response.status_code == 503
             assert not response.headers.getlist("Set-Cookie")
@@ -311,40 +466,56 @@ def test_dependency_failure_is_503_and_never_clears_or_issues_cookies(session_ap
     assert client.get("/api/v1/me").status_code == 200
 
 
-def test_failed_session_creation_or_delete_never_reports_success(session_app, monkeypatch):
+def test_failed_session_creation_or_delete_never_reports_success(
+    session_app, monkeypatch
+):
     _, client, _, redis = session_app
+
     def fail(*_args, **_kwargs):
         raise RedisConnectionError("test outage")
+
     with monkeypatch.context() as patch:
         patch.setattr(redis, "set", fail)
         response = login(client)
-        assert response.status_code == 503 and not response.headers.getlist("Set-Cookie")
+        assert response.status_code == 503 and not response.headers.getlist(
+            "Set-Cookie"
+        )
     assert login(client).status_code == 200
     with monkeypatch.context() as patch:
         patch.setattr(redis, "delete", fail)
         response = client.post(AUTH + "logout", headers=refresh_headers(client))
-        assert response.status_code == 503 and not response.headers.getlist("Set-Cookie")
+        assert response.status_code == 503 and not response.headers.getlist(
+            "Set-Cookie"
+        )
     assert client.get("/api/v1/me").status_code == 200
 
 
-def test_login_cannot_upgrade_version_changed_during_password_verification(session_app, monkeypatch):
+def test_login_cannot_upgrade_version_changed_during_password_verification(
+    session_app, monkeypatch
+):
     app, client, database, redis = session_app
     original = SqlAlchemyIdentities.by_id
+
     def changed(accounts, user_id):
         change_user(app, database, auth_version=2)
         return original(accounts, user_id)
+
     monkeypatch.setattr(SqlAlchemyIdentities, "by_id", changed)
     response = login(client)
     assert response.status_code == 401 and not response.headers.getlist("Set-Cookie")
     assert not list(redis.scan_iter(match=redis_key("auth:session:*")))
 
 
-def test_identity_reader_is_short_lived_fresh_and_never_selects_password_hash(session_app):
+def test_identity_reader_is_short_lived_fresh_and_never_selects_password_hash(
+    session_app,
+):
     app, _, database, _ = session_app
     reader = SqlAlchemyIdentities(database.sessions)
     statements = []
+
     def capture(_connection, _cursor, statement, *_args):
         statements.append(statement)
+
     event.listen(database.engine, "before_cursor_execute", capture)
     try:
         identity = reader.by_id(app.config["TEST_USER_ID"])
@@ -353,14 +524,19 @@ def test_identity_reader_is_short_lived_fresh_and_never_selects_password_hash(se
         event.remove(database.engine, "before_cursor_execute", capture)
     assert all("password_hash" not in statement for statement in statements)
     change_user(app, database, role="author", auth_version=2)
-    assert reader.by_id(identity.id).role == "author" and reader.by_id(identity.id).auth_version == 2
+    assert (
+        reader.by_id(identity.id).role == "author"
+        and reader.by_id(identity.id).auth_version == 2
+    )
     for invalid in ("0", "01", "-1", "not-an-id", str(2**64), None):
         assert reader.by_id(invalid) is None
     change_user(app, database, delete=True)
     assert reader.by_id(identity.id) is None
 
 
-def test_redis_session_store_absolute_deadline_collision_malformed_and_revoke(session_app):
+def test_redis_session_store_absolute_deadline_collision_malformed_and_revoke(
+    session_app,
+):
     _, _, _, redis = session_app
     store, sid = RedisSessionStore(redis), "a" * 43
     key = redis_key("auth:session:" + sid)
@@ -370,7 +546,12 @@ def test_redis_session_store_absolute_deadline_collision_malformed_and_revoke(se
     with pytest.raises(Unavailable):
         store.create(sid, SessionRecord("43", 2, record.expires_at + 60))
     assert store.get(sid) == record
-    for raw in ("{", "[]", '{"user_id":"42","auth_version":true,"expires_at":1}', '{"user_id":"42","auth_version":1,"expires_at":1,"extra":1}'):
+    for raw in (
+        "{",
+        "[]",
+        '{"user_id":"42","auth_version":true,"expires_at":1}',
+        '{"user_id":"42","auth_version":1,"expires_at":1,"extra":1}',
+    ):
         redis.set(key, raw, ex=60)
         with pytest.raises(Unavailable):
             store.get(sid)
@@ -385,17 +566,21 @@ def test_redis_session_store_absolute_deadline_collision_malformed_and_revoke(se
 def real_websocket(app, token, monkeypatch):
     ready, checked = Event(), Event()
     original = Connections.subscribed
+
     def subscribed(connections):
         original(connections)
         ready.set()
+
     monkeypatch.setattr(Connections, "subscribed", subscribed)
     auth = app.extensions["authentication"]
     original_auth = auth.authenticate
+
     def authenticate():
         identity = original_auth()
         if identity is not None:
             checked.set()
         return identity
+
     monkeypatch.setattr(auth, "authenticate", authenticate)
     listener = app.extensions["ws_listener"]
     server = make_server("127.0.0.1", 0, app, threaded=True)
@@ -406,13 +591,24 @@ def real_websocket(app, token, monkeypatch):
         assert ready.wait(timeout=3)
         protocol = WSConnection(ConnectionType.CLIENT)
         with create_connection(("127.0.0.1", server.server_port), timeout=5) as sock:
-            sock.sendall(protocol.send(Request(host=f"127.0.0.1:{server.server_port}", target="/ws", extra_headers=[
-                (b"origin", ORIGIN.encode()), (b"cookie", ("access_token_cookie=" + token).encode()),
-            ])))
+            sock.sendall(
+                protocol.send(
+                    Request(
+                        host=f"127.0.0.1:{server.server_port}",
+                        target="/ws",
+                        extra_headers=[
+                            (b"origin", ORIGIN.encode()),
+                            (b"cookie", ("access_token_cookie=" + token).encode()),
+                        ],
+                    )
+                )
+            )
+
             def events():
                 while data := sock.recv(4096):
                     protocol.receive_data(data)
                     yield from protocol.events()
+
             pending = events()
             assert isinstance(next(pending), AcceptConnection)
             assert checked.wait(timeout=3)
@@ -424,8 +620,12 @@ def real_websocket(app, token, monkeypatch):
         server.server_close()
 
 
-@pytest.mark.parametrize("reason", ["logout", "version", "deleted", "role", "redis", "expiry"])
-def test_real_websocket_revalidates_cookie_sql_sid_and_original_expiry(session_app, monkeypatch, reason):
+@pytest.mark.parametrize(
+    "reason", ["logout", "version", "deleted", "role", "redis", "expiry"]
+)
+def test_real_websocket_revalidates_cookie_sql_sid_and_original_expiry(
+    session_app, monkeypatch, reason
+):
     app, client, database, redis = session_app
     assert login(client).status_code == 200
     claims, token = token_data(app, client)
@@ -435,7 +635,12 @@ def test_real_websocket_revalidates_cookie_sql_sid_and_original_expiry(session_a
     with real_websocket(app, token, monkeypatch) as events:
         with monkeypatch.context() as patch:
             if reason == "logout":
-                assert client.post(AUTH + "logout", headers=refresh_headers(client)).status_code == 204
+                assert (
+                    client.post(
+                        AUTH + "logout", headers=refresh_headers(client)
+                    ).status_code
+                    == 204
+                )
             elif reason == "version":
                 change_user(app, database, auth_version=2)
             elif reason == "deleted":
@@ -443,8 +648,10 @@ def test_real_websocket_revalidates_cookie_sql_sid_and_original_expiry(session_a
             elif reason == "role":
                 change_user(app, database, role="admin")
             elif reason == "redis":
+
                 def fail(*_args, **_kwargs):
                     raise RedisConnectionError("test outage")
+
                 patch.setattr(redis, "get", fail)
             close = next(events)
             assert isinstance(close, CloseConnection)

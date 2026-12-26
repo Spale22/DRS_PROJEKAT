@@ -48,10 +48,22 @@ def upgrade() -> None:
         sa.Column("equipment_bait", sa.Text(), nullable=False),
         sa.Column("technique_steps", sa.Text(), nullable=False),
         sa.Column("weather_revision", sa.Integer(), nullable=False, server_default="1"),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
         sa.CheckConstraint("latitude BETWEEN -90 AND 90", name="ck_locations_latitude"),
-        sa.CheckConstraint("longitude BETWEEN -180 AND 180", name="ck_locations_longitude"),
+        sa.CheckConstraint(
+            "longitude BETWEEN -180 AND 180", name="ck_locations_longitude"
+        ),
         sa.CheckConstraint("duration_minutes > 0", name="ck_locations_duration"),
         sa.CheckConstraint(
             "recommended_fisher_count > 0",
@@ -104,8 +116,18 @@ def upgrade() -> None:
         sa.Column("location_id", sa.BigInteger(), nullable=False),
         sa.Column("user_id", sa.BigInteger(), nullable=False),
         sa.Column("value", sa.Integer(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
         sa.CheckConstraint("value BETWEEN 1 AND 5", name="ck_ratings_value"),
         sa.ForeignKeyConstraint(
             ["location_id"],
@@ -120,7 +142,12 @@ def upgrade() -> None:
         "favorites",
         sa.Column("user_id", sa.BigInteger(), nullable=False),
         sa.Column("location_id", sa.BigInteger(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
         sa.ForeignKeyConstraint(
             ["location_id"],
             ["locations.id"],
@@ -134,7 +161,12 @@ def upgrade() -> None:
         "follows",
         sa.Column("follower_id", sa.BigInteger(), nullable=False),
         sa.Column("followed_id", sa.BigInteger(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
         sa.CheckConstraint("follower_id <> followed_id", name="ck_follows_not_self"),
         sa.UniqueConstraint("follower_id", "followed_id", name="uq_follows_pair"),
         sa.PrimaryKeyConstraint("follower_id", "followed_id"),
@@ -148,7 +180,12 @@ def upgrade() -> None:
         sa.Column("user_id", sa.BigInteger(), nullable=True),
         sa.Column("title", sa.String(length=150), nullable=False),
         sa.Column("body", sa.Text(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
         sa.CheckConstraint("CHAR_LENGTH(title) <= 150", name="ck_comments_title"),
         sa.CheckConstraint("CHAR_LENGTH(body) <= 5000", name="ck_comments_body"),
         sa.ForeignKeyConstraint(

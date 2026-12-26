@@ -122,20 +122,22 @@ class RedisWeatherLockLease:
         min_remaining_ms: int,
     ) -> bool:
         try:
-            return bool(self._client.eval(
-                _RESERVE_JOB,
-                4,
-                self._key,
-                redis_key(pointer_key),
-                redis_key(fresh_key),
-                redis_key(retry_key),
-                self._token,
-                min_remaining_ms,
-                "1" if expected_pointer is not None else "0",
-                expected_pointer if expected_pointer is not None else b"",
-                job_id,
-                ttl_seconds,
-            ))
+            return bool(
+                self._client.eval(
+                    _RESERVE_JOB,
+                    4,
+                    self._key,
+                    redis_key(pointer_key),
+                    redis_key(fresh_key),
+                    redis_key(retry_key),
+                    self._token,
+                    min_remaining_ms,
+                    "1" if expected_pointer is not None else "0",
+                    expected_pointer if expected_pointer is not None else b"",
+                    job_id,
+                    ttl_seconds,
+                )
+            )
         except RedisError:
             raise CacheUnavailable() from None
 
@@ -149,30 +151,34 @@ class RedisWeatherLockLease:
         min_remaining_ms: int,
     ) -> bool:
         try:
-            return bool(self._client.eval(
-                _CAN_ENQUEUE,
-                4,
-                self._key,
-                redis_key(pointer_key),
-                redis_key(fresh_key),
-                redis_key(retry_key),
-                self._token,
-                min_remaining_ms,
-                job_id,
-            ))
+            return bool(
+                self._client.eval(
+                    _CAN_ENQUEUE,
+                    4,
+                    self._key,
+                    redis_key(pointer_key),
+                    redis_key(fresh_key),
+                    redis_key(retry_key),
+                    self._token,
+                    min_remaining_ms,
+                    job_id,
+                )
+            )
         except RedisError:
             raise CacheUnavailable() from None
 
     def discard_job(self, pointer_key: str, job_id: str) -> bool:
         try:
-            return bool(self._client.eval(
-                _DISCARD_JOB,
-                2,
-                self._key,
-                redis_key(pointer_key),
-                self._token,
-                job_id,
-            ))
+            return bool(
+                self._client.eval(
+                    _DISCARD_JOB,
+                    2,
+                    self._key,
+                    redis_key(pointer_key),
+                    self._token,
+                    job_id,
+                )
+            )
         except RedisError:
             raise CacheUnavailable() from None
 

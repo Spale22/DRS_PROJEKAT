@@ -1,4 +1,5 @@
 """Circuit breaker for the single serial weather worker."""
+
 from dataclasses import dataclass
 from enum import Enum
 from time import time
@@ -25,11 +26,9 @@ class BreakerSnapshot:
 
 
 class BreakerStore(Protocol):
-    def read(self) -> BreakerSnapshot:
-        ...
+    def read(self) -> BreakerSnapshot: ...
 
-    def write(self, snapshot: BreakerSnapshot) -> None:
-        ...
+    def write(self, snapshot: BreakerSnapshot) -> None: ...
 
 
 class WeatherProviderError(Unavailable):
@@ -43,8 +42,12 @@ class CircuitOpen(Unavailable):
 
 class WeatherCircuitBreaker:
     def __init__(
-        self, store: BreakerStore, clock: Callable[[], float] = time, *,
-        failure_threshold: int = FAILURE_THRESHOLD, open_seconds: int = OPEN_SECONDS,
+        self,
+        store: BreakerStore,
+        clock: Callable[[], float] = time,
+        *,
+        failure_threshold: int = FAILURE_THRESHOLD,
+        open_seconds: int = OPEN_SECONDS,
     ) -> None:
         self._store = store
         self._clock = clock
@@ -57,8 +60,9 @@ class WeatherCircuitBreaker:
         if snapshot.state == BreakerState.OPEN:
             if self._clock() < snapshot.open_until:
                 raise CircuitOpen()
-            snapshot = BreakerSnapshot(BreakerState.HALF_OPEN, snapshot.failures,
-                                       snapshot.open_until)
+            snapshot = BreakerSnapshot(
+                BreakerState.HALF_OPEN, snapshot.failures, snapshot.open_until
+            )
             self._store.write(snapshot)
 
         # A persisted HALF_OPEN after a crashed child permits another serial probe.
@@ -66,10 +70,17 @@ class WeatherCircuitBreaker:
             result = operation()
         except WeatherProviderError:
             failures = snapshot.failures + 1
-            if snapshot.state == BreakerState.HALF_OPEN or failures >= self._failure_threshold:
-                self._store.write(BreakerSnapshot(
-                    BreakerState.OPEN, failures, self._clock() + self._open_seconds,
-                ))
+            if (
+                snapshot.state == BreakerState.HALF_OPEN
+                or failures >= self._failure_threshold
+            ):
+                self._store.write(
+                    BreakerSnapshot(
+                        BreakerState.OPEN,
+                        failures,
+                        self._clock() + self._open_seconds,
+                    )
+                )
             else:
                 self._store.write(BreakerSnapshot(BreakerState.CLOSED, failures))
             raise

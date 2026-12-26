@@ -16,12 +16,29 @@ import pytest
 from flask import request
 from werkzeug.serving import make_server
 from wsproto import ConnectionType, WSConnection
-from wsproto.events import AcceptConnection, CloseConnection, RejectConnection, Request, TextMessage
+from wsproto.events import (
+    AcceptConnection,
+    CloseConnection,
+    RejectConnection,
+    Request,
+    TextMessage,
+)
 
-from backend.bootstrap.config import RedisSettings, Settings, WebSocketSettings, database_url
+from backend.bootstrap.config import (
+    RedisSettings,
+    Settings,
+    WebSocketSettings,
+    database_url,
+)
 from backend.infra.notifications.connections import Connections
 from backend.infra.redis.realtime import EVENT_CHANNEL, RedisEventPublisher
-from backend.services.realtime import GOING_AWAY, ROLE_REQUEST_CREATED, SESSION_REVOKED, TRY_AGAIN, WebSocketIdentity
+from backend.services.realtime import (
+    GOING_AWAY,
+    ROLE_REQUEST_CREATED,
+    SESSION_REVOKED,
+    TRY_AGAIN,
+    WebSocketIdentity,
+)
 
 
 ORIGIN = "http://client.example.test"
@@ -34,7 +51,11 @@ def ws_client(port, *, origin=ORIGIN, session=None):
     if session is not None:
         headers.append((b"cookie", f"test_access={session}".encode()))
     with create_connection(("127.0.0.1", port), timeout=3) as sock:
-        sock.sendall(protocol.send(Request(host=f"127.0.0.1:{port}", target="/ws", extra_headers=headers)))
+        sock.sendall(
+            protocol.send(
+                Request(host=f"127.0.0.1:{port}", target="/ws", extra_headers=headers)
+            )
+        )
 
         def events():
             while True:
@@ -167,12 +188,18 @@ def test_redis_fanout_limit_and_session_revocation(ws_server):
             assert isinstance(next(excess), AcceptConnection)
             assert next(excess).code == 1013
 
-        redis.publish(EVENT_CHANNEL, '{"type":"role_request.created","data":{"request_id":"42","role":"fisher"}}')
+        redis.publish(
+            EVENT_CHANNEL,
+            '{"type":"role_request.created","data":{"request_id":"42","role":"fisher"}}',
+        )
         assert publisher.publish_event(ROLE_REQUEST_CREATED, {"request_id": "7"})
         for events in (admin_one, admin_two):
             message = next(events)
             assert isinstance(message, TextMessage)
-            assert json.loads(message.data) == {"type": ROLE_REQUEST_CREATED, "data": {"request_id": "7"}}
+            assert json.loads(message.data) == {
+                "type": ROLE_REQUEST_CREATED,
+                "data": {"request_id": "7"},
+            }
 
         # The revoke frame must be the next frame on the fisher socket.
         assert publisher.publish_event(SESSION_REVOKED, {"session_id": "fisher"})
@@ -203,13 +230,17 @@ def test_redis_disconnect_resubscribes_and_shutdown_closes_socket(ws_server):
         close = next(admin)
         assert isinstance(close, CloseConnection)
         assert close.code == 1001
-        assert publisher.publish_event(ROLE_REQUEST_CREATED, {"request_id": "8"}) is False
+        assert (
+            publisher.publish_event(ROLE_REQUEST_CREATED, {"request_id": "8"}) is False
+        )
 
 
 @contextmanager
 def run_process(command, log_path, *, cwd, env=None):
     with log_path.open("w") as log:
-        process = subprocess.Popen(command, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT)
+        process = subprocess.Popen(
+            command, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT
+        )
         try:
             yield process
         finally:
@@ -256,13 +287,17 @@ def checked_sessions(port):
             return json.loads(payload)["checked"]
 
 
-def test_engine_websockets_through_nginx_keep_http_available_and_close_on_shutdown(rq_redis, tmp_path):
+def test_engine_websockets_through_nginx_keep_http_available_and_close_on_shutdown(
+    rq_redis, tmp_path
+):
     nginx = shutil.which("nginx")
     root = Path(__file__).resolve().parents[3]
     template = root / "frontend" / "nginx.conf"
     if nginx is None:
         pytest.skip("Install nginx to run the Engine proxy test.")
-    assert template.is_file(), "Make frontend/nginx.conf available to the backend tests."
+    assert template.is_file(), (
+        "Make frontend/nginx.conf available to the backend tests."
+    )
 
     with socket() as engine_socket, socket() as client_socket:
         engine_socket.bind(("127.0.0.1", 0))
@@ -279,28 +314,52 @@ def test_engine_websockets_through_nginx_keep_http_available_and_close_on_shutdo
         WORKER_MODULE="backend.worker",
         ALLOWED_ORIGINS=ORIGIN,
         WS_MAX_CONNECTIONS=str(limit),
-        PATH=os.pathsep.join(filter(None, (str(Path(sys.executable).parent), os.environ.get("PATH")))),
-        PYTHONPATH=os.pathsep.join(filter(None, (str(test_dir), os.environ.get("PYTHONPATH")))),
+        PATH=os.pathsep.join(
+            filter(None, (str(Path(sys.executable).parent), os.environ.get("PATH")))
+        ),
+        PYTHONPATH=os.pathsep.join(
+            filter(None, (str(test_dir), os.environ.get("PYTHONPATH")))
+        ),
     )
     config = nginx_config(tmp_path, template, client_port, engine_port)
     engine_log = tmp_path / "engine.log"
     nginx_log = tmp_path / "nginx.log"
 
     with ExitStack() as stack:
-        engine = stack.enter_context(run_process(
-            [sys.executable, "-m", "backend.bootstrap.engine"], engine_log, cwd=root, env=env
-        ))
-        proxy = stack.enter_context(run_process(
-            [nginx, "-p", f"{tmp_path}/", "-c", str(config), "-e", "stderr", "-g", "daemon off;"],
-            nginx_log,
-            cwd=root,
-        ))
+        engine = stack.enter_context(
+            run_process(
+                [sys.executable, "-m", "backend.bootstrap.engine"],
+                engine_log,
+                cwd=root,
+                env=env,
+            )
+        )
+        proxy = stack.enter_context(
+            run_process(
+                [
+                    nginx,
+                    "-p",
+                    f"{tmp_path}/",
+                    "-c",
+                    str(config),
+                    "-e",
+                    "stderr",
+                    "-g",
+                    "daemon off;",
+                ],
+                nginx_log,
+                cwd=root,
+            )
+        )
         deadline = monotonic() + 10
         while monotonic() < deadline:
             assert engine.poll() is None, engine_log.read_text()
             assert proxy.poll() is None, nginx_log.read_text()
             try:
-                if checked_sessions(client_port) == 0 and rq_redis.pubsub_numsub(EVENT_CHANNEL)[0][1] == 1:
+                if (
+                    checked_sessions(client_port) == 0
+                    and rq_redis.pubsub_numsub(EVENT_CHANNEL)[0][1] == 1
+                ):
                     break
             except OSError:
                 pass
@@ -310,7 +369,9 @@ def test_engine_websockets_through_nginx_keep_http_available_and_close_on_shutdo
 
         sockets = []
         for i in range(limit):
-            events = stack.enter_context(ws_client(client_port, session=f"engine-test-{i}"))
+            events = stack.enter_context(
+                ws_client(client_port, session=f"engine-test-{i}")
+            )
             assert isinstance(next(events), AcceptConnection)
             sockets.append(events)
 
@@ -331,7 +392,10 @@ def test_engine_websockets_through_nginx_keep_http_available_and_close_on_shutdo
         for events in sockets:
             message = next(events)
             assert isinstance(message, TextMessage)
-            assert json.loads(message.data) == {"type": ROLE_REQUEST_CREATED, "data": {"request_id": "7"}}
+            assert json.loads(message.data) == {
+                "type": ROLE_REQUEST_CREATED,
+                "data": {"request_id": "7"},
+            }
         assert checked_sessions(client_port) == limit
 
         engine.terminate()

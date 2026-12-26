@@ -47,6 +47,10 @@ def job_resources(job_id: str, result_ttl: Optional[int]) -> Iterator[JobResourc
         cleanup.callback(engine.dispose)
         redis = cleanup.enter_context(build_redis(settings.redis))
         yield JobResources(
-            job_id, Database(engine), redis, RedisCache(redis), settings,
+            job_id,
+            Database(engine),
+            redis,
+            RedisCache(redis),
+            settings,
             settings.jobs.status_ttl if result_ttl is None else result_ttl,
         )

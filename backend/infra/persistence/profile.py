@@ -17,7 +17,9 @@ def profile_errors():
     try:
         yield
     except IntegrityError as error:
-        if getattr(error.orig, "errno", None) == 1062 and "uq_users_email" in str(error.orig):
+        if getattr(error.orig, "errno", None) == 1062 and "uq_users_email" in str(
+            error.orig
+        ):
             raise Conflict("Nalog sa ovom imejl adresom već postoji.") from None
         raise
     except (DBAPIError, TimeoutError) as error:
@@ -27,8 +29,19 @@ def profile_errors():
 
 
 def profile_of(user: User) -> Profile:
-    return Profile(str(user.id), user.email, user.first_name, user.last_name, user.birth_date,
-                   user.gender, user.country, user.street, user.street_number, user.role, user.created_at)
+    return Profile(
+        str(user.id),
+        user.email,
+        user.first_name,
+        user.last_name,
+        user.birth_date,
+        user.gender,
+        user.country,
+        user.street,
+        user.street_number,
+        user.role,
+        user.created_at,
+    )
 
 
 class SqlAlchemyProfileUsers:
@@ -36,12 +49,20 @@ class SqlAlchemyProfileUsers:
         self._session = session
 
     def account(self, actor: CurrentUser, *, lock=False) -> User:
-        statement = select(User).where(User.id == int(actor.id)).execution_options(populate_existing=True)
+        statement = (
+            select(User)
+            .where(User.id == int(actor.id))
+            .execution_options(populate_existing=True)
+        )
         if lock:
             statement = statement.with_for_update()
         with profile_errors():
             user = self._session.scalar(statement)
-        if user is None or user.auth_version != actor.auth_version or user.role != actor.role:
+        if (
+            user is None
+            or user.auth_version != actor.auth_version
+            or user.role != actor.role
+        ):
             raise Unauthenticated()
         return user
 

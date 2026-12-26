@@ -18,7 +18,9 @@ def profile_json(profile: AuthorProfile) -> dict:
         "created_at": utc_timestamp(author.created_at),
         "image_url": f"/api/v1/users/{author.id}/image" if author.has_image else None,
         "average_rating": author.average_rating,
-        "largest_catch": None if record is None else {
+        "largest_catch": None
+        if record is None
+        else {
             "location_id": record.location_id,
             "location_name": record.location_name,
             "species_name": record.species_name,
@@ -31,7 +33,9 @@ def profile_json(profile: AuthorProfile) -> dict:
                     "id": item.id,
                     "name": item.name,
                     "water_type": item.water_type,
-                    "image_url": f"/api/v1/locations/{item.id}/image" if item.has_image else None,
+                    "image_url": f"/api/v1/locations/{item.id}/image"
+                    if item.has_image
+                    else None,
                 }
                 for item in author.locations
             ],
@@ -54,7 +58,9 @@ def author_profiles_blueprint(profiles: AuthorProfiles) -> Blueprint:
     def get_profile(author_id: str):
         get_active_user()
         profile = profiles.get(
-            author_id, page_number("page", 1), page_number("page_size", DEFAULT_PAGE_SIZE),
+            author_id,
+            page_number("page", 1),
+            page_number("page_size", DEFAULT_PAGE_SIZE),
         )
         return jsonify(profile_json(profile))
 

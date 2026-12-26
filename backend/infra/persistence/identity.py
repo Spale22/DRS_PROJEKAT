@@ -17,10 +17,14 @@ from backend.services.authentication import UserIdentity
 
 def _raise_registration_error(error: SQLAlchemyError) -> NoReturn:
     if isinstance(error, IntegrityError):
-        if getattr(error.orig, "errno", None) == 1062 and "uq_users_email" in str(error.orig):
+        if getattr(error.orig, "errno", None) == 1062 and "uq_users_email" in str(
+            error.orig
+        ):
             raise Conflict("Nalog sa ovom imejl adresom već postoji.") from None
     elif isinstance(error, (DBAPIError, TimeoutError)):
-        raise Unavailable("Registracija trenutno nije dostupna. Pokušajte ponovo kasnije.") from None
+        raise Unavailable(
+            "Registracija trenutno nije dostupna. Pokušajte ponovo kasnije."
+        ) from None
     raise error
 
 
@@ -30,10 +34,17 @@ class SqlAlchemyRegistrationUsers:
 
     def add(self, data: RegistrationData, password_hash: str) -> RegisteredUser:
         user = User(
-            first_name=data.first_name, last_name=data.last_name, email=data.email,
-            birth_date=data.birth_date, gender=data.gender, country=data.country,
-            street=data.street, street_number=data.street_number,
-            password_hash=password_hash, role=UserRole.FISHER.value, auth_version=1,
+            first_name=data.first_name,
+            last_name=data.last_name,
+            email=data.email,
+            birth_date=data.birth_date,
+            gender=data.gender,
+            country=data.country,
+            street=data.street,
+            street_number=data.street_number,
+            password_hash=password_hash,
+            role=UserRole.FISHER.value,
+            auth_version=1,
         )
         self._session.add(user)
         try:
@@ -62,11 +73,19 @@ class SqlAlchemyLoginAccounts:
     def by_email(self, email: str) -> Optional[LoginAccount]:
         try:
             with self._sessions() as session:
-                row = session.execute(select(
-                    User.id, User.email, User.role, User.auth_version, User.password_hash,
-                ).where(User.email == email)).one_or_none()
+                row = session.execute(
+                    select(
+                        User.id,
+                        User.email,
+                        User.role,
+                        User.auth_version,
+                        User.password_hash,
+                    ).where(User.email == email)
+                ).one_or_none()
         except (DBAPIError, TimeoutError):
-            raise Unavailable("Prijava trenutno nije dostupna. Pokušajte ponovo kasnije.") from None
+            raise Unavailable(
+                "Prijava trenutno nije dostupna. Pokušajte ponovo kasnije."
+            ) from None
         # MySQL collation can equate different spellings. Use the same canonical
         # identity as the HMAC key, so aliases cannot bypass an account block.
         if row is None or row.email != email:
@@ -87,13 +106,27 @@ class SqlAlchemyIdentities:
             return None
         try:
             with self._sessions() as session:
-                row = session.execute(select(
-                    User.id, User.role, User.auth_version, User.email, User.first_name, User.last_name,
-                ).where(User.id == numeric_id)).one_or_none()
+                row = session.execute(
+                    select(
+                        User.id,
+                        User.role,
+                        User.auth_version,
+                        User.email,
+                        User.first_name,
+                        User.last_name,
+                    ).where(User.id == numeric_id)
+                ).one_or_none()
         except (DBAPIError, TimeoutError):
-            raise Unavailable("Autentifikacija trenutno nije dostupna. Pokušajte ponovo kasnije.") from None
+            raise Unavailable(
+                "Autentifikacija trenutno nije dostupna. Pokušajte ponovo kasnije."
+            ) from None
         if row is None:
             return None
         return UserIdentity(
-            str(row.id), row.role, row.auth_version, row.email, row.first_name, row.last_name,
+            str(row.id),
+            row.role,
+            row.auth_version,
+            row.email,
+            row.first_name,
+            row.last_name,
         )

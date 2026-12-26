@@ -10,7 +10,9 @@ class SqlAlchemyWeatherLocations:
         self._sessions = sessions
 
     def read(self, location_id: int) -> WeatherLocation | None:
-        query = select(Location.weather_revision, Location.latitude, Location.longitude).where(
+        query = select(
+            Location.weather_revision, Location.latitude, Location.longitude
+        ).where(
             Location.id == location_id,
         )
         with self._sessions() as session:

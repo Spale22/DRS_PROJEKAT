@@ -11,12 +11,21 @@ from sqlalchemy.exc import IntegrityError, OperationalError, TimeoutError
 
 from backend.api.errors import register_error_handlers
 from backend.api.locations import locations_blueprint
-from backend.infra.persistence.locations import SqlAlchemyLocations, SqlAlchemyLocationsUnitOfWork
+from backend.infra.persistence.locations import (
+    SqlAlchemyLocations,
+    SqlAlchemyLocationsUnitOfWork,
+)
 from backend.infra.persistence.models import Follow
 from backend.services.authentication import CurrentUser
 from backend.services.errors import Conflict, Forbidden, Unavailable, ValidationError
 from backend.domain.locations import LocationDetails, LocationDifficulty
-from backend.services.locations import CommentPage, LocationComment, LocationPage, LocationService, LocationSummary
+from backend.services.locations import (
+    CommentPage,
+    LocationComment,
+    LocationPage,
+    LocationService,
+    LocationSummary,
+)
 from backend.services.ranking_cache import Ranking, RankingChange
 
 
@@ -63,9 +72,7 @@ def summary(**changes):
 def wired(*, actor=AUTHOR, location=None, changed=True):
     uow = MagicMock()
     uow.__enter__.return_value = uow
-    uow.users.account.return_value = SimpleNamespace(
-        id=int(actor.id), role=actor.role
-    )
+    uow.users.account.return_value = SimpleNamespace(id=int(actor.id), role=actor.role)
     uow.locations.get_location.return_value = location or summary()
     uow.locations.create_location.return_value = location or summary()
     uow.locations.update_location.return_value = location or summary()
@@ -197,22 +204,33 @@ def test_storage_limits_return_field_errors_over_http():
     uow.commit.assert_not_called()
 
 
-@pytest.mark.parametrize(("author_id", "queued", "expected"), [
-    (None, None, False),
-    (42, None, True),
-    (42, "job-1", True),
-])
-def test_comment_response_distinguishes_orphan_from_failed_enqueue(author_id, queued, expected):
+@pytest.mark.parametrize(
+    ("author_id", "queued", "expected"),
+    [
+        (None, None, False),
+        (42, None, True),
+        (42, "job-1", True),
+    ],
+)
+def test_comment_response_distinguishes_orphan_from_failed_enqueue(
+    author_id, queued, expected
+):
     service, uow, _, _, _, _ = wired(actor=FISHER)
-    comment = LocationComment("1", "43", "Fisher", "Title", "Body", datetime(2026, 1, 1), False)
+    comment = LocationComment(
+        "1", "43", "Fisher", "Title", "Body", datetime(2026, 1, 1), False
+    )
     uow.locations.create_comment.return_value = (comment, author_id)
     service._enqueue_comment_email.return_value = queued
     app = Flask(__name__)
     register_error_handlers(app)
-    app.extensions["authentication"] = SimpleNamespace(current=lambda: SimpleNamespace(user=FISHER))
+    app.extensions["authentication"] = SimpleNamespace(
+        current=lambda: SimpleNamespace(user=FISHER)
+    )
     app.register_blueprint(locations_blueprint(service))
 
-    response = app.test_client().post("/locations/100/comments", json={"title": "Title", "body": "Body"})
+    response = app.test_client().post(
+        "/locations/100/comments", json={"title": "Title", "body": "Body"}
+    )
 
     assert response.status_code == 201
     assert response.json["email_expected"] is expected
@@ -227,12 +245,16 @@ def test_comment_response_distinguishes_orphan_from_failed_enqueue(author_id, qu
 def test_comment_is_committed_before_enqueue_callback():
     service, uow, _, _, _, _ = wired(actor=FISHER)
     uow.locations.create_comment.return_value = (
-        LocationComment("1", "43", "Fisher", "Title", "Body", datetime(2026, 1, 1), False),
+        LocationComment(
+            "1", "43", "Fisher", "Title", "Body", datetime(2026, 1, 1), False
+        ),
         42,
     )
     order = []
     uow.commit.side_effect = lambda: order.append("commit")
-    service._enqueue_comment_email.side_effect = lambda _comment_id: order.append("enqueue") or "job-1"
+    service._enqueue_comment_email.side_effect = lambda _comment_id: (
+        order.append("enqueue") or "job-1"
+    )
 
     service.create_comment(FISHER, "100", "Title", "Body")
 
@@ -242,7 +264,9 @@ def test_comment_is_committed_before_enqueue_callback():
 def test_comment_is_not_enqueued_when_commit_fails():
     service, uow, _, _, _, _ = wired(actor=FISHER)
     uow.locations.create_comment.return_value = (
-        LocationComment("1", "43", "Fisher", "Title", "Body", datetime(2026, 1, 1), False),
+        LocationComment(
+            "1", "43", "Fisher", "Title", "Body", datetime(2026, 1, 1), False
+        ),
         42,
     )
     uow.commit.side_effect = RuntimeError("commit failed")
@@ -279,7 +303,9 @@ def test_pagination_rejects_out_of_range_values_and_accepts_boundaries(path):
     maximum_page = (2**63 - 1) // 100 + 1
     uow.locations.list_locations.return_value = LocationPage((), maximum_page, 100, 0)
     uow.locations.favorites.return_value = LocationPage((), maximum_page, 100, 0)
-    uow.locations.followed_locations.return_value = LocationPage((), maximum_page, 100, 0)
+    uow.locations.followed_locations.return_value = LocationPage(
+        (), maximum_page, 100, 0
+    )
     uow.locations.list_comments.return_value = CommentPage((), maximum_page, 100, 0)
     app = Flask(__name__)
     register_error_handlers(app)
@@ -299,7 +325,9 @@ def test_pagination_rejects_out_of_range_values_and_accepts_boundaries(path):
             assert response.status_code == 422
             assert response.json["error"]["code"] == "validation_error"
 
-        assert client.get(f"{path}?page={maximum_page}&page_size=100").status_code == 200
+        assert (
+            client.get(f"{path}?page={maximum_page}&page_size=100").status_code == 200
+        )
         assert client.get(f"{path}?page={'0' * 5000}1").status_code == 200
 
 
@@ -343,7 +371,9 @@ def test_follow_persistence_is_idempotent():
 
 
 def test_rating_and_favorite_invalidations_follow_only_real_committed_changes():
-    service, uow, _, _, _, events = wired(actor=FISHER, location=summary(author_id="42"))
+    service, uow, _, _, _, events = wired(
+        actor=FISHER, location=summary(author_id="42")
+    )
     service.rate_location(FISHER, "100", 4)
     assert events == [RankingChange.RATING]
 
@@ -443,14 +473,18 @@ def test_interaction_response_is_read_before_commit(method, args, event):
         ("set_follow", (True,), None),
     ],
 )
-def test_interaction_response_is_prepared_and_change_invalidated_after_commit(method, args, event):
+def test_interaction_response_is_prepared_and_change_invalidated_after_commit(
+    method, args, event
+):
     service, uow, _, _, _, events = wired(actor=FISHER)
     result = summary(is_favorite=True, is_following=True, my_rating=4)
     uow.locations.get_location.side_effect = [summary(), result]
     order = []
     uow.commit.side_effect = lambda: order.append("commit")
     invalidate = service._invalidate
-    service._invalidate = lambda change: order.append("invalidate") or invalidate(change)
+    service._invalidate = lambda change: (
+        order.append("invalidate") or invalidate(change)
+    )
 
     response = getattr(service, method)(FISHER, "100", *args)
 

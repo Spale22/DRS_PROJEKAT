@@ -1,4 +1,5 @@
 """Open-Meteo hourly forecast adapter with bounded HTTP and daily aggregation."""
+
 import json
 import logging
 from datetime import datetime, time, timedelta, timezone
@@ -12,7 +13,11 @@ import requests
 
 from backend.services.weather_breaker import WeatherProviderError
 from backend.services.weather_provider import (
-    FORECAST_DAYS, DailyWeather, WeatherDay, WeatherForecast, validate_coordinates,
+    FORECAST_DAYS,
+    DailyWeather,
+    WeatherDay,
+    WeatherForecast,
+    validate_coordinates,
 )
 
 LOGGER = logging.getLogger(__name__)
@@ -48,19 +53,31 @@ def _number(value: object) -> Optional[float]:
 
 def _sample(values: tuple) -> Optional[tuple]:
     t, v, direction, p = (_number(value) for value in values)
-    if (t is None or v is None or direction is None or p is None
-            or t < -273.15 or v < 0 or not 0 <= direction <= 360 or p <= 0):
+    if (
+        t is None
+        or v is None
+        or direction is None
+        or p is None
+        or t < -273.15
+        or v < 0
+        or not 0 <= direction <= 360
+        or p <= 0
+    ):
         return None
     return t, v, direction % 360, p
 
 
 def _expected_hours(day, zone: ZoneInfo) -> int:
     start = datetime.combine(day, time.min, zone).astimezone(timezone.utc)
-    end = datetime.combine(day + timedelta(days=1), time.min, zone).astimezone(timezone.utc)
+    end = datetime.combine(day + timedelta(days=1), time.min, zone).astimezone(
+        timezone.utc
+    )
     return ceil((end - start).total_seconds() / 3600)
 
 
-def _parse(payload: object, requested_at: datetime, fetched_at: datetime) -> WeatherForecast:
+def _parse(
+    payload: object, requested_at: datetime, fetched_at: datetime
+) -> WeatherForecast:
     if not isinstance(payload, dict) or payload.get("error"):
         raise WeatherProviderError("Invalid weather response.")
     name = payload.get("timezone")
@@ -72,14 +89,19 @@ def _parse(payload: object, requested_at: datetime, fetched_at: datetime) -> Wea
         raise WeatherProviderError("Invalid weather timezone.") from None
     units = payload.get("hourly_units")
     hourly = payload.get("hourly")
-    if (not isinstance(units, dict) or not isinstance(hourly, dict)
-            or any(units.get(key) != unit for key, unit in HOURLY_UNITS.items())):
+    if (
+        not isinstance(units, dict)
+        or not isinstance(hourly, dict)
+        or any(units.get(key) != unit for key, unit in HOURLY_UNITS.items())
+    ):
         raise WeatherProviderError("Invalid weather fields or units.")
     times = hourly.get("time")
     if not isinstance(times, list) or not 1 <= len(times) <= FORECAST_DAYS * 25:
         raise WeatherProviderError("Invalid hourly forecast length.")
     arrays = [hourly.get(key) for key in VARIABLES]
-    if any(not isinstance(values, list) or len(values) != len(times) for values in arrays):
+    if any(
+        not isinstance(values, list) or len(values) != len(times) for values in arrays
+    ):
         raise WeatherProviderError("Inconsistent hourly forecast arrays.")
 
     first_date = requested_at.astimezone(zone).date()
@@ -88,7 +110,9 @@ def _parse(payload: object, requested_at: datetime, fetched_at: datetime) -> Wea
     for index, timestamp in enumerate(times):
         if type(timestamp) is not int:
             raise WeatherProviderError("Invalid hourly timestamp.")
-        if previous is not None and (timestamp <= previous or (timestamp - previous) % 3600):
+        if previous is not None and (
+            timestamp <= previous or (timestamp - previous) % 3600
+        ):
             raise WeatherProviderError("Invalid hourly timestamp order or interval.")
         previous = timestamp
         try:
@@ -113,8 +137,12 @@ def _parse(payload: object, requested_at: datetime, fetched_at: datetime) -> Wea
             temperatures, winds, directions, pressures = zip(*samples)
             peak = max(range(len(winds)), key=winds.__getitem__)
             weather = DailyWeather(
-                mean(temperatures), min(temperatures), max(temperatures),
-                winds[peak], directions[peak], mean(pressures),
+                mean(temperatures),
+                min(temperatures),
+                max(temperatures),
+                winds[peak],
+                directions[peak],
+                mean(pressures),
                 max(pressures) - min(pressures),
             )
         result.append(WeatherDay(day, len(samples), expected, weather))
@@ -134,8 +162,10 @@ class OpenMeteoWeatherProvider:
     ) -> None:
         if url != FORECAST_URL:
             raise ValueError("Only the fixed Open-Meteo forecast URL is allowed.")
-        if any(type(value) not in (int, float) or not 0 < value <= RESPONSE_BUDGET_SECONDS
-               for value in (connect_timeout, read_timeout)):
+        if any(
+            type(value) not in (int, float) or not 0 < value <= RESPONSE_BUDGET_SECONDS
+            for value in (connect_timeout, read_timeout)
+        ):
             raise ValueError("Weather timeouts must be positive and bounded.")
         self._url = url
         self._timeout = (connect_timeout, read_timeout)
@@ -151,12 +181,18 @@ class OpenMeteoWeatherProvider:
             with self._http_get(
                 self._url,
                 params={
-                    "latitude": latitude, "longitude": longitude,
-                    "hourly": ",".join(VARIABLES), "forecast_days": FORECAST_DAYS,
-                    "timezone": "auto", "timeformat": "unixtime",
-                    "temperature_unit": "celsius", "wind_speed_unit": "kmh",
+                    "latitude": latitude,
+                    "longitude": longitude,
+                    "hourly": ",".join(VARIABLES),
+                    "forecast_days": FORECAST_DAYS,
+                    "timezone": "auto",
+                    "timeformat": "unixtime",
+                    "temperature_unit": "celsius",
+                    "wind_speed_unit": "kmh",
                 },
-                timeout=self._timeout, allow_redirects=False, stream=True,
+                timeout=self._timeout,
+                allow_redirects=False,
+                stream=True,
             ) as response:
                 status = response.status_code
                 if status != 200:
@@ -164,7 +200,9 @@ class OpenMeteoWeatherProvider:
                 body = bytearray()
                 for chunk in response.iter_content(chunk_size=8192):
                     if monotonic() - started > RESPONSE_BUDGET_SECONDS:
-                        raise WeatherProviderError("Weather response time budget exceeded.")
+                        raise WeatherProviderError(
+                            "Weather response time budget exceeded."
+                        )
                     if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
                         raise WeatherProviderError("Weather response too large.")
                     body.extend(chunk)
@@ -174,12 +212,25 @@ class OpenMeteoWeatherProvider:
                 payload = json.loads(body)
             except (ValueError, UnicodeError, RecursionError):
                 raise WeatherProviderError("Invalid weather JSON.") from None
-            forecast = _parse(payload, requested_at, self._clock().astimezone(timezone.utc))
+            forecast = _parse(
+                payload, requested_at, self._clock().astimezone(timezone.utc)
+            )
         except requests.RequestException as exc:
-            LOGGER.warning("Weather transport failure: %s (%.3fs)", type(exc).__name__, monotonic() - started)
+            LOGGER.warning(
+                "Weather transport failure: %s (%.3fs)",
+                type(exc).__name__,
+                monotonic() - started,
+            )
             raise WeatherProviderError("Weather provider connection failed.") from None
         except WeatherProviderError as exc:
-            LOGGER.warning("Weather response failure: status=%s reason=%s (%.3fs)", status, exc, monotonic() - started)
+            LOGGER.warning(
+                "Weather response failure: status=%s reason=%s (%.3fs)",
+                status,
+                exc,
+                monotonic() - started,
+            )
             raise
-        LOGGER.info("Weather response: status=%s elapsed=%.3fs", status, monotonic() - started)
+        LOGGER.info(
+            "Weather response: status=%s elapsed=%.3fs", status, monotonic() - started
+        )
         return forecast

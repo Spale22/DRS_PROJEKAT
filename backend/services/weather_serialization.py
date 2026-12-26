@@ -8,7 +8,10 @@ from typing import Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from backend.domain.weather import (
-    FORMULA_VERSION, Suitability, SuitabilityCategory, calculate_suitability,
+    FORMULA_VERSION,
+    Suitability,
+    SuitabilityCategory,
+    calculate_suitability,
     classify_suitability,
 )
 from backend.services.weather_forecast import FishingDay, FishingForecast
@@ -18,12 +21,22 @@ MAX_CACHED_FORECAST_BYTES = 32 * 1024
 _SCORE_ABSOLUTE_TOLERANCE = 1e-9
 
 _WEATHER_FIELDS = (
-    "temperature_mean_c", "temperature_min_c", "temperature_max_c",
-    "wind_max_kmh", "wind_direction_deg", "pressure_mean_hpa", "pressure_range_hpa",
+    "temperature_mean_c",
+    "temperature_min_c",
+    "temperature_max_c",
+    "wind_max_kmh",
+    "wind_direction_deg",
+    "pressure_mean_hpa",
+    "pressure_range_hpa",
 )
 _SUITABILITY_FIELDS = (
-    "score", "category", "recommendation", "temperature_score",
-    "wind_score", "pressure_score", "formula_version",
+    "score",
+    "category",
+    "recommendation",
+    "temperature_score",
+    "wind_score",
+    "pressure_score",
+    "formula_version",
 )
 
 
@@ -56,7 +69,11 @@ def _number(value: object) -> float:
 
 
 def _integer(value: object, minimum: int, maximum: Optional[int] = None) -> int:
-    if type(value) is not int or value < minimum or (maximum is not None and value > maximum):
+    if (
+        type(value) is not int
+        or value < minimum
+        or (maximum is not None and value > maximum)
+    ):
         raise InvalidForecastPayload("Invalid forecast integer.")
     return value
 
@@ -102,8 +119,10 @@ def _decode_weather(value: object) -> DailyWeather:
     obj = _object(value, _WEATHER_FIELDS)
     values = {name: _number(obj[name]) for name in _WEATHER_FIELDS}
     if (
-        not -273.15 <= values["temperature_min_c"]
-        <= values["temperature_mean_c"] <= values["temperature_max_c"]
+        not -273.15
+        <= values["temperature_min_c"]
+        <= values["temperature_mean_c"]
+        <= values["temperature_max_c"]
         or values["wind_max_kmh"] < 0
         or not 0 <= values["wind_direction_deg"] < 360
         or values["pressure_mean_hpa"] <= 0
@@ -161,12 +180,16 @@ def _decode_suitability(value: object, weather: DailyWeather) -> Suitability:
     ):
         raise InvalidForecastPayload("Cached suitability does not match weather data.")
     if suitability.recommendation != expected.recommendation:
-        raise InvalidForecastPayload("Cached suitability recommendation does not match weather data.")
+        raise InvalidForecastPayload(
+            "Cached suitability recommendation does not match weather data."
+        )
     return suitability
 
 
 def _decode_day(value: object) -> FishingDay:
-    obj = _object(value, ("date", "valid_hours", "expected_hours", "weather", "suitability"))
+    obj = _object(
+        value, ("date", "valid_hours", "expected_hours", "weather", "suitability")
+    )
     day = _date(obj["date"])
     expected = _integer(obj["expected_hours"], 0, 25)
     valid = _integer(obj["valid_hours"], 0, expected)
@@ -175,9 +198,13 @@ def _decode_day(value: object) -> FishingDay:
     if raw_weather is None and raw_suitability is None:
         return FishingDay(WeatherDay(day, valid, expected, None), None)
     if raw_weather is None or raw_suitability is None:
-        raise InvalidForecastPayload("Weather data and suitability must both be available.")
+        raise InvalidForecastPayload(
+            "Weather data and suitability must both be available."
+        )
     if expected == 0 or 4 * valid < 3 * expected:
-        raise InvalidForecastPayload("Insufficient observations for an available weather day.")
+        raise InvalidForecastPayload(
+            "Insufficient observations for an available weather day."
+        )
     weather = _decode_weather(raw_weather)
     return FishingDay(
         WeatherDay(day, valid, expected, weather),
@@ -194,7 +221,10 @@ def _decode_forecast(value: object) -> FishingForecast:
     if not isinstance(raw_days, list) or len(raw_days) != FORECAST_DAYS:
         raise InvalidForecastPayload("Invalid number of forecast days.")
     days = tuple(_decode_day(item) for item in raw_days)
-    if any((right.day.date - left.day.date).days != 1 for left, right in zip(days, days[1:])):
+    if any(
+        (right.day.date - left.day.date).days != 1
+        for left, right in zip(days, days[1:])
+    ):
         raise InvalidForecastPayload("Forecast dates must be consecutive and ordered.")
     local_fetch_date = fetched_at.astimezone(zone).date()
     if (local_fetch_date - days[0].day.date).days not in (0, 1):
@@ -214,13 +244,15 @@ def serialize_forecast(forecast: FishingForecast) -> bytes:
             if item.suitability is not None:
                 suitability = asdict(item.suitability)
                 suitability["category"] = item.suitability.category.value
-            days.append({
-                "date": day.date.isoformat(),
-                "valid_hours": day.valid_hours,
-                "expected_hours": day.expected_hours,
-                "weather": None if day.weather is None else asdict(day.weather),
-                "suitability": suitability,
-            })
+            days.append(
+                {
+                    "date": day.date.isoformat(),
+                    "valid_hours": day.valid_hours,
+                    "expected_hours": day.expected_hours,
+                    "weather": None if day.weather is None else asdict(day.weather),
+                    "suitability": suitability,
+                }
+            )
         data = {
             "fetched_at": _aware_utc(forecast.fetched_at).isoformat(),
             "timezone": forecast.timezone,
@@ -269,7 +301,9 @@ def deserialize_forecast(payload: bytes) -> FishingForecast:
         raise InvalidForecastPayload("Invalid cached forecast JSON.") from None
 
 
-def forecast_for_now(forecast: FishingForecast, now: datetime) -> Optional[FishingForecast]:
+def forecast_for_now(
+    forecast: FishingForecast, now: datetime
+) -> Optional[FishingForecast]:
     """Retain today and future local dates, without changing the cached timestamp."""
     local_today = _aware_utc(now).astimezone(_zone(forecast.timezone)).date()
     remaining = tuple(item for item in forecast.days if item.day.date >= local_today)

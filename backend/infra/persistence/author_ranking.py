@@ -43,19 +43,32 @@ class SqlAlchemyAuthorRankings:
     def top(self, limit: int) -> list[RankedAuthor]:
         scores = author_scores()
         query = (
-            select(User.id, User.first_name, User.last_name, scores.c.average_rating, scores.c.rated_location_count)
+            select(
+                User.id,
+                User.first_name,
+                User.last_name,
+                scores.c.average_rating,
+                scores.c.rated_location_count,
+            )
             .select_from(User)
             .join(scores, scores.c.author_id == User.id)
             .where(User.role == UserRole.AUTHOR.value)
-            .order_by(scores.c.average_rating.desc(), scores.c.rated_location_count.desc(), User.id)
+            .order_by(
+                scores.c.average_rating.desc(),
+                scores.c.rated_location_count.desc(),
+                User.id,
+            )
             .limit(limit)
         )
         try:
             with self._sessions() as session:
                 return [
                     RankedAuthor(
-                        id=str(row.id), first_name=row.first_name, last_name=row.last_name,
-                        average_rating=float(row.average_rating), rated_location_count=row.rated_location_count,
+                        id=str(row.id),
+                        first_name=row.first_name,
+                        last_name=row.last_name,
+                        average_rating=float(row.average_rating),
+                        rated_location_count=row.rated_location_count,
                     )
                     for row in session.execute(query)
                 ]

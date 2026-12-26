@@ -47,7 +47,9 @@ class Location(Base):
     __tablename__ = "locations"
     __table_args__ = (
         CheckConstraint("latitude BETWEEN -90 AND 90", name="ck_locations_latitude"),
-        CheckConstraint("longitude BETWEEN -180 AND 180", name="ck_locations_longitude"),
+        CheckConstraint(
+            "longitude BETWEEN -180 AND 180", name="ck_locations_longitude"
+        ),
         CheckConstraint("duration_minutes > 0", name="ck_locations_duration"),
         CheckConstraint(
             "recommended_fisher_count > 0",
@@ -97,6 +99,7 @@ class Location(Base):
         secondary="location_tags",
         back_populates="locations",
     )
+
 
 class LocationTargetSpecies(Base):
     __tablename__ = "location_target_species"
@@ -159,9 +162,7 @@ class Rating(Base):
 
 class Favorite(Base):
     __tablename__ = "favorites"
-    __table_args__ = (
-        Index("ix_favorites_location_id", "location_id"),
-    )
+    __table_args__ = (Index("ix_favorites_location_id", "location_id"),)
 
     user_id: Mapped[int] = mapped_column(
         mysql.BIGINT(unsigned=True),
@@ -181,9 +182,7 @@ class Favorite(Base):
 
 class Follow(Base):
     __tablename__ = "follows"
-    __table_args__ = (
-        Index("ix_follows_location_id", "location_id"),
-    )
+    __table_args__ = (Index("ix_follows_location_id", "location_id"),)
 
     user_id: Mapped[int] = mapped_column(
         mysql.BIGINT(unsigned=True),
@@ -232,7 +231,10 @@ class Comment(Base):
 from backend.infra.persistence.models.users import User as User
 from backend.infra.persistence.models.author_requests import RoleRequest as RoleRequest
 from backend.infra.persistence.models.user_images import UserImage as UserImage
-from backend.infra.persistence.models.catches import Catch as Catch, CatchImage as CatchImage
+from backend.infra.persistence.models.catches import (
+    Catch as Catch,
+    CatchImage as CatchImage,
+)
 from backend.infra.persistence.models.location_media import (
     CommentImage as CommentImage,
     LocationImage as LocationImage,

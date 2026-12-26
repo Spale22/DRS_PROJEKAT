@@ -42,19 +42,31 @@ def email_database():
         with engine.begin() as connection:
             # The dispatcher child must see the fixtures from its own connection.
             for table, columns in (
-                ("users", """
+                (
+                    "users",
+                    """
                     id BIGINT PRIMARY KEY, email VARCHAR(254), first_name VARCHAR(100),
                     last_name VARCHAR(100)
-                """),
-                ("role_requests", """
+                """,
+                ),
+                (
+                    "role_requests",
+                    """
                     id BIGINT PRIMARY KEY, user_id BIGINT, status VARCHAR(16),
                     rejection_reason VARCHAR(1000)
-                """),
-                ("locations", "id BIGINT PRIMARY KEY, author_id BIGINT, name VARCHAR(150)"),
-                ("comments", """
+                """,
+                ),
+                (
+                    "locations",
+                    "id BIGINT PRIMARY KEY, author_id BIGINT, name VARCHAR(150)",
+                ),
+                (
+                    "comments",
+                    """
                     id BIGINT PRIMARY KEY, location_id BIGINT, user_id BIGINT,
                     title VARCHAR(150), body TEXT
-                """),
+                """,
+                ),
             ):
                 connection.exec_driver_sql(f"CREATE TABLE {table} ({columns})")
                 created_tables.append(table)
@@ -131,7 +143,9 @@ class SmtpHandler(StreamRequestHandler):
             elif command == b"AUTH":
                 expected = base64.b64encode(b"\0sender@example.test\0test-password")
                 authenticated = argument == b"PLAIN " + expected
-                self.wfile.write(b"235 OK\r\n" if authenticated else b"535 Invalid login\r\n")
+                self.wfile.write(
+                    b"235 OK\r\n" if authenticated else b"535 Invalid login\r\n"
+                )
             elif not authenticated:
                 self.wfile.write(b"530 Login required\r\n")
             elif command in (b"MAIL", b"RSET"):
@@ -170,11 +184,28 @@ class SmtpTestServer(TCPServer):
 def smtp_server(tmp_path):
     cert = tmp_path / "smtp.crt"
     key = tmp_path / "smtp.key"
-    subprocess.run([
-        "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-        "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
-        "-keyout", str(key), "-out", str(cert),
-    ], check=True, capture_output=True)
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=localhost",
+            "-addext",
+            "subjectAltName=IP:127.0.0.1",
+            "-keyout",
+            str(key),
+            "-out",
+            str(cert),
+        ],
+        check=True,
+        capture_output=True,
+    )
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(cert, key)
     with SmtpTestServer() as server:
@@ -211,14 +242,17 @@ def test_standard_dispatcher_delivers_email_and_reports_smtp_rejection(
         **smtp_server.env,
     )
     try:
-        with log_path.open("w") as output, subprocess.Popen(
-            [sys.executable, "-m", "backend.worker"],
-            cwd=Path(__file__).resolve().parents[3],
-            env=env,
-            stdout=output,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        ) as dispatcher:
+        with (
+            log_path.open("w") as output,
+            subprocess.Popen(
+                [sys.executable, "-m", "backend.worker"],
+                cwd=Path(__file__).resolve().parents[3],
+                env=env,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            ) as dispatcher,
+        ):
             try:
                 for kind, resource_id in (
                     (EmailKind.ROLE_DECISION, 10),
@@ -227,9 +261,11 @@ def test_standard_dispatcher_delivers_email_and_reports_smtp_rejection(
                 ):
                     with SqlAlchemyUnitOfWork(email_database.sessions) as uow:
                         if resource_id == 13:
-                            uow.session.execute(text(
-                                "INSERT INTO role_requests VALUES (13, 2, 'approved', NULL)"
-                            ))
+                            uow.session.execute(
+                                text(
+                                    "INSERT INTO role_requests VALUES (13, 2, 'approved', NULL)"
+                                )
+                            )
                         job_id = commit_and_enqueue_email(uow, queue, kind, resource_id)
                     assert job_id is not None
                     job_ids.append(job_id)
@@ -239,7 +275,10 @@ def test_standard_dispatcher_delivers_email_and_reports_smtp_rejection(
                 while time.monotonic() < deadline:
                     assert dispatcher.poll() is None, log_path.read_text()
                     statuses = [queue.status(job_id) for job_id in job_ids]
-                    if all(state in (JobState.FINISHED, JobState.FAILED) for state in statuses):
+                    if all(
+                        state in (JobState.FINISHED, JobState.FAILED)
+                        for state in statuses
+                    ):
                         break
                     time.sleep(0.05)
                 logs = log_path.read_text()
@@ -247,7 +286,9 @@ def test_standard_dispatcher_delivers_email_and_reports_smtp_rejection(
 
                 received = {}
                 for job_id in job_ids[:2]:
-                    job = Job.fetch(job_id, connection=rq_redis, serializer=JSONSerializer)
+                    job = Job.fetch(
+                        job_id, connection=rq_redis, serializer=JSONSerializer
+                    )
                     child_pid = job.return_value()["child_pid"]
                     assert len({os.getpid(), dispatcher.pid, child_pid}) == 3
                     assert f"Email job {job_id} child_pid={child_pid}" in logs
@@ -256,9 +297,14 @@ def test_standard_dispatcher_delivers_email_and_reports_smtp_rejection(
                     message = BytesParser(policy=policy.default).parsebytes(raw_message)
                     received[str(message["Subject"])] = message.get_body().get_content()
 
-                assert "Nedostaje podatak" in received["Zahtev za ulogu autora je odbijen"]
+                assert (
+                    "Nedostaje podatak" in received["Zahtev za ulogu autora je odbijen"]
+                )
                 comment = received["Novi komentar na vašoj lokaciji"]
-                assert all(value in comment for value in ("Iva Ivić", "Jezero", "Tekst komentara"))
+                assert all(
+                    value in comment
+                    for value in ("Iva Ivić", "Jezero", "Tekst komentara")
+                )
                 assert smtp_server.deliveries.empty()
                 assert smtp_server.rejections.get_nowait() == b"commenter@example.test"
                 assert f"Job {job_ids[2]} child failed (MailDeliveryError)" in logs
@@ -275,7 +321,9 @@ def test_standard_dispatcher_delivers_email_and_reports_smtp_rejection(
         for job_id in job_ids:
             email_queue.remove(job_id)
             try:
-                Job.fetch(job_id, connection=rq_redis, serializer=JSONSerializer).delete()
+                Job.fetch(
+                    job_id, connection=rq_redis, serializer=JSONSerializer
+                ).delete()
             except NoSuchJobError:
                 pass
             rq_redis.delete(Result.get_key(job_id))

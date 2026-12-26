@@ -3,7 +3,12 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from backend.services.author_requests import AuthorRequest, AuthorRequestPage, AuthorRequestService, validate_pagination
+from backend.services.author_requests import (
+    AuthorRequest,
+    AuthorRequestPage,
+    AuthorRequestService,
+    validate_pagination,
+)
 from backend.services.authentication import CurrentUser, Unauthenticated
 from backend.services.errors import Conflict, Forbidden, Unavailable, ValidationError
 from backend.services.realtime import ROLE_REQUEST_CREATED
@@ -30,10 +35,16 @@ def test_creation_locks_identity_before_pending_check_and_publishes_only_after_c
     uow.users.read.assert_called_once_with(ACTOR, lock=True)
     uow.requests.has_pending.assert_called_once_with("42")
     uow.requests.create.assert_called_once_with("42")
-    publisher.publish_event.assert_called_once_with(ROLE_REQUEST_CREATED, {"request_id": "91"})
+    publisher.publish_event.assert_called_once_with(
+        ROLE_REQUEST_CREATED, {"request_id": "91"}
+    )
     names = [call[0] for call in calls.mock_calls]
     assert names.index("uow.users.read") < names.index("uow.requests.has_pending")
-    assert names.index("uow.commit") < names.index("uow.__exit__") < names.index("publisher.publish_event")
+    assert (
+        names.index("uow.commit")
+        < names.index("uow.__exit__")
+        < names.index("publisher.publish_event")
+    )
 
 
 def test_pending_conflict_does_not_commit_or_publish():
@@ -101,7 +112,10 @@ def test_admin_cannot_use_private_request_history_endpoint():
     uow.__enter__.assert_not_called()
 
 
-@pytest.mark.parametrize("page,page_size", [(0, 10), (-1, 10), (True, 10), (1, 0), (1, 51), (1_000_001, 10), ("1", 10)])
+@pytest.mark.parametrize(
+    "page,page_size",
+    [(0, 10), (-1, 10), (True, 10), (1, 0), (1, 51), (1_000_001, 10), ("1", 10)],
+)
 def test_invalid_pagination_is_rejected_before_database_access(page, page_size):
     with pytest.raises(ValidationError):
         validate_pagination(page, page_size)

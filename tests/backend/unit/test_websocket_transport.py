@@ -14,7 +14,13 @@ from backend.bootstrap.config import WebSocketSettings
 from backend.infra.notifications.connections import Connections
 from backend.infra.redis.realtime import RedisEventListener, RedisEventPublisher
 from backend.services.errors import Unavailable
-from backend.services.realtime import AUTH_REQUIRED, GOING_AWAY, ROLE_REQUEST_CREATED, TRY_AGAIN, WebSocketIdentity
+from backend.services.realtime import (
+    AUTH_REQUIRED,
+    GOING_AWAY,
+    ROLE_REQUEST_CREATED,
+    TRY_AGAIN,
+    WebSocketIdentity,
+)
 
 
 ORIGIN = "https://client.example.test"
@@ -48,7 +54,9 @@ def route(monkeypatch):
         headers = {"Upgrade": "websocket", "Connection": "Upgrade"}
         if origin is not None:
             headers["Origin"] = origin
-        return app.test_client().get("/ws", base_url="ws://engine.example.test", headers=headers)
+        return app.test_client().get(
+            "/ws", base_url="ws://engine.example.test", headers=headers
+        )
 
     return app, manager, ws, server, connect
 
@@ -58,13 +66,19 @@ def test_admission_is_atomic_and_cleanup_releases_limit():
     assert manager.admit() is None
     manager.subscribed()
     with ThreadPoolExecutor(24) as pool:
-        active = [connection for connection in pool.map(lambda _: manager.admit(), range(24)) if connection]
+        active = [
+            connection
+            for connection in pool.map(lambda _: manager.admit(), range(24))
+            if connection
+        ]
     assert len(active) == 8
     active.pop().release()
     replacement = manager.admit()
     assert replacement is not None
     manager.disconnected(stopping=True)
-    assert all(connection.close_code == GOING_AWAY for connection in [*active, replacement])
+    assert all(
+        connection.close_code == GOING_AWAY for connection in [*active, replacement]
+    )
     manager.subscribed()
     assert manager.admit() is None
 
@@ -107,7 +121,9 @@ def test_revocation_targets_one_session_and_disconnect_blocks_admission():
     assert manager.admit() is not None
 
 
-@pytest.mark.parametrize("origin", [None, "null", "http://client.example.test", ORIGIN + ".invalid"])
+@pytest.mark.parametrize(
+    "origin", [None, "null", "http://client.example.test", ORIGIN + ".invalid"]
+)
 def test_rejects_invalid_origin_before_upgrade(route, origin):
     _, _, _, server, connect = route
     assert connect(origin).status_code == 403
@@ -140,7 +156,9 @@ def test_failed_auth_releases_connection_slot(route, failure):
         auth.authenticate.side_effect = Unavailable("Session check failed.")
 
     connect()
-    ws.close.assert_any_call(reason=TRY_AGAIN if failure == "unavailable" else AUTH_REQUIRED)
+    ws.close.assert_any_call(
+        reason=TRY_AGAIN if failure == "unavailable" else AUTH_REQUIRED
+    )
     ws.send.assert_not_called()
     assert manager.admit() is not None
 
@@ -180,7 +198,9 @@ def test_handler_cleans_up_after_client_disconnect(route):
 
 def test_idle_connection_is_revalidated(route, monkeypatch):
     app, _, ws, _, connect = route
-    auth = Mock(authenticate=Mock(return_value=identity()), revalidate=Mock(return_value=None))
+    auth = Mock(
+        authenticate=Mock(return_value=identity()), revalidate=Mock(return_value=None)
+    )
     app.extensions["ws_auth"] = auth
     clock = iter((0, WebSocketSettings().auth_check_interval_seconds))
     monkeypatch.setattr(websocket, "monotonic", lambda: next(clock))
@@ -203,7 +223,9 @@ def test_publisher_rejects_extra_fields_and_handles_redis_unavailability():
     redis = Mock()
     publisher = RedisEventPublisher(redis, Mock())
     with pytest.raises(ValueError, match="Invalid real-time event"):
-        publisher.publish_event(ROLE_REQUEST_CREATED, {"request_id": "7", "role": "admin"})
+        publisher.publish_event(
+            ROLE_REQUEST_CREATED, {"request_id": "7", "role": "admin"}
+        )
     redis.publish.assert_not_called()
     redis.publish.side_effect = RedisConnectionError()
     assert publisher.publish_event(ROLE_REQUEST_CREATED, {"request_id": "7"}) is False
@@ -217,7 +239,9 @@ def test_catch_delivery_uses_current_followers_and_isolates_lookup_failure():
     fisher.authenticate(replace(identity("fisher"), user_id="43"))
     author.authenticate(replace(identity("author"), user_id="44"))
     followers = Mock(side_effect=[{"43"}, {"44"}, Unavailable("SQL unavailable")])
-    listener = RedisEventListener(Mock(), manager, Mock(), WebSocketSettings(), list_follower_ids=followers)
+    listener = RedisEventListener(
+        Mock(), manager, Mock(), WebSocketSettings(), list_follower_ids=followers
+    )
     event = {"type": "catch.created", "data": {"location_id": "7", "catch_id": "11"}}
     listener._dispatch(json.dumps(event).encode())
     assert json.loads(fisher.next_message()) == event
@@ -226,7 +250,9 @@ def test_catch_delivery_uses_current_followers_and_isolates_lookup_failure():
     assert json.loads(author.next_message()) == event
     assert fisher.next_message() is None
     listener._dispatch(json.dumps(event).encode())
-    assert fisher.next_message() is author.next_message() is admin.next_message() is None
+    assert (
+        fisher.next_message() is author.next_message() is admin.next_message() is None
+    )
 
     event["data"]["location_id"] = "18446744073709551616"
     listener._dispatch(json.dumps(event).encode())

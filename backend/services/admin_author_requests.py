@@ -45,21 +45,37 @@ class AuthorDecision:
 
 def validate_decision(decision: str, reason: Optional[str]) -> Optional[str]:
     if decision not in ("approved", "rejected"):
-        raise ValidationError("Odluka nije ispravna.", {"decision": "Izaberite odobravanje ili odbijanje."})
+        raise ValidationError(
+            "Odluka nije ispravna.",
+            {"decision": "Izaberite odobravanje ili odbijanje."},
+        )
     if decision == "rejected":
-        if not isinstance(reason, str) or not reason.strip() or len(reason.strip()) > 1000:
-            raise ValidationError("Razlog odbijanja nije ispravan.", {"reason": "Unesite razlog od 1 do 1000 znakova."})
+        if (
+            not isinstance(reason, str)
+            or not reason.strip()
+            or len(reason.strip()) > 1000
+        ):
+            raise ValidationError(
+                "Razlog odbijanja nije ispravan.",
+                {"reason": "Unesite razlog od 1 do 1000 znakova."},
+            )
         return reason.strip()
     if reason is not None:
-        raise ValidationError("Odobravanje ne prima razlog odbijanja.", {"reason": "Izostavite razlog pri odobravanju."})
+        raise ValidationError(
+            "Odobravanje ne prima razlog odbijanja.",
+            {"reason": "Izostavite razlog pri odobravanju."},
+        )
     return None
 
 
 class AdminAuthorRequests(Protocol):
-    def list(self, status: str, page: int, page_size: int) -> AdminAuthorRequestPage: ...
+    def list(
+        self, status: str, page: int, page_size: int
+    ) -> AdminAuthorRequestPage: ...
 
-    def decide(self, actor: CurrentUser, request_id: str, decision: str,
-               reason: Optional[str]) -> AdminAuthorRequest:
+    def decide(
+        self, actor: CurrentUser, request_id: str, decision: str, reason: Optional[str]
+    ) -> AdminAuthorRequest:
         """Lock users in ID order, then request; recheck actor and pending state."""
         ...
 
@@ -73,8 +89,12 @@ class AdminAuthorRequestUnitOfWork(UnitOfWork, Protocol):
 
 
 class AdminAuthorRequestService:
-    def __init__(self, uow_factory: Callable[[], AdminAuthorRequestUnitOfWork], queue: JobQueue,
-                 invalidate: Callable[[RankingChange], bool]):
+    def __init__(
+        self,
+        uow_factory: Callable[[], AdminAuthorRequestUnitOfWork],
+        queue: JobQueue,
+        invalidate: Callable[[RankingChange], bool],
+    ):
         self._uow_factory = uow_factory
         self._queue = queue
         self._invalidate = invalidate
@@ -84,8 +104,13 @@ class AdminAuthorRequestService:
         if actor.role != "admin":
             raise Forbidden("Samo administrator može razmatrati zahteve za autora.")
 
-    def list(self, actor: CurrentUser, status: str = "pending", page: int = 1,
-             page_size: int = 20) -> AdminAuthorRequestPage:
+    def list(
+        self,
+        actor: CurrentUser,
+        status: str = "pending",
+        page: int = 1,
+        page_size: int = 20,
+    ) -> AdminAuthorRequestPage:
         self._require_admin(actor)
         validate_pagination(page, page_size)
         if status not in ("pending", "approved", "rejected"):
@@ -94,13 +119,20 @@ class AdminAuthorRequestService:
             uow.users.read(actor)
             return uow.requests.list(status, page, page_size)
 
-    def decide(self, actor: CurrentUser, request_id: str, decision: str,
-               reason: Optional[str] = None) -> AuthorDecision:
+    def decide(
+        self,
+        actor: CurrentUser,
+        request_id: str,
+        decision: str,
+        reason: Optional[str] = None,
+    ) -> AuthorDecision:
         self._require_admin(actor)
         reason = validate_decision(decision, reason)
         with self._uow_factory() as uow:
             result = uow.requests.decide(actor, request_id, decision, reason)
-            job_id = commit_and_enqueue_email(uow, self._queue, EmailKind.ROLE_DECISION, int(result.id))
+            job_id = commit_and_enqueue_email(
+                uow, self._queue, EmailKind.ROLE_DECISION, int(result.id)
+            )
         if decision == "approved":
             self._invalidate(RankingChange.AUTHOR_PROFILE)
         return AuthorDecision(result, job_id is not None)

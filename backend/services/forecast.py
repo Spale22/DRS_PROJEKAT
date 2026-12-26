@@ -12,7 +12,9 @@ from backend.services.weather_cache import WeatherCacheSnapshot, WeatherCacheSta
 from backend.services.weather_forecast import FishingForecast
 from backend.services.weather_job import WeatherLocationReader
 from backend.services.weather_serialization import (
-    InvalidForecastPayload, deserialize_forecast, forecast_for_now,
+    InvalidForecastPayload,
+    deserialize_forecast,
+    forecast_for_now,
 )
 
 
@@ -24,12 +26,17 @@ class ForecastResult:
 
 
 class ForecastCache(Protocol):
-    def reserve_refresh(self, location_id: int, revision: int) -> WeatherCacheSnapshot: ...
+    def reserve_refresh(
+        self, location_id: int, revision: int
+    ) -> WeatherCacheSnapshot: ...
 
 
 class ForecastService:
     def __init__(
-        self, locations: WeatherLocationReader, cache: ForecastCache, *,
+        self,
+        locations: WeatherLocationReader,
+        cache: ForecastCache,
+        *,
         clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     ) -> None:
         self._locations = locations
@@ -52,10 +59,13 @@ class ForecastService:
 
         forecast = None
         if snapshot.payload is not None and snapshot.state in (
-            WeatherCacheState.FRESH, WeatherCacheState.STALE,
+            WeatherCacheState.FRESH,
+            WeatherCacheState.STALE,
         ):
             try:
-                forecast = forecast_for_now(deserialize_forecast(snapshot.payload), self._clock())
+                forecast = forecast_for_now(
+                    deserialize_forecast(snapshot.payload), self._clock()
+                )
             except InvalidForecastPayload:
                 pass
 

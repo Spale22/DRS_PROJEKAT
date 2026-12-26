@@ -25,7 +25,9 @@ BASE = "/api/v1/admin"
 
 def _dispatch():
     with build_redis(RedisSettings.from_env()) as redis:
-        build_dispatcher(redis).work(burst=True, dequeue_strategy=DequeueStrategy.ROUND_ROBIN)
+        build_dispatcher(redis).work(
+            burst=True, dequeue_strategy=DequeueStrategy.ROUND_ROBIN
+        )
 
 
 def test_admin_statistics_with_catches_ratings_and_orphans(session_app, catch_data):
@@ -39,8 +41,16 @@ def test_admin_statistics_with_catches_ratings_and_orphans(session_app, catch_da
     response = client.get(BASE + "/statistics")
     assert response.status_code == 200
     assert response.json == {
-        "authors": 2, "fishers": 1, "total_users": 3, "locations": 5, "total_catches": 8,
-        "most_common_species": {"species_id": str(catch_data["carp"]), "species_name": "Carp", "catch_count": 4},
+        "authors": 2,
+        "fishers": 1,
+        "total_users": 3,
+        "locations": 5,
+        "total_catches": 8,
+        "most_common_species": {
+            "species_id": str(catch_data["carp"]),
+            "species_name": "Carp",
+            "catch_count": 4,
+        },
     }
 
 
@@ -59,20 +69,28 @@ def test_request_returns_unavailable_if_the_queue_rejects_it(session_app, monkey
     assert "id" not in response.json
 
 
-def test_report_lifecycle_through_the_real_dispatcher(session_app, catch_data, monkeypatch):
+def test_report_lifecycle_through_the_real_dispatcher(
+    session_app, catch_data, monkeypatch
+):
     app, requester, database, redis = session_app
     assert not rq_queue(QueueName.REPORTS, redis).count
     assert not rq_queue(QueueName.EMAILS, redis).count
     assert not rq_queue(QueueName.WEATHER, redis).count
     monkeypatch.setenv("REPORT_FONT_PATH", "")
-    monkeypatch.setenv("DATABASE_URL", database.engine.url.render_as_string(hide_password=False))
+    monkeypatch.setenv(
+        "DATABASE_URL", database.engine.url.render_as_string(hide_password=False)
+    )
     monkeypatch.setenv("REDIS_URL", os.environ["TEST_REDIS_URL"])
     requester_id = app.config["TEST_USER_ID"]
     other_email = "reports-other@example.test"
     with database.sessions.begin() as session:
         admin = session.get(User, int(requester_id))
         admin.role = "admin"
-        other_admin = User(**profile(email=other_email, role="admin", password_hash=admin.password_hash))
+        other_admin = User(
+            **profile(
+                email=other_email, role="admin", password_hash=admin.password_hash
+            )
+        )
         session.add(other_admin)
         session.get(User, catch_data["author"]).first_name = "Đorđe"
         session.flush()
@@ -87,7 +105,9 @@ def test_report_lifecycle_through_the_real_dispatcher(session_app, catch_data, m
     dispatcher = multiprocessing.get_context("spawn").Process(target=_dispatch)
     try:
         created = requester.post(
-            BASE + "/reports", headers=access_headers(requester), json={"requested_by": "999999"},
+            BASE + "/reports",
+            headers=access_headers(requester),
+            json={"requested_by": "999999"},
         )
         assert created.status_code == 202
         report_id = created.json["id"]
@@ -146,4 +166,6 @@ def test_report_lifecycle_through_the_real_dispatcher(session_app, catch_data, m
         dispatcher.close()
         for queue_name, job_id in jobs:
             rq_queue(queue_name, redis).remove(job_id)
-            redis.delete(Job.key_for(job_id), Result.get_key(job_id), redis_key(f"pdf:{job_id}"))
+            redis.delete(
+                Job.key_for(job_id), Result.get_key(job_id), redis_key(f"pdf:{job_id}")
+            )

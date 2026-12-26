@@ -54,7 +54,9 @@ def create_app(
     app.logger.setLevel(settings.log_level)
 
     with ExitStack() as rollback:
-        database = Database(build_engine(settings.database_url, settings=settings.database))
+        database = Database(
+            build_engine(settings.database_url, settings=settings.database)
+        )
         rollback.callback(database.engine.dispose)
         redis = build_redis(settings.redis)
         rollback.callback(redis.close)
@@ -68,7 +70,11 @@ def create_app(
         if list_follower_ids is None:
             list_follower_ids = SqlAlchemyFollowers(database.sessions).list_follower_ids
         app.extensions["ws_listener"] = RedisEventListener(
-            redis, connections, app.logger, ws, list_follower_ids=list_follower_ids,
+            redis,
+            connections,
+            app.logger,
+            ws,
+            list_follower_ids=list_follower_ids,
         )
         app.extensions["event_publisher"] = RedisEventPublisher(redis, app.logger)
         register_websocket(
@@ -82,37 +88,63 @@ def create_app(
 
         register_error_handlers(app)
         app.register_blueprint(
-            health_blueprint((database.is_ready, partial(redis_is_ready, redis), *readiness_checks))
+            health_blueprint(
+                (database.is_ready, partial(redis_is_ready, redis), *readiness_checks)
+            )
         )
 
         api = Blueprint("api", __name__, url_prefix="/api/v1")
-        ranking_cache = RankingCache(cache, RedisRankingGenerations(redis), settings.ranking_ttl_seconds)
+        ranking_cache = RankingCache(
+            cache, RedisRankingGenerations(redis), settings.ranking_ttl_seconds
+        )
         configure_identity(api, database, settings.allowed_origins)
         configure_authentication(
-            app, api, database, redis, auth, settings.allowed_origins,
-            app.extensions["event_publisher"], ranking_cache.invalidate_after_commit,
+            app,
+            api,
+            database,
+            redis,
+            auth,
+            settings.allowed_origins,
+            app.extensions["event_publisher"],
+            ranking_cache.invalidate_after_commit,
         )
-        api.register_blueprint(author_ranking_blueprint(AuthorRanking(
-            SqlAlchemyAuthorRankings(database.sessions).top,
-            ranking_cache,
-        )))
+        api.register_blueprint(
+            author_ranking_blueprint(
+                AuthorRanking(
+                    SqlAlchemyAuthorRankings(database.sessions).top,
+                    ranking_cache,
+                )
+            )
+        )
         catches = SqlAlchemyCatchQueries(database.sessions)
-        api.register_blueprint(author_profiles_blueprint(AuthorProfiles(
-            SqlAlchemyAuthorProfiles(database.sessions).read,
-            catches.get_author_location_record,
-        )))
-        api.register_blueprint(reports_blueprint(
-            SqlAlchemySiteStatistics(database.sessions).read,
-            partial(read_catch_statistics, catches),
-            Reports(job_queue, job_queue.owned_report_status, ReportPdfStore(cache, settings.jobs.status_ttl)),
-        ))
+        api.register_blueprint(
+            author_profiles_blueprint(
+                AuthorProfiles(
+                    SqlAlchemyAuthorProfiles(database.sessions).read,
+                    catches.get_author_location_record,
+                )
+            )
+        )
+        api.register_blueprint(
+            reports_blueprint(
+                SqlAlchemySiteStatistics(database.sessions).read,
+                partial(read_catch_statistics, catches),
+                Reports(
+                    job_queue,
+                    job_queue.owned_report_status,
+                    ReportPdfStore(cache, settings.jobs.status_ttl),
+                ),
+            )
+        )
         configure_locations(
             api,
             database,
             job_queue,
             ranking_cache,
         )
-        configure_fishing(api, database, redis, settings, app.extensions["event_publisher"])
+        configure_fishing(
+            api, database, redis, settings, app.extensions["event_publisher"]
+        )
         if configure_api is not None:
             configure_api(app, api, database)
         app.register_blueprint(api)

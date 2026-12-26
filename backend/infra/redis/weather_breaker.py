@@ -23,9 +23,13 @@ class RedisBreakerStore(BreakerStore):
             state = BreakerState(data["state"])
             failures = data["failures"]
             deadline = data["open_until"]
-            if (type(failures) is not int or failures < 0
-                    or type(deadline) not in (int, float) or not isfinite(deadline)
-                    or deadline < 0):
+            if (
+                type(failures) is not int
+                or failures < 0
+                or type(deadline) not in (int, float)
+                or not isfinite(deadline)
+                or deadline < 0
+            ):
                 raise ValueError("Invalid breaker snapshot.")
             return BreakerSnapshot(state, failures, deadline)
         except (RedisError, ValueError, TypeError, KeyError, OverflowError):
@@ -33,10 +37,15 @@ class RedisBreakerStore(BreakerStore):
 
     def write(self, snapshot: BreakerSnapshot) -> None:
         try:
-            self._client.set(self._key, json.dumps({
-                "state": snapshot.state.value,
-                "failures": snapshot.failures,
-                "open_until": snapshot.open_until,
-            }).encode("utf-8"))
+            self._client.set(
+                self._key,
+                json.dumps(
+                    {
+                        "state": snapshot.state.value,
+                        "failures": snapshot.failures,
+                        "open_until": snapshot.open_until,
+                    }
+                ).encode("utf-8"),
+            )
         except RedisError:
             raise CacheUnavailable() from None

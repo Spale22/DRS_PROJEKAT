@@ -17,7 +17,9 @@ class SqlAlchemyAuthorProfiles:
     def __init__(self, sessions: sessionmaker[Session]) -> None:
         self._sessions = sessions
 
-    def read(self, author_id: int, page: int, page_size: int) -> Optional[AuthorDetails]:
+    def read(
+        self, author_id: int, page: int, page_size: int
+    ) -> Optional[AuthorDetails]:
         scores = author_scores(author_id)
         owned = Location.author_id == author_id
         total = select(func.count(Location.id)).where(owned).scalar_subquery()
@@ -31,10 +33,16 @@ class SqlAlchemyAuthorProfiles:
         )
         query = (
             select(
-                User.id, User.first_name, User.last_name, User.created_at,
+                User.id,
+                User.first_name,
+                User.last_name,
+                User.created_at,
                 UserImage.owner_id.is_not(None).label("has_image"),
-                scores.c.average_rating, total.label("total"),
-                locations.c.id.label("location_id"), locations.c.name, locations.c.water_type,
+                scores.c.average_rating,
+                total.label("total"),
+                locations.c.id.label("location_id"),
+                locations.c.name,
+                locations.c.water_type,
                 LocationImage.owner_id.is_not(None).label("has_location_image"),
             )
             .select_from(User)
@@ -54,12 +62,23 @@ class SqlAlchemyAuthorProfiles:
             return None
         author = rows[0]
         return AuthorDetails(
-            id=str(author.id), first_name=author.first_name, last_name=author.last_name,
-            created_at=author.created_at, has_image=bool(author.has_image),
-            average_rating=float(author.average_rating) if author.average_rating is not None else None,
+            id=str(author.id),
+            first_name=author.first_name,
+            last_name=author.last_name,
+            created_at=author.created_at,
+            has_image=bool(author.has_image),
+            average_rating=float(author.average_rating)
+            if author.average_rating is not None
+            else None,
             total=author.total,
             locations=tuple(
-                PublishedLocation(str(row.location_id), row.name, row.water_type, bool(row.has_location_image))
-                for row in rows if row.location_id is not None
+                PublishedLocation(
+                    str(row.location_id),
+                    row.name,
+                    row.water_type,
+                    bool(row.has_location_image),
+                )
+                for row in rows
+                if row.location_id is not None
             ),
         )

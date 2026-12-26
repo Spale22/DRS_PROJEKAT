@@ -22,6 +22,8 @@ class Unavailable(ApplicationError):
 
 
 class ValidationError(ApplicationError):
-    def __init__(self, message: str, fields: Optional[Mapping[str, str]] = None) -> None:
+    def __init__(
+        self, message: str, fields: Optional[Mapping[str, str]] = None
+    ) -> None:
         super().__init__(message)
         self.fields = dict(fields or {})

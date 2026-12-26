@@ -72,7 +72,9 @@ class CatchQueries(Protocol):
         """Heaviest catch at a location, then lowest catch ID; None if absent."""
         ...
 
-    def get_author_location_record(self, author_id: ResourceId) -> Optional[CatchRecord]:
+    def get_author_location_record(
+        self, author_id: ResourceId
+    ) -> Optional[CatchRecord]:
         """Heaviest catch at any of the author's locations, regardless of fisher."""
         ...
 
@@ -88,6 +90,8 @@ class CatchQueries(Protocol):
         """First species in the same ordering, or None when there are no catches."""
         ...
 
-    def counts_by_author_locations(self, author_id: ResourceId) -> list[LocationCatchCount]:
+    def counts_by_author_locations(
+        self, author_id: ResourceId
+    ) -> list[LocationCatchCount]:
         """Catch totals for the author's locations, including empty locations."""
         ...

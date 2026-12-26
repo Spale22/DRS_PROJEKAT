@@ -12,8 +12,14 @@ from backend.services.ranking_cache import RankingChange
 from backend.services.unit_of_work import UnitOfWork
 
 
-PROFILE_LIMITS = {"first_name": 100, "last_name": 100, "gender": 32,
-                  "country": 100, "street": 150, "street_number": 20}
+PROFILE_LIMITS = {
+    "first_name": 100,
+    "last_name": 100,
+    "gender": 32,
+    "country": 100,
+    "street": 150,
+    "street_number": 20,
+}
 PROFILE_FIELDS = {*PROFILE_LIMITS, "email", "birth_date"}
 
 
@@ -33,7 +39,9 @@ class Profile:
 
 
 def validate_changes(changes: Mapping[str, object], today: date) -> dict:
-    errors = {key: "Ovo polje nije dozvoljeno." for key in changes.keys() - PROFILE_FIELDS}
+    errors = {
+        key: "Ovo polje nije dozvoljeno." for key in changes.keys() - PROFILE_FIELDS
+    }
     if not changes:
         errors["_schema"] = "Pošaljite najmanje jedno polje za izmenu."
     cleaned = {}
@@ -48,7 +56,9 @@ def validate_changes(changes: Mapping[str, object], today: date) -> dict:
         elif key == "email":
             try:
                 email = normalize_email(value)
-                if len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+                if len(email) > 254 or not re.fullmatch(
+                    r"[^@\s]+@[^@\s]+\.[^@\s]+", email
+                ):
                     raise ValueError
                 cleaned[key] = email
             except ValueError:
@@ -75,8 +85,13 @@ class ProfileUnitOfWork(UnitOfWork, Protocol):
 
 
 class ProfileService:
-    def __init__(self, uow_factory: Callable[[], ProfileUnitOfWork],
-                 invalidate: Callable[[RankingChange], bool], *, today: Callable[[], date] = date.today):
+    def __init__(
+        self,
+        uow_factory: Callable[[], ProfileUnitOfWork],
+        invalidate: Callable[[RankingChange], bool],
+        *,
+        today: Callable[[], date] = date.today,
+    ):
         self._uow_factory = uow_factory
         self._invalidate = invalidate
         self._today = today
@@ -91,6 +106,9 @@ class ProfileService:
             before = uow.users.read(actor, lock=True)
             profile = uow.users.update(actor, cleaned)
             uow.commit()
-        if profile.role == "author" and (before.first_name, before.last_name) != (profile.first_name, profile.last_name):
+        if profile.role == "author" and (before.first_name, before.last_name) != (
+            profile.first_name,
+            profile.last_name,
+        ):
             self._invalidate(RankingChange.AUTHOR_PROFILE)
         return profile

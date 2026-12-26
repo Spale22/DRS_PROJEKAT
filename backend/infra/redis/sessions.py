@@ -23,7 +23,10 @@ class RedisSessionStore:
         payload = json.dumps(asdict(record), separators=(",", ":"))
         try:
             created = self._client.set(
-                redis_key(f"auth:session:{session_id}"), payload, nx=True, exat=record.expires_at,
+                redis_key(f"auth:session:{session_id}"),
+                payload,
+                nx=True,
+                exat=record.expires_at,
             )
         except RedisError:
             raise Unavailable(_UNAVAILABLE) from None
@@ -36,10 +39,16 @@ class RedisSessionStore:
             if raw is None:
                 return None
             data = json.loads(raw)
-            if (not isinstance(data, dict) or data.keys() != {"user_id", "auth_version", "expires_at"}
-                    or not isinstance(data["user_id"], str) or not data["user_id"].isdigit()
-                    or type(data["auth_version"]) is not int or data["auth_version"] < 1
-                    or type(data["expires_at"]) is not int or data["expires_at"] < 1):
+            if (
+                not isinstance(data, dict)
+                or data.keys() != {"user_id", "auth_version", "expires_at"}
+                or not isinstance(data["user_id"], str)
+                or not data["user_id"].isdigit()
+                or type(data["auth_version"]) is not int
+                or data["auth_version"] < 1
+                or type(data["expires_at"]) is not int
+                or data["expires_at"] < 1
+            ):
                 raise ValueError
             return SessionRecord(**data)
         except (RedisError, ValueError, TypeError, KeyError):

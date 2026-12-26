@@ -10,14 +10,31 @@ from sqlalchemy import delete, event, func, select
 
 from backend.bootstrap.config import RANKING_TTL_SECONDS, RedisSettings
 from backend.bootstrap.redis import build_redis
-from backend.infra.persistence.models import Catch, CatchImage, Favorite, FishSpecies, Location, Rating, Tag, User
+from backend.infra.persistence.models import (
+    Catch,
+    CatchImage,
+    Favorite,
+    FishSpecies,
+    Location,
+    Rating,
+    Tag,
+    User,
+)
 from backend.infra.redis.cache import RedisCache
 from backend.infra.redis.keys import redis_key
-from backend.infra.redis.ranking_generations import RedisRankingGenerations, generation_key
+from backend.infra.redis.ranking_generations import (
+    RedisRankingGenerations,
+    generation_key,
+)
 from backend.services.errors import Unavailable
 from backend.services.ranking_cache import Ranking, RankingCache, RankingChange
 from test_auth_sessions_mysql import (  # noqa: F401
-    AUTH, ORIGIN, access_headers, change_user, login, session_app,
+    AUTH,
+    ORIGIN,
+    access_headers,
+    change_user,
+    login,
+    session_app,
 )
 from test_catches_mysql import catch_deletion_data, TEST_IMAGE  # noqa: F401
 from test_locations_mysql import png
@@ -32,7 +49,9 @@ def ranking_redis():
         pytest.skip("Set TEST_REDIS_URL to disposable Redis.")
     with build_redis(RedisSettings(url)) as client:
         pattern = redis_key("rank:*")
-        assert not list(client.scan_iter(match=pattern)), "Use an empty disposable ranking namespace."
+        assert not list(client.scan_iter(match=pattern)), (
+            "Use an empty disposable ranking namespace."
+        )
         try:
             yield client
         finally:
@@ -59,7 +78,9 @@ def test_ranking_cache_after_committed_location_rating_and_favorite_writes(
         loads[ranking] += 1
         with user_database.sessions() as session:
             locations = session.scalar(select(func.count()).select_from(Location))
-            rating_sum = session.scalar(select(func.coalesce(func.sum(Rating.value), 0)))
+            rating_sum = session.scalar(
+                select(func.coalesce(func.sum(Rating.value), 0))
+            )
             favorites = session.scalar(select(func.count()).select_from(Favorite))
         values = (locations, int(rating_sum))
         if ranking == Ranking.LOCATIONS:
@@ -72,7 +93,9 @@ def test_ranking_cache_after_committed_location_rating_and_favorite_writes(
     def current():
         return tuple(generations.current(ranking) for ranking in Ranking)
 
-    def check_write(change, write, expected_generations, expected_locations, expected_authors):
+    def check_write(
+        change, write, expected_generations, expected_locations, expected_authors
+    ):
         before = current()
         previous_loads = loads.copy()
         with user_database.sessions.begin() as session:
@@ -95,11 +118,18 @@ def test_ranking_cache_after_committed_location_rating_and_favorite_writes(
 
     def create_location(session):
         location = Location(
-            author_id=author_id, name="Cache test location", latitude=44, longitude=20,
-            water_type="river", recommended_season="spring",
-            recommended_time_of_day="morning", duration_minutes=60,
-            difficulty="beginner", recommended_fisher_count=1,
-            equipment_bait="Bait", technique_steps="Cast",
+            author_id=author_id,
+            name="Cache test location",
+            latitude=44,
+            longitude=20,
+            water_type="river",
+            recommended_season="spring",
+            recommended_time_of_day="morning",
+            duration_minutes=60,
+            difficulty="beginner",
+            recommended_fisher_count=1,
+            equipment_bait="Bait",
+            technique_steps="Cast",
         )
         session.add(location)
         session.flush()
@@ -110,8 +140,12 @@ def test_ranking_cache_after_committed_location_rating_and_favorite_writes(
     )
     check_write(
         RankingChange.RATING,
-        lambda session: session.add(Rating(location_id=location_id, user_id=fisher_id, value=4)),
-        (2, 2), b"1:4:0", b"1:4",
+        lambda session: session.add(
+            Rating(location_id=location_id, user_id=fisher_id, value=4)
+        ),
+        (2, 2),
+        b"1:4:0",
+        b"1:4",
     )
 
     def update_rating(session):
@@ -120,13 +154,19 @@ def test_ranking_cache_after_committed_location_rating_and_favorite_writes(
     check_write(RankingChange.RATING, update_rating, (3, 3), b"1:5:0", b"1:5")
     check_write(
         RankingChange.FAVORITE,
-        lambda session: session.add(Favorite(user_id=fisher_id, location_id=location_id)),
-        (4, 3), b"1:5:1", b"1:5",
+        lambda session: session.add(
+            Favorite(user_id=fisher_id, location_id=location_id)
+        ),
+        (4, 3),
+        b"1:5:1",
+        b"1:5",
     )
     check_write(
         RankingChange.FAVORITE,
         lambda session: session.delete(session.get(Favorite, (fisher_id, location_id))),
-        (5, 3), b"1:5:0", b"1:5",
+        (5, 3),
+        b"1:5:0",
+        b"1:5",
     )
 
     # A rolled-back SQL write must not trigger an invalidation.
@@ -143,8 +183,11 @@ def test_ranking_cache_after_committed_location_rating_and_favorite_writes(
     check_write(
         RankingChange.RATING,
         lambda session: session.delete(session.get(Rating, (location_id, fisher_id))),
-        (6, 4), b"1:0:0", b"1:0",
+        (6, 4),
+        b"1:0:0",
+        b"1:0",
     )
+
     def edit_location(session):
         session.get(Location, location_id).name = "Updated cache test location"
 
@@ -154,15 +197,24 @@ def test_ranking_cache_after_committed_location_rating_and_favorite_writes(
 
     check_write(
         RankingChange.LOCATION,
-        lambda session: session.delete(session.get(Location, location_id)), (8, 6), b"0:0:0", b"0:0",
+        lambda session: session.delete(session.get(Location, location_id)),
+        (8, 6),
+        b"0:0:0",
+        b"0:0",
     )
     for ranking, generation in zip(Ranking, current()):
         assert ranking_redis.ttl(generation_key(ranking)) == -1
-        assert 0 < ranking_redis.ttl(redis_key(f"rank:{ranking.value}:{generation}")) <= 300
+        assert (
+            0
+            < ranking_redis.ttl(redis_key(f"rank:{ranking.value}:{generation}"))
+            <= 300
+        )
 
 
 def test_location_api_invalidates_rankings_only_after_committed_changes(
-    ranking_redis, session_app, monkeypatch,
+    ranking_redis,
+    session_app,
+    monkeypatch,
 ):
     app, author, database, _ = session_app
 
@@ -187,11 +239,19 @@ def test_location_api_invalidates_rankings_only_after_committed_changes(
         species_id = species.id
 
     values = {
-        "name": "First lake", "latitude": 44.812345, "longitude": 20.456789,
-        "water_type": "Jezero", "target_species_ids": [species_id],
-        "recommended_season": "spring", "recommended_time_of_day": "morning",
-        "duration_minutes": 60, "difficulty": "beginner", "recommended_fisher_count": 1,
-        "equipment_bait": "bait", "technique_steps": "cast", "tag_codes": ["free"],
+        "name": "First lake",
+        "latitude": 44.812345,
+        "longitude": 20.456789,
+        "water_type": "Jezero",
+        "target_species_ids": [species_id],
+        "recommended_season": "spring",
+        "recommended_time_of_day": "morning",
+        "duration_minutes": 60,
+        "difficulty": "beginner",
+        "recommended_fisher_count": 1,
+        "equipment_bait": "bait",
+        "technique_steps": "cast",
+        "tag_codes": ["free"],
     }
     generations = RedisRankingGenerations(ranking_redis)
     sessions = app.extensions["database"].sessions
@@ -222,7 +282,11 @@ def test_location_api_invalidates_rankings_only_after_committed_changes(
             assert ranked[0]["first_name"] == author_name
         for ranking, generation in zip(Ranking, current()):
             assert ranking_redis.ttl(generation_key(ranking)) == -1
-            assert 0 < ranking_redis.ttl(cache_key(ranking, generation)) <= RANKING_TTL_SECONDS
+            assert (
+                0
+                < ranking_redis.ttl(cache_key(ranking, generation))
+                <= RANKING_TTL_SECONDS
+            )
         location_payload, author_payload = cached_values()
         assert json.loads(location_payload) == expected_ids
         assert json.loads(author_payload) == ranked
@@ -269,37 +333,49 @@ def test_location_api_invalidates_rankings_only_after_committed_changes(
 
     def create_location(name):
         return author.post(
-            "/api/v1/locations", headers=access_headers(author),
-            data={"data": json.dumps(dict(values, name=name)),
-                  "image": (BytesIO(png()), "lake.png", "image/png")},
+            "/api/v1/locations",
+            headers=access_headers(author),
+            data={
+                "data": json.dumps(dict(values, name=name)),
+                "image": (BytesIO(png()), "lake.png", "image/png"),
+            },
         )
 
     def edit(client, location_id, name):
         return client.patch(
-            f"/api/v1/locations/{location_id}", headers=access_headers(client),
+            f"/api/v1/locations/{location_id}",
+            headers=access_headers(client),
             json={"name": name},
         )
 
     def rate(client, location_id, score):
         return client.put(
-            f"/api/v1/locations/{location_id}/rating", headers=access_headers(client),
+            f"/api/v1/locations/{location_id}/rating",
+            headers=access_headers(client),
             json={"score": score},
         )
 
     def favorite(location_id, enabled):
         return fisher.open(
             f"/api/v1/locations/{location_id}/favorite",
-            method="PUT" if enabled else "DELETE", headers=access_headers(fisher),
+            method="PUT" if enabled else "DELETE",
+            headers=access_headers(fisher),
         )
 
     def erase(location_id):
-        return author.delete(f"/api/v1/locations/{location_id}", headers=access_headers(author))
+        return author.delete(
+            f"/api/v1/locations/{location_id}", headers=access_headers(author)
+        )
 
     assert current() == (0, 0)
     assert_rankings([], [])
-    first = committed_write(lambda: create_location("First lake"), (1, 1), 201).json["location"]["id"]
+    first = committed_write(lambda: create_location("First lake"), (1, 1), 201).json[
+        "location"
+    ]["id"]
     assert_rankings([first], [])
-    second = committed_write(lambda: create_location("Second lake"), (1, 1), 201).json["location"]["id"]
+    second = committed_write(lambda: create_location("Second lake"), (1, 1), 201).json[
+        "location"
+    ]["id"]
     assert_rankings([first, second], [])
 
     edited = committed_write(lambda: edit(author, first, "Renamed lake"), (1, 1))
@@ -310,8 +386,13 @@ def test_location_api_invalidates_rankings_only_after_committed_changes(
 
     rejected_write(lambda: rate(author, first, 5), 403)
     rejected_write(lambda: edit(fisher, first, "Forbidden edit"), 403)
-    rejected_write(lambda: fisher.put(f"/api/v1/locations/{first}/rating", json={"score": 5}), 403)
-    assert fisher.get(f"/api/v1/locations/{first}").json["location"]["name"] == "Renamed lake"
+    rejected_write(
+        lambda: fisher.put(f"/api/v1/locations/{first}/rating", json={"score": 5}), 403
+    )
+    assert (
+        fisher.get(f"/api/v1/locations/{first}").json["location"]["name"]
+        == "Renamed lake"
+    )
 
     committed_write(lambda: rate(fisher, second, 4), (1, 1))
     assert_rankings([second, first], [(author_id, 4.0, 1)])
@@ -380,9 +461,12 @@ def test_location_api_invalidates_rankings_only_after_committed_changes(
     assert current() == before_fallback
     assert cached_values() == cached_before_fallback
 
-    committed_write(lambda: author.patch(
-        "/api/v1/me", headers=access_headers(author), json={"first_name": "Renamed"}
-    ), (1, 1))
+    committed_write(
+        lambda: author.patch(
+            "/api/v1/me", headers=access_headers(author), json={"first_name": "Renamed"}
+        ),
+        (1, 1),
+    )
     with database.sessions() as session:
         assert session.get(User, int(author_id)).first_name == "Renamed"
     assert_rankings([second, first], [(author_id, 4.5, 2)], author_name="Renamed")
@@ -394,7 +478,9 @@ def test_location_api_invalidates_rankings_only_after_committed_changes(
 
 
 def test_orphan_location_catch_lifecycle_through_location_api(
-    ranking_redis, session_app, catch_deletion_data,
+    ranking_redis,
+    session_app,
+    catch_deletion_data,
 ):
     app, author, database, _ = session_app
     data = catch_deletion_data
@@ -426,7 +512,12 @@ def test_orphan_location_catch_lifecycle_through_location_api(
     assert read.json["location"]["author_id"] is None
     assert read.json["location"]["can_edit"] is False
     assert read.json["location"]["can_delete"] is False
-    assert author.patch(orphan, headers=access_headers(author), json={"name": "Forbidden"}).status_code == 403
+    assert (
+        author.patch(
+            orphan, headers=access_headers(author), json={"name": "Forbidden"}
+        ).status_code
+        == 403
+    )
     assert author.delete(orphan, headers=access_headers(author)).status_code == 403
     assert current() == before
 
@@ -445,7 +536,12 @@ def test_orphan_location_catch_lifecycle_through_location_api(
     detail = admin.get(orphan).json["location"]
     assert detail["can_delete"] is True
     assert detail["can_edit"] is False
-    assert admin.patch(orphan, headers=access_headers(admin), json={"name": "Forbidden"}).status_code == 403
+    assert (
+        admin.patch(
+            orphan, headers=access_headers(admin), json={"name": "Forbidden"}
+        ).status_code
+        == 403
+    )
     assert admin.delete(retained, headers=access_headers(admin)).status_code == 403
     assert current() == before
 
@@ -457,7 +553,10 @@ def test_orphan_location_catch_lifecycle_through_location_api(
 
     with database.sessions() as session:
         assert session.get(Location, data.own_location_id) is None
-        assert session.get(Location, data.retained_location_id).author_id == data.other_user_id
+        assert (
+            session.get(Location, data.retained_location_id).author_id
+            == data.other_user_id
+        )
         remaining = {data.own_on_retained, data.other_on_retained}
         assert set(session.scalars(select(Catch.id))) == remaining
         assert set(session.scalars(select(CatchImage.owner_id))) == remaining

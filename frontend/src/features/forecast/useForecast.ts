@@ -1,22 +1,31 @@
-import { useEffect, useId, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError } from '../../shared/api/client'
-import { useAuth } from '../auth/authContext'
-import { fetchForecast, forecastIsRefreshing, forecastPollDelay } from './forecastApi'
-import { forecastConfig } from './forecastConfig'
+import { useEffect, useId, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "../../shared/api/client";
+import { useAuth } from "../auth/authContext";
+import {
+  fetchForecast,
+  forecastIsRefreshing,
+  forecastPollDelay,
+} from "./forecastApi";
+import { forecastConfig } from "./forecastConfig";
 
 export function useForecast(locationId: string) {
-  const { client, sessionKey } = useAuth()
-  const instanceId = useId()
-  const cache = useQueryClient()
-  const [deadline] = useState(() => Date.now() + forecastConfig.deadlineMs)
-  const [expired, setExpired] = useState(false)
+  const { client, sessionKey } = useAuth();
+  const instanceId = useId();
+  const cache = useQueryClient();
+  const [deadline] = useState(() => Date.now() + forecastConfig.deadlineMs);
+  const [expired, setExpired] = useState(false);
 
   const query = useQuery({
-    queryKey: ['forecast', sessionKey, locationId, instanceId],
+    queryKey: ["forecast", sessionKey, locationId, instanceId],
     queryFn: ({ signal }) => {
-      if (Date.now() >= deadline) throw new ApiError('Automatska provera je istekla.', 0, 'forecast_deadline')
-      return fetchForecast(client, locationId, signal)
+      if (Date.now() >= deadline)
+        throw new ApiError(
+          "Automatska provera je istekla.",
+          0,
+          "forecast_deadline",
+        );
+      return fetchForecast(client, locationId, signal);
     },
     enabled: !expired,
     retry: false,
@@ -24,20 +33,30 @@ export function useForecast(locationId: string) {
     gcTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    refetchInterval: state => expired || state.state.status === 'error'
-      ? false
-      : forecastPollDelay(state.state.data, deadline - Date.now()),
-  })
-  const active = !expired && !query.isError && (query.isPending || forecastIsRefreshing(query.data))
+    refetchInterval: (state) =>
+      expired || state.state.status === "error"
+        ? false
+        : forecastPollDelay(state.state.data, deadline - Date.now()),
+  });
+  const active =
+    !expired &&
+    !query.isError &&
+    (query.isPending || forecastIsRefreshing(query.data));
 
   useEffect(() => {
-    if (!active) return
-    const timer = setTimeout(() => {
-      setExpired(true)
-      void cache.cancelQueries({ queryKey: ['forecast', sessionKey, locationId, instanceId], exact: true })
-    }, Math.max(0, deadline - Date.now()))
-    return () => clearTimeout(timer)
-  }, [active, cache, deadline, instanceId, locationId, sessionKey])
+    if (!active) return;
+    const timer = setTimeout(
+      () => {
+        setExpired(true);
+        void cache.cancelQueries({
+          queryKey: ["forecast", sessionKey, locationId, instanceId],
+          exact: true,
+        });
+      },
+      Math.max(0, deadline - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [active, cache, deadline, instanceId, locationId, sessionKey]);
 
-  return { query, expired, active }
+  return { query, expired, active };
 }

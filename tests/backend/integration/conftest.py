@@ -17,7 +17,9 @@ def rq_redis(monkeypatch):
     monkeypatch.setenv("REDIS_URL", url)
     monkeypatch.setenv(
         "DATABASE_URL",
-        os.environ.get("TEST_DATABASE_URL", "mysql+mysqlconnector://test@localhost/fishing_test"),
+        os.environ.get(
+            "TEST_DATABASE_URL", "mysql+mysqlconnector://test@localhost/fishing_test"
+        ),
     )
     with build_redis(RedisSettings.from_env()) as redis:
         assert not Worker.all(connection=redis), "Use Redis without a live RQ worker."

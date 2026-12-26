@@ -21,7 +21,9 @@ def mysql_app(app_factory, test_redis_settings):
 @pytest.fixture
 def transaction_table(mysql_app):
     engine = mysql_app.extensions["database"].engine
-    table = Table(f"uow_test_{uuid4().hex}", MetaData(), Column("id", Integer, primary_key=True))
+    table = Table(
+        f"uow_test_{uuid4().hex}", MetaData(), Column("id", Integer, primary_key=True)
+    )
     table.create(engine)
     try:
         yield table
@@ -40,7 +42,10 @@ def test_live_and_ready_with_mysql_and_redis(mysql_app):
 def test_unit_of_work_persists_only_committed_changes(mysql_app, transaction_table):
     database = mysql_app.extensions["database"]
     with SqlAlchemyUnitOfWork(database.sessions) as uow:
-        assert uow.session.scalar(text("SELECT @@transaction_isolation")) == "READ-COMMITTED"
+        assert (
+            uow.session.scalar(text("SELECT @@transaction_isolation"))
+            == "READ-COMMITTED"
+        )
         uow.session.execute(transaction_table.insert().values(id=1))
         uow.commit()
 

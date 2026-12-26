@@ -14,7 +14,12 @@ from backend.bootstrap.redis import build_redis
 from backend.infra.redis.keys import redis_key
 from backend.infra.redis.login import RedisLoginAttempts
 from backend.services.errors import Unavailable
-from backend.services.login import InvalidCredentials, LoginAccount, LoginService, LoginThrottled
+from backend.services.login import (
+    InvalidCredentials,
+    LoginAccount,
+    LoginService,
+    LoginThrottled,
+)
 
 
 @pytest.fixture
@@ -24,6 +29,7 @@ def protection():
         pytest.skip("Set TEST_REDIS_URL to a disposable Redis instance.")
     owned = []
     with build_redis(RedisSettings(url)) as client:
+
         def make(*, email=None, ip=None, secret=None):
             email = email or f"login-{uuid4().hex}@example.test"
             ip = ip or f"2001:db8::{token_hex(2)}:{token_hex(2)}"
@@ -31,8 +37,15 @@ def protection():
             failed, block = attempts._account_keys(email)
             ip_key = redis_key(f"auth:ip:{ip}")
             owned.extend((failed, block, ip_key))
-            return SimpleNamespace(client=client, attempts=attempts, email=email, ip=ip,
-                                   failed=failed, block=block, ip_key=ip_key)
+            return SimpleNamespace(
+                client=client,
+                attempts=attempts,
+                email=email,
+                ip=ip,
+                failed=failed,
+                block=block,
+                ip_key=ip_key,
+            )
 
         try:
             yield make
@@ -46,7 +59,9 @@ def fail(p):
     p.attempts.finish(p.email, succeeded=False)
 
 
-def test_third_failure_blocks_for_fifteen_minutes_and_does_not_extend_the_block(protection):
+def test_third_failure_blocks_for_fifteen_minutes_and_does_not_extend_the_block(
+    protection,
+):
     p = protection()
     fail(p)
     fail(p)
@@ -171,7 +186,9 @@ def test_hmac_keys_normalize_email_and_do_not_expose_it(protection):
 def test_unknown_and_known_accounts_use_the_same_actual_redis_block(protection, known):
     p = protection()
     accounts = Mock()
-    accounts.by_email.return_value = LoginAccount("42", "fisher", 1, "hash") if known else None
+    accounts.by_email.return_value = (
+        LoginAccount("42", "fisher", 1, "hash") if known else None
+    )
     service = LoginService(accounts, p.attempts, Mock(return_value=False))
     for _ in range(2):
         with pytest.raises(InvalidCredentials):

@@ -38,13 +38,20 @@ def run_child(
     context = multiprocessing.get_context("spawn")
     receiver, sender = context.Pipe(duplex=False)
     with receiver, sender:
-        process = context.Process(target=_run_target, args=(sender, target, job_id, args))
+        process = context.Process(
+            target=_run_target, args=(sender, target, job_id, args)
+        )
         try:
             process.start()
             sender.close()
             pid = process.pid
             assert pid is not None
-            LOGGER.info("Started job %s dispatcher_pid=%d child_pid=%d", job_id, os.getpid(), pid)
+            LOGGER.info(
+                "Started job %s dispatcher_pid=%d child_pid=%d",
+                job_id,
+                os.getpid(),
+                pid,
+            )
             process.join(timeout)
             if process.exitcode is None:
                 raise ChildTimedOut("Background job exceeded its child deadline.")
@@ -57,7 +64,9 @@ def run_child(
             if outcome == b"0":
                 raise ChildFailed("Background job child reported failure.")
             if process.exitcode != 0:
-                raise ChildFailed(f"Background job child exited with code {process.exitcode}.")
+                raise ChildFailed(
+                    f"Background job child exited with code {process.exitcode}."
+                )
             if outcome == b"1":
                 return pid
             raise ChildFailed("Background job child did not confirm success.")
@@ -70,9 +79,14 @@ def run_child(
                     process.join(RQ_CHILD_CLEANUP_WAIT)
             if process.pid is not None:
                 if process.exitcode is None:
-                    LOGGER.error("Could not reap job %s child_pid=%d", job_id, process.pid)
+                    LOGGER.error(
+                        "Could not reap job %s child_pid=%d", job_id, process.pid
+                    )
                     raise ChildFailed("Background job child could not be reaped.")
                 LOGGER.info(
-                    "Reaped job %s child_pid=%d exit_code=%d", job_id, process.pid, process.exitcode
+                    "Reaped job %s child_pid=%d exit_code=%d",
+                    job_id,
+                    process.pid,
+                    process.exitcode,
                 )
             process.close()

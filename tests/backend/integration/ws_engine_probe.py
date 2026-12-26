@@ -32,7 +32,9 @@ class TestAuth:
 
 def create_probe_app():
     settings = Settings.from_env()
-    settings = replace(settings, websocket=replace(settings.websocket, auth_check_interval_seconds=0.1))
+    settings = replace(
+        settings, websocket=replace(settings.websocket, auth_check_interval_seconds=0.1)
+    )
 
     def configure_api(app, api, _database):
         auth = TestAuth()

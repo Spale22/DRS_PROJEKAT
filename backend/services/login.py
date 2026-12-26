@@ -65,7 +65,9 @@ class LoginService:
         self._attempts = attempts
         self._verify_password = verify_password
 
-    def authenticate(self, email: str, password: str, *, client_ip: str) -> VerifiedLogin:
+    def authenticate(
+        self, email: str, password: str, *, client_ip: str
+    ) -> VerifiedLogin:
         errors = {}
         try:
             email = normalize_email(email)
@@ -88,7 +90,9 @@ class LoginService:
 
         self._attempts.check(email, client_ip)
         account = self._accounts.by_email(email)
-        matches = self._verify_password(account.password_hash if account else None, password)
+        matches = self._verify_password(
+            account.password_hash if account else None, password
+        )
         succeeded = account is not None and matches
         # A concurrent third failure may have blocked this account during hashing.
         self._attempts.finish(email, succeeded=succeeded)

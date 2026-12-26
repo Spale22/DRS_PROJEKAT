@@ -1,4 +1,5 @@
 """Generation-based ranking cache using the shared binary Cache port."""
+
 import logging
 from enum import Enum
 from typing import Callable, Protocol, Tuple
@@ -24,16 +25,18 @@ class RankingChange(str, Enum):
 
 
 class RankingGenerations(Protocol):
-    def current(self, ranking: Ranking) -> int:
-        ...
+    def current(self, ranking: Ranking) -> int: ...
 
-    def advance(self, rankings: Tuple[Ranking, ...]) -> None:
-        ...
+    def advance(self, rankings: Tuple[Ranking, ...]) -> None: ...
 
 
 def affected_rankings(change: RankingChange) -> Tuple[Ranking, ...]:
-    if change in (RankingChange.LOCATION, RankingChange.RATING,
-                  RankingChange.AUTHOR_PROFILE, RankingChange.USER_DELETED):
+    if change in (
+        RankingChange.LOCATION,
+        RankingChange.RATING,
+        RankingChange.AUTHOR_PROFILE,
+        RankingChange.USER_DELETED,
+    ):
         return Ranking.LOCATIONS, Ranking.AUTHORS
     if change == RankingChange.FAVORITE:
         return (Ranking.LOCATIONS,)
@@ -41,7 +44,9 @@ def affected_rankings(change: RankingChange) -> Tuple[Ranking, ...]:
 
 
 class RankingCache:
-    def __init__(self, cache: Cache, generations: RankingGenerations, ttl_seconds: int) -> None:
+    def __init__(
+        self, cache: Cache, generations: RankingGenerations, ttl_seconds: int
+    ) -> None:
         self._cache = cache
         self._generations = generations
         self._ttl_seconds = ttl_seconds

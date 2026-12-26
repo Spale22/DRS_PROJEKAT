@@ -7,7 +7,13 @@ from redis.exceptions import TimeoutError as RedisTimeout
 from backend.bootstrap.config import database_url
 from backend.infra.persistence.database import Database
 from backend.services.cache import CacheUnavailable
-from backend.services.errors import Conflict, Forbidden, NotFound, Unavailable, ValidationError
+from backend.services.errors import (
+    Conflict,
+    Forbidden,
+    NotFound,
+    Unavailable,
+    ValidationError,
+)
 
 
 def test_registers_nested_blueprints(app_factory):
@@ -71,7 +77,11 @@ def test_readiness_checks_dependencies(
         (Conflict("Resource already exists."), 409, "conflict"),
         (Unavailable("Dependency unavailable."), 503, "unavailable"),
         (CacheUnavailable(), 503, "unavailable"),
-        (ValidationError("Invalid input.", {"name": "Required."}), 422, "validation_error"),
+        (
+            ValidationError("Invalid input.", {"name": "Required."}),
+            422,
+            "validation_error",
+        ),
     ],
 )
 def test_maps_application_errors(app_factory, error, status, code):
@@ -103,7 +113,12 @@ def test_preserves_http_headers_and_maps_transport_validation(app_factory):
     assert wrong_method.status_code == 405
     assert "POST" in wrong_method.headers["Allow"]
     assert wrong_method.json["error"]["code"] == "method_not_allowed"
-    assert client.post("/api/v1/validate", data="{", content_type="application/json").status_code == 400
+    assert (
+        client.post(
+            "/api/v1/validate", data="{", content_type="application/json"
+        ).status_code
+        == 400
+    )
     response = client.post("/api/v1/validate", json={})
     assert response.status_code == 422
     assert "name" in response.json["error"]["fields"]

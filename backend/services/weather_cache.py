@@ -71,15 +71,13 @@ class WeatherLockLease(Protocol):
         """Delete a matching pointer only while this lease owns the lock."""
         ...
 
-    def release(self) -> bool:
-        ...
+    def release(self) -> bool: ...
 
 
 class WeatherLockStore(Protocol):
     def acquire(
         self, key: str, token: str, ttl_seconds: int
-    ) -> Optional[WeatherLockLease]:
-        ...
+    ) -> Optional[WeatherLockLease]: ...
 
 
 class WeatherForecastWriter(Protocol):
@@ -285,7 +283,10 @@ class WeatherCacheService:
             if (
                 deadline - monotonic() < self._policy.min_enqueue_lease_seconds
                 or not lease.can_enqueue(
-                    job_key, fresh_key, retry_key, job_id,
+                    job_key,
+                    fresh_key,
+                    retry_key,
+                    job_id,
                     min_remaining_ms=1000 * self._policy.min_enqueue_lease_seconds,
                 )
                 or deadline - monotonic() < self._policy.min_enqueue_lease_seconds

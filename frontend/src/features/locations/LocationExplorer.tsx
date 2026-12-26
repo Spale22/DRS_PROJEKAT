@@ -1,15 +1,15 @@
-import Alert from '@mui/material/Alert'
-import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
-import Grid from '@mui/material/Grid'
-import Stack from '@mui/material/Stack'
-import Typography from '@mui/material/Typography'
-import { ArrowRight, Compass, Search, Waves } from 'lucide-react'
-import { LocationsMap } from '../../shared/map/LocationsMap'
-import { LocationCard } from './LocationCard'
-import { formatCoordinates } from './locationCoordinates'
-import { waterTypes } from './locationOptions'
-import type { FishingLocation } from './locationTypes'
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Grid from "@mui/material/Grid";
+import Stack from "@mui/material/Stack";
+import Typography from "@mui/material/Typography";
+import { ArrowRight, Compass, Search, Waves } from "lucide-react";
+import { LocationsMap } from "../../shared/map/LocationsMap";
+import { LocationCard } from "./LocationCard";
+import { formatCoordinates } from "./locationCoordinates";
+import { waterTypes } from "./locationOptions";
+import type { FishingLocation } from "./locationTypes";
 
 export function LocationExplorer({
   filteredLocations,
@@ -35,91 +35,109 @@ export function LocationExplorer({
   emptyActionLabel,
   onEmptyAction,
 }: {
-  filteredLocations: FishingLocation[]
-  favorites: string[]
-  onToggleFavorite: (id: string) => void
-  onOpenDetails: (location: FishingLocation) => void
-  selectedId?: string
-  onSelectMapLocation: (id: string) => void
-  search: string
-  setSearch: (value: string) => void
-  waterFilter: string
-  setWaterFilter: (value: string) => void
-  total: number
-  page: number
-  canGoBack: boolean
-  canGoForward: boolean
-  onChangePage: (page: number) => void
-  loading: boolean
-  updating: boolean
-  canInteract: boolean
-  popular?: boolean
-  emptyMessage: string
-  emptyActionLabel?: string
-  onEmptyAction: () => void
+  filteredLocations: FishingLocation[];
+  favorites: string[];
+  onToggleFavorite: (id: string) => void;
+  onOpenDetails: (location: FishingLocation) => void;
+  selectedId?: string;
+  onSelectMapLocation: (id: string) => void;
+  search: string;
+  setSearch: (value: string) => void;
+  waterFilter: string;
+  setWaterFilter: (value: string) => void;
+  total: number;
+  page: number;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  onChangePage: (page: number) => void;
+  loading: boolean;
+  updating: boolean;
+  canInteract: boolean;
+  popular?: boolean;
+  emptyMessage: string;
+  emptyActionLabel?: string;
+  onEmptyAction: () => void;
 }) {
   const activeLocation =
     filteredLocations.find((location) => location.id === selectedId) ??
-    filteredLocations[0]
+    filteredLocations[0];
 
   function handleSelect(id: string) {
-    onSelectMapLocation(id)
+    onSelectMapLocation(id);
   }
 
   function selectCard(location: FishingLocation) {
-    handleSelect(location.id)
-    onOpenDetails(location)
+    handleSelect(location.id);
+    onOpenDetails(location);
   }
 
   return (
     <>
-      {!popular && <div className="locations-tools">
-        <label className="search-box">
-          <Search size={18} />
-          <input
-            aria-label="Pretraži lokacije"
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Pretraži mesto, vodu ili vrstu ribe"
-            value={search}
-          />
-        </label>
-        <div className="filter-row" role="group" aria-label="Filtriraj lokacije">
-          {['Sve vode', ...waterTypes].map((type) => (
-            <button
-              className="filter-pill"
-              aria-pressed={waterFilter === type}
-              key={type}
-              onClick={() => setWaterFilter(type)}
-            >
-              {type}
-            </button>
-          ))}
+      {!popular && (
+        <div className="locations-tools">
+          <label className="search-box">
+            <Search size={18} />
+            <input
+              aria-label="Pretraži lokacije"
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Pretraži mesto, vodu ili vrstu ribe"
+              value={search}
+            />
+          </label>
+          <div
+            className="filter-row"
+            role="group"
+            aria-label="Filtriraj lokacije"
+          >
+            {["Sve vode", ...waterTypes].map((type) => (
+              <button
+                className="filter-pill"
+                aria-pressed={waterFilter === type}
+                key={type}
+                onClick={() => setWaterFilter(type)}
+              >
+                {type}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>}
+      )}
 
       <Stack
         sx={{
-          alignItems: 'baseline',
-          flexDirection: 'row',
-          justifyContent: 'space-between',
+          alignItems: "baseline",
+          flexDirection: "row",
+          justifyContent: "space-between",
           mb: 2,
         }}
       >
         <Typography component="h2" sx={{ fontWeight: 750 }} variant="h5">
-          {popular ? 'Popularne lokacije' : 'Lokacije za istraživanje'}
+          {popular ? "Popularne lokacije" : "Lokacije za istraživanje"}
         </Typography>
         <Typography color="text.secondary" variant="body2">
           {total} lokacija
         </Typography>
       </Stack>
 
-      {updating && <Typography role="status" variant="body2">Pretraživanje lokacija…</Typography>}
+      {updating && (
+        <Typography role="status" variant="body2">
+          Pretraživanje lokacija…
+        </Typography>
+      )}
 
       {loading ? (
-        <Alert severity="info" role="status">Učitavanje lokacija…</Alert>
+        <Alert severity="info" role="status">
+          Učitavanje lokacija…
+        </Alert>
       ) : filteredLocations.length === 0 ? (
         <Alert
-          action={emptyActionLabel && <Button color="inherit" onClick={onEmptyAction}>{emptyActionLabel}</Button>}
+          action={
+            emptyActionLabel && (
+              <Button color="inherit" onClick={onEmptyAction}>
+                {emptyActionLabel}
+              </Button>
+            )
+          }
           severity="info"
         >
           {emptyMessage}
@@ -129,10 +147,7 @@ export function LocationExplorer({
           <Grid size={{ xs: 12, md: 6 }}>
             <Grid container spacing={2}>
               {filteredLocations.map((location) => (
-                <Grid
-                  key={location.id}
-                  size={{ xs: 12, sm: 6 }}
-                >
+                <Grid key={location.id} size={{ xs: 12, sm: 6 }}>
                   <LocationCard
                     canInteract={canInteract}
                     favorite={favorites.includes(location.id)}
@@ -146,20 +161,23 @@ export function LocationExplorer({
             </Grid>
           </Grid>
 
-          <Grid size={{ xs: 12, md: 6 }} sx={{ display: 'flex' }}>
+          <Grid size={{ xs: 12, md: 6 }} sx={{ display: "flex" }}>
             <Box
               className="map-panel"
               sx={{
-                width: '100%',
-                height: { xs: 'min(420px, calc(100dvh - 32px))', md: 'calc(100dvh - 32px)' },
-                position: { xs: 'relative', md: 'sticky' },
+                width: "100%",
+                height: {
+                  xs: "min(420px, calc(100dvh - 32px))",
+                  md: "calc(100dvh - 32px)",
+                },
+                position: { xs: "relative", md: "sticky" },
                 top: { md: 16 },
-                alignSelf: 'flex-start',
-                overflow: 'hidden',
-                '& .real-map': {
-                  height: 'auto !important',
-                  minHeight: '0 !important',
-                  width: '100%',
+                alignSelf: "flex-start",
+                overflow: "hidden",
+                "& .real-map": {
+                  height: "auto !important",
+                  minHeight: "0 !important",
+                  width: "100%",
                 },
               }}
             >
@@ -181,7 +199,10 @@ export function LocationExplorer({
                     <small>IZABRANO MESTO</small>
                     <strong>{activeLocation.name}</strong>
                     <span>
-                      {formatCoordinates(activeLocation.latitude, activeLocation.longitude)}
+                      {formatCoordinates(
+                        activeLocation.latitude,
+                        activeLocation.longitude,
+                      )}
                     </span>
                   </div>
                   <button
@@ -197,18 +218,29 @@ export function LocationExplorer({
         </Grid>
       )}
       {!loading && (total > 0 || canGoBack) && (
-        <Stack sx={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 2, mt: 3 }}>
+        <Stack
+          sx={{
+            alignItems: "center",
+            flexDirection: "row",
+            justifyContent: "center",
+            gap: 2,
+            mt: 3,
+          }}
+        >
           <Button disabled={!canGoBack} onClick={() => onChangePage(page - 1)}>
             Prethodna
           </Button>
           <Typography aria-live="polite" variant="body2">
             Stranica {page} · {total} lokacija
           </Typography>
-          <Button disabled={!canGoForward} onClick={() => onChangePage(page + 1)}>
+          <Button
+            disabled={!canGoForward}
+            onClick={() => onChangePage(page + 1)}
+          >
             Sledeća
           </Button>
         </Stack>
       )}
     </>
-  )
+  );
 }

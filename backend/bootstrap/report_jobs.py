@@ -23,12 +23,16 @@ def run_report_job(resources: JobResources, kind: str, requester_id: str) -> Non
     sessions = resources.database.sessions
     requester = SqlAlchemyIdentities(sessions).by_id(requester_id)
     if requester is None or requester.role != UserRole.ADMIN.value:
-        raise PermissionError("The report requester no longer has administrator access.")
+        raise PermissionError(
+            "The report requester no longer has administrator access."
+        )
 
     ranking = AuthorRanking(
         SqlAlchemyAuthorRankings(sessions).top,
         RankingCache(
-            resources.cache, RedisRankingGenerations(resources.redis), resources.settings.ranking_ttl_seconds,
+            resources.cache,
+            RedisRankingGenerations(resources.redis),
+            resources.settings.ranking_ttl_seconds,
         ),
     )
     catches = read_catch_statistics(SqlAlchemyCatchQueries(sessions))

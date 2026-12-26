@@ -21,7 +21,9 @@ from test_auth_sessions_mysql import login, session_app
 from test_catch_api_mysql import catch_location
 
 
-def test_forecast_routes_deduplicate_real_jobs_serve_stale_and_respect_sql_revision(session_app, catch_location):
+def test_forecast_routes_deduplicate_real_jobs_serve_stale_and_respect_sql_revision(
+    session_app, catch_location
+):
     app, client, database, redis = session_app
     location, _ = catch_location
     ident = int(location)
@@ -45,20 +47,31 @@ def test_forecast_routes_deduplicate_real_jobs_serve_stale_and_respect_sql_revis
         first = client.get(path)
         remember_jobs()
         assert first.status_code == 202, first.json
-        assert first.json == {"status": "pending", "retry_after_seconds": FORECAST_RETRY_AFTER_SECONDS}
+        assert first.json == {
+            "status": "pending",
+            "retry_after_seconds": FORECAST_RETRY_AFTER_SECONDS,
+        }
         assert first.headers["Retry-After"] == str(FORECAST_RETRY_AFTER_SECONDS)
         assert client.get(path).json == first.json
         assert queue.count == 1
         original_job = next(iter(jobs))
-        assert redis.get(redis_key(weather_key(ident, revision, "job"))) == original_job.encode()
+        assert (
+            redis.get(redis_key(weather_key(ident, revision, "job")))
+            == original_job.encode()
+        )
 
         now = datetime.now(timezone.utc)
         weather = DailyWeather(20, 15, 25, 15, 180, 1000, 4)
-        days = tuple(FishingDay(
-            WeatherDay(now.date() + timedelta(days=i), 24, 24, weather),
-            calculate_suitability(20, 15, 4),
-        ) for i in range(FORECAST_DAYS))
-        assert cache.store_success(ident, revision, serialize_forecast(FishingForecast(now, "UTC", days)))
+        days = tuple(
+            FishingDay(
+                WeatherDay(now.date() + timedelta(days=i), 24, 24, weather),
+                calculate_suitability(20, 15, 4),
+            )
+            for i in range(FORECAST_DAYS)
+        )
+        assert cache.store_success(
+            ident, revision, serialize_forecast(FishingForecast(now, "UTC", days))
+        )
         fresh = client.get(path)
         assert fresh.status_code == 200 and fresh.json["status"] == "fresh"
         assert fresh.json["days"] and not fresh.json["refresh_pending"]
@@ -78,7 +91,10 @@ def test_forecast_routes_deduplicate_real_jobs_serve_stale_and_respect_sql_revis
         remember_jobs()
         assert changed.status_code == 202 and changed.json["status"] == "pending"
         assert queue.count == 2
-        assert redis.get(redis_key(weather_key(ident, revision + 1, "job"))) != original_job.encode()
+        assert (
+            redis.get(redis_key(weather_key(ident, revision + 1, "job")))
+            != original_job.encode()
+        )
         with database.sessions.begin() as session:
             session.delete(session.get(Location, ident))
         assert client.get(path).status_code == 404

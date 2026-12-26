@@ -1,53 +1,72 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
-import Checkbox from '@mui/material/Checkbox'
-import FormControl from '@mui/material/FormControl'
-import FormControlLabel from '@mui/material/FormControlLabel'
-import FormHelperText from '@mui/material/FormHelperText'
-import Grid from '@mui/material/Grid'
-import InputLabel from '@mui/material/InputLabel'
-import MenuItem from '@mui/material/MenuItem'
-import Select from '@mui/material/Select'
-import Stack from '@mui/material/Stack'
-import TextField from '@mui/material/TextField'
-import Typography from '@mui/material/Typography'
-import { appConfig } from '../../app/config'
-import { difficultyLabels, tagOptions, waterTypes } from './locationOptions'
-import { parseCoordinate, validateLocationForm } from './locationValidation'
-import { LocationPickerMap } from './LocationPickerMap'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Checkbox from "@mui/material/Checkbox";
+import FormControl from "@mui/material/FormControl";
+import FormControlLabel from "@mui/material/FormControlLabel";
+import FormHelperText from "@mui/material/FormHelperText";
+import Grid from "@mui/material/Grid";
+import InputLabel from "@mui/material/InputLabel";
+import MenuItem from "@mui/material/MenuItem";
+import Select from "@mui/material/Select";
+import Stack from "@mui/material/Stack";
+import TextField from "@mui/material/TextField";
+import Typography from "@mui/material/Typography";
+import { appConfig } from "../../app/config";
+import { difficultyLabels, tagOptions, waterTypes } from "./locationOptions";
+import { parseCoordinate, validateLocationForm } from "./locationValidation";
+import { LocationPickerMap } from "./LocationPickerMap";
 import type {
   LocationDifficulty,
   LocationFormErrors,
   LocationFormValues,
-} from './locationTypes'
-import type { SpeciesOption } from './locationsApi'
+} from "./locationTypes";
+import type { SpeciesOption } from "./locationsApi";
 
 const initialForm: LocationFormValues = {
-  name: '',
-  latitude: '',
-  longitude: '',
-  waterType: '',
+  name: "",
+  latitude: "",
+  longitude: "",
+  waterType: "",
   targetSpeciesIds: [],
-  recommendedSeason: '',
-  recommendedTimeOfDay: '',
-  durationMinutes: '',
-  difficulty: 'beginner',
-  recommendedFisherCount: '1',
-  equipmentBait: '',
-  techniqueSteps: '',
+  recommendedSeason: "",
+  recommendedTimeOfDay: "",
+  durationMinutes: "",
+  difficulty: "beginner",
+  recommendedFisherCount: "1",
+  equipmentBait: "",
+  techniqueSteps: "",
   tags: [],
   image: null,
-}
+};
 
 function ImagePreview({ image }: { image: File }) {
-  const element = useRef<HTMLImageElement>(null)
+  const element = useRef<HTMLImageElement>(null);
   useEffect(() => {
-    const url = URL.createObjectURL(image)
-    if (element.current) element.current.src = url
-    return () => URL.revokeObjectURL(url)
-  }, [image])
-  return <Box component="img" ref={element} alt="Pregled izabrane slike lokacije" sx={{ display: 'block', mt: 2, maxWidth: '100%', maxHeight: 240, objectFit: 'contain' }} />
+    const url = URL.createObjectURL(image);
+    if (element.current) element.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [image]);
+  return (
+    <Box
+      component="img"
+      ref={element}
+      alt="Pregled izabrane slike lokacije"
+      sx={{
+        display: "block",
+        mt: 2,
+        maxWidth: "100%",
+        maxHeight: 240,
+        objectFit: "contain",
+      }}
+    />
+  );
 }
 
 export function LocationForm({
@@ -59,50 +78,54 @@ export function LocationForm({
   requireImage = true,
   onCancel,
 }: {
-  onSubmit: (values: LocationFormValues) => Promise<boolean | LocationFormErrors>
-  speciesOptions: SpeciesOption[]
-  submitting?: boolean
-  initialValues?: LocationFormValues
-  existingImageUrl?: string
-  requireImage?: boolean
-  onCancel?: () => void
+  onSubmit: (
+    values: LocationFormValues,
+  ) => Promise<boolean | LocationFormErrors>;
+  speciesOptions: SpeciesOption[];
+  submitting?: boolean;
+  initialValues?: LocationFormValues;
+  existingImageUrl?: string;
+  requireImage?: boolean;
+  onCancel?: () => void;
 }) {
-  const formElement = useRef<HTMLFormElement>(null)
-  const [values, setValues] = useState(() => initialValues ?? initialForm)
-  const [errors, setErrors] = useState<LocationFormErrors>({})
+  const formElement = useRef<HTMLFormElement>(null);
+  const [values, setValues] = useState(() => initialValues ?? initialForm);
+  const [errors, setErrors] = useState<LocationFormErrors>({});
 
   function focusFirstError() {
     requestAnimationFrame(() => {
-      formElement.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
-    })
+      formElement.current
+        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+        ?.focus();
+    });
   }
 
   function update<K extends keyof LocationFormValues>(
     field: K,
     value: LocationFormValues[K],
   ) {
-    setValues((current) => ({ ...current, [field]: value }))
-    setErrors((current) => ({ ...current, [field]: undefined }))
+    setValues((current) => ({ ...current, [field]: value }));
+    setErrors((current) => ({ ...current, [field]: undefined }));
   }
 
   function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
-    update('image', event.target.files?.[0] ?? null)
+    update("image", event.target.files?.[0] ?? null);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const nextErrors = validateLocationForm(values, requireImage)
-    setErrors(nextErrors)
+    event.preventDefault();
+    const nextErrors = validateLocationForm(values, requireImage);
+    setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
-      focusFirstError()
-      return
+      focusFirstError();
+      return;
     }
 
-    const result = await onSubmit(values)
-    if (result === true) setValues(initialValues ?? initialForm)
-    else if (typeof result === 'object') {
-      setErrors(result)
-      focusFirstError()
+    const result = await onSubmit(values);
+    if (result === true) setValues(initialValues ?? initialForm);
+    else if (typeof result === "object") {
+      setErrors(result);
+      focusFirstError();
     }
   }
 
@@ -112,7 +135,13 @@ export function LocationForm({
       noValidate
       onSubmit={handleSubmit}
       ref={formElement}
-      sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1.5, p: { xs: 2, md: 4 } }}
+      sx={{
+        bgcolor: "background.paper",
+        border: "1px solid",
+        borderColor: "divider",
+        borderRadius: 1.5,
+        p: { xs: 2, md: 4 },
+      }}
     >
       <Typography component="h2" gutterBottom variant="h4">
         Predstavi svoju lokaciju
@@ -128,7 +157,7 @@ export function LocationForm({
             error={Boolean(errors.name)}
             helperText={errors.name}
             label="Naziv lokacije"
-            onChange={(event) => update('name', event.target.value)}
+            onChange={(event) => update("name", event.target.value)}
             required
             value={values.name}
           />
@@ -137,59 +166,72 @@ export function LocationForm({
           <TextField
             fullWidth
             error={Boolean(errors.waterType)}
-            helperText={errors.waterType ?? 'Izaberi predlog ili unesi drugi tip vode.'}
+            helperText={
+              errors.waterType ?? "Izaberi predlog ili unesi drugi tip vode."
+            }
             label="Tip vode"
-            onChange={(event) => update('waterType', event.target.value)}
+            onChange={(event) => update("waterType", event.target.value)}
             placeholder="Reka, jezero..."
             required
-            slotProps={{ htmlInput: { list: 'location-water-types' } }}
+            slotProps={{ htmlInput: { list: "location-water-types" } }}
             value={values.waterType}
           />
           <datalist id="location-water-types">
-            {waterTypes.map((value) => <option key={value} value={value} />)}
+            {waterTypes.map((value) => (
+              <option key={value} value={value} />
+            ))}
           </datalist>
         </Grid>
         <Grid size={{ xs: 12, md: 6 }}>
           <TextField
             fullWidth
             error={Boolean(errors.latitude)}
-            helperText={errors.latitude ?? 'Od −90 do 90, npr. 44,812 ili 44.812'}
+            helperText={
+              errors.latitude ?? "Od −90 do 90, npr. 44,812 ili 44.812"
+            }
             label="Geografska širina"
-            onChange={(event) => update('latitude', event.target.value)}
+            onChange={(event) => update("latitude", event.target.value)}
             required
             type="text"
             value={values.latitude}
-            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+            slotProps={{ htmlInput: { inputMode: "decimal" } }}
           />
         </Grid>
         <Grid size={{ xs: 12, md: 6 }}>
           <TextField
             fullWidth
             error={Boolean(errors.longitude)}
-            helperText={errors.longitude ?? 'Od −180 do 180, npr. 20,456 ili 20.456'}
+            helperText={
+              errors.longitude ?? "Od −180 do 180, npr. 20,456 ili 20.456"
+            }
             label="Geografska dužina"
-            onChange={(event) => update('longitude', event.target.value)}
+            onChange={(event) => update("longitude", event.target.value)}
             required
             type="text"
             value={values.longitude}
-            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+            slotProps={{ htmlInput: { inputMode: "decimal" } }}
           />
         </Grid>
         <Grid size={{ xs: 12 }}>
           <Typography color="text.secondary" sx={{ mb: 1 }} variant="body2">
-            Izaberite tačku na mapi ili ručno unesite koordinate. Ručni unos radi i bez učitanih pločica mape.
+            Izaberite tačku na mapi ili ručno unesite koordinate. Ručni unos
+            radi i bez učitanih pločica mape.
           </Typography>
           <LocationPickerMap
             latitude={parseCoordinate(values.latitude)}
             longitude={parseCoordinate(values.longitude)}
             onSelect={(latitude, longitude) => {
-              update('latitude', String(latitude))
-              update('longitude', String(longitude))
+              update("latitude", String(latitude));
+              update("longitude", String(longitude));
             }}
           />
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <FormControl error={Boolean(errors.targetSpeciesIds)} fullWidth required>
+          <FormControl
+            error={Boolean(errors.targetSpeciesIds)}
+            fullWidth
+            required
+          >
             <InputLabel id="target-species-label">Ciljne vrste riba</InputLabel>
             <Select
               label="Ciljne vrste riba"
@@ -198,29 +240,34 @@ export function LocationForm({
               aria-describedby="target-species-helper"
               aria-invalid={Boolean(errors.targetSpeciesIds)}
               onChange={(event) => {
-                const selected = event.target.value
+                const selected = event.target.value;
                 update(
-                  'targetSpeciesIds',
-                  (typeof selected === 'string' ? selected.split(',') : selected).map(Number),
-                )
+                  "targetSpeciesIds",
+                  (typeof selected === "string"
+                    ? selected.split(",")
+                    : selected
+                  ).map(Number),
+                );
               }}
               renderValue={(selected) =>
                 speciesOptions
                   .filter((species) => selected.includes(species.id))
                   .map((species) => species.name)
-                  .join(', ')
+                  .join(", ")
               }
               value={values.targetSpeciesIds}
             >
               {speciesOptions.map((species) => (
                 <MenuItem key={species.id} value={species.id}>
-                  <Checkbox checked={values.targetSpeciesIds.includes(species.id)} />
+                  <Checkbox
+                    checked={values.targetSpeciesIds.includes(species.id)}
+                  />
                   {species.name}
                 </MenuItem>
               ))}
             </Select>
             <FormHelperText id="target-species-helper">
-              {errors.targetSpeciesIds ?? 'Izaberi jednu ili više vrsta.'}
+              {errors.targetSpeciesIds ?? "Izaberi jednu ili više vrsta."}
             </FormHelperText>
           </FormControl>
         </Grid>
@@ -230,13 +277,19 @@ export function LocationForm({
             error={Boolean(errors.recommendedSeason)}
             helperText={errors.recommendedSeason}
             label="Preporučena sezona"
-            onChange={(event) => update('recommendedSeason', event.target.value)}
+            onChange={(event) =>
+              update("recommendedSeason", event.target.value)
+            }
             required
-            slotProps={{ htmlInput: { list: 'location-seasons' } }}
+            slotProps={{ htmlInput: { list: "location-seasons" } }}
             value={values.recommendedSeason}
           />
           <datalist id="location-seasons">
-            {['Proleće', 'Leto', 'Jesen', 'Zima', 'Tokom cele godine'].map((value) => <option key={value} value={value} />)}
+            {["Proleće", "Leto", "Jesen", "Zima", "Tokom cele godine"].map(
+              (value) => (
+                <option key={value} value={value} />
+              ),
+            )}
           </datalist>
         </Grid>
         <Grid size={{ xs: 12, md: 6 }}>
@@ -246,14 +299,18 @@ export function LocationForm({
             helperText={errors.recommendedTimeOfDay}
             label="Preporučeno doba dana"
             onChange={(event) =>
-              update('recommendedTimeOfDay', event.target.value)
+              update("recommendedTimeOfDay", event.target.value)
             }
             required
-            slotProps={{ htmlInput: { list: 'location-times' } }}
+            slotProps={{ htmlInput: { list: "location-times" } }}
             value={values.recommendedTimeOfDay}
           />
           <datalist id="location-times">
-            {['Jutro', 'Podne', 'Veče', 'Noć', 'Tokom celog dana'].map((value) => <option key={value} value={value} />)}
+            {["Jutro", "Podne", "Veče", "Noć", "Tokom celog dana"].map(
+              (value) => (
+                <option key={value} value={value} />
+              ),
+            )}
           </datalist>
         </Grid>
         <Grid size={{ xs: 12, md: 4 }}>
@@ -262,7 +319,7 @@ export function LocationForm({
             error={Boolean(errors.durationMinutes)}
             helperText={errors.durationMinutes}
             label="Trajanje (minuti)"
-            onChange={(event) => update('durationMinutes', event.target.value)}
+            onChange={(event) => update("durationMinutes", event.target.value)}
             required
             type="number"
             value={values.durationMinutes}
@@ -273,7 +330,7 @@ export function LocationForm({
             fullWidth
             label="Težina ribolova"
             onChange={(event) =>
-              update('difficulty', event.target.value as LocationDifficulty)
+              update("difficulty", event.target.value as LocationDifficulty)
             }
             select
             value={values.difficulty}
@@ -292,7 +349,7 @@ export function LocationForm({
             helperText={errors.recommendedFisherCount}
             label="Preporučen broj ribolovaca"
             onChange={(event) =>
-              update('recommendedFisherCount', event.target.value)
+              update("recommendedFisherCount", event.target.value)
             }
             required
             type="number"
@@ -305,7 +362,7 @@ export function LocationForm({
             error={Boolean(errors.equipmentBait)}
             helperText={errors.equipmentBait}
             label="Oprema i mamci"
-            onChange={(event) => update('equipmentBait', event.target.value)}
+            onChange={(event) => update("equipmentBait", event.target.value)}
             multiline
             minRows={2}
             required
@@ -318,7 +375,7 @@ export function LocationForm({
             error={Boolean(errors.techniqueSteps)}
             helperText={errors.techniqueSteps}
             label="Koraci i tehnika ribolova"
-            onChange={(event) => update('techniqueSteps', event.target.value)}
+            onChange={(event) => update("techniqueSteps", event.target.value)}
             multiline
             minRows={3}
             required
@@ -329,7 +386,7 @@ export function LocationForm({
           <Typography sx={{ fontWeight: 600, mb: 0.5 }}>
             Dodatne oznake
           </Typography>
-          <Stack sx={{ flexDirection: 'row', flexWrap: 'wrap', gap: 0.5 }}>
+          <Stack sx={{ flexDirection: "row", flexWrap: "wrap", gap: 0.5 }}>
             {tagOptions.map(({ code, label }) => (
               <FormControlLabel
                 control={
@@ -337,7 +394,7 @@ export function LocationForm({
                     checked={values.tags.includes(code)}
                     onChange={(event) =>
                       update(
-                        'tags',
+                        "tags",
                         event.target.checked
                           ? [...values.tags, code]
                           : values.tags.filter((tag) => tag !== code),
@@ -354,12 +411,12 @@ export function LocationForm({
         </Grid>
         <Grid size={{ xs: 12 }}>
           <Button
-            aria-describedby={errors.image ? 'location-image-error' : undefined}
+            aria-describedby={errors.image ? "location-image-error" : undefined}
             aria-invalid={Boolean(errors.image)}
             component="label"
             variant="outlined"
           >
-            {values.image ? 'Zameni izabranu sliku' : 'Izaberi sliku lokacije'}
+            {values.image ? "Zameni izabranu sliku" : "Izaberi sliku lokacije"}
             <input
               accept="image/jpeg,image/png,image/webp"
               hidden
@@ -369,8 +426,8 @@ export function LocationForm({
             />
           </Button>
           <Typography
-            id={errors.image ? 'location-image-error' : undefined}
-            color={errors.image ? 'error' : 'text.secondary'}
+            id={errors.image ? "location-image-error" : undefined}
+            color={errors.image ? "error" : "text.secondary"}
             sx={{ ml: 1 }}
           >
             {errors.image ??
@@ -380,16 +437,29 @@ export function LocationForm({
                   ? `Slika je obavezna za objavu. JPEG, PNG ili WebP; najviše ${appConfig.images.maxMiB} MiB`
                   : `Opciono: zamenite sliku (JPEG, PNG ili WebP; najviše ${appConfig.images.maxMiB} MiB)`)}
           </Typography>
-          {values.image && !errors.image ? <ImagePreview image={values.image} /> : (
-            !values.image && existingImageUrl ? <Box component="img" src={existingImageUrl} alt="Trenutna slika lokacije" sx={{ display: 'block', mt: 2, maxWidth: '100%', maxHeight: 240, objectFit: 'contain' }} /> : null
-          )}
+          {values.image && !errors.image ? (
+            <ImagePreview image={values.image} />
+          ) : !values.image && existingImageUrl ? (
+            <Box
+              component="img"
+              src={existingImageUrl}
+              alt="Trenutna slika lokacije"
+              sx={{
+                display: "block",
+                mt: 2,
+                maxWidth: "100%",
+                maxHeight: 240,
+                objectFit: "contain",
+              }}
+            />
+          ) : null}
         </Grid>
       </Grid>
       <Stack
         sx={{
-          alignItems: 'center',
-          flexDirection: 'row',
-          justifyContent: 'flex-end',
+          alignItems: "center",
+          flexDirection: "row",
+          justifyContent: "flex-end",
           mt: 3,
         }}
       >
@@ -398,10 +468,19 @@ export function LocationForm({
             Otkaži
           </Button>
         )}
-        <Button disabled={submitting || speciesOptions.length === 0} size="large" type="submit" variant="contained">
-          {submitting ? 'Čuvanje…' : requireImage ? 'Objavi lokaciju' : 'Sačuvaj izmene'}
+        <Button
+          disabled={submitting || speciesOptions.length === 0}
+          size="large"
+          type="submit"
+          variant="contained"
+        >
+          {submitting
+            ? "Čuvanje…"
+            : requireImage
+              ? "Objavi lokaciju"
+              : "Sačuvaj izmene"}
         </Button>
       </Stack>
     </Box>
-  )
+  );
 }

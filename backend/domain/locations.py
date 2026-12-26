@@ -60,7 +60,10 @@ class LocationDetails:
         self._validate_text(errors, "equipment_bait", self.equipment_bait)
         self._validate_text(errors, "technique_steps", self.technique_steps)
 
-        if not isinstance(self.target_species_ids, tuple) or not self.target_species_ids:
+        if (
+            not isinstance(self.target_species_ids, tuple)
+            or not self.target_species_ids
+        ):
             errors["target_species_ids"] = "At least one target species is required."
         elif any(
             isinstance(species_id, bool)
@@ -68,7 +71,9 @@ class LocationDetails:
             or species_id <= 0
             for species_id in self.target_species_ids
         ):
-            errors["target_species_ids"] = "Target species IDs must be positive integers."
+            errors["target_species_ids"] = (
+                "Target species IDs must be positive integers."
+            )
         elif len(set(self.target_species_ids)) != len(self.target_species_ids):
             errors["target_species_ids"] = "Target species IDs must be unique."
 
@@ -106,8 +111,12 @@ class LocationDetails:
             raise LocationValidationError(errors)
 
         # Compare and store coordinates at the database scale after checking the original values.
-        object.__setattr__(self, "latitude", self.latitude.quantize(COORDINATE_PRECISION))
-        object.__setattr__(self, "longitude", self.longitude.quantize(COORDINATE_PRECISION))
+        object.__setattr__(
+            self, "latitude", self.latitude.quantize(COORDINATE_PRECISION)
+        )
+        object.__setattr__(
+            self, "longitude", self.longitude.quantize(COORDINATE_PRECISION)
+        )
 
     @staticmethod
     def _validate_text(
