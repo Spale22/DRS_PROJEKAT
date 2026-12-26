@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { ApiClient } from '../../shared/api/client'
 import { authorKey } from '../authors/authorProfilesApi'
+import { defaultLocationPageSize } from './locationOptions'
 import {
   createComment,
   createLocation,
@@ -16,20 +17,23 @@ import {
 
 export const locationKeys = {
   all: ['locations'] as const,
-  list: (search: string, waterType: string, page: number, list: 'all' | 'favorites' | 'following' | 'popular') =>
-    ['locations', 'list', search, waterType, page, list] as const,
+  list: (search: string, waterType: string, page: number, list: 'all' | 'favorites' | 'following' | 'popular', pageSize = defaultLocationPageSize) =>
+    ['locations', 'list', search, waterType, page, list,
+      ...(pageSize === defaultLocationPageSize || list === 'popular' ? [] : [pageSize])] as const,
   comments: (locationId: string | null) => ['locations', 'comments', locationId] as const,
   species: ['locations', 'species'] as const,
 }
 
-export function useLocations(client: ApiClient, search: string, waterType: string, page: number, enabled: boolean, list: 'all' | 'favorites' | 'following' | 'popular' = 'all', retainSearchResults = false) {
+export function useLocations(client: ApiClient, search: string, waterType: string, page: number, enabled: boolean, list: 'all' | 'favorites' | 'following' | 'popular' = 'all', retainSearchResults = false, pageSize = defaultLocationPageSize) {
+  const queryKey = locationKeys.list(search, waterType, page, list, pageSize)
   return useQuery({
-    queryKey: locationKeys.list(search, waterType, page, list),
-    queryFn: ({ signal }) => fetchLocations(client, search, waterType, page, signal, list),
+    queryKey,
+    queryFn: ({ signal }) => fetchLocations(client, search, waterType, page, signal, list, pageSize),
     enabled,
     placeholderData: retainSearchResults ? (previousData, previousQuery) => {
       const key = previousQuery?.queryKey
-      return key?.[3] === waterType && key[4] === page && key[5] === list ? previousData : undefined
+      return key?.[3] === waterType && key[4] === page && key[5] === list && key[6] === queryKey[6]
+        ? previousData : undefined
     } : undefined,
   })
 }

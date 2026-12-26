@@ -14,7 +14,7 @@ import { AuthNotice } from './features/auth/AuthNavigation'
 import { LoginPage } from './features/auth/LoginPage'
 import { ProtectedRoute } from './features/auth/ProtectedRoute'
 import { HomeContent } from './features/home/HomeContent'
-import { UpcomingFeaturePage } from './features/home/UpcomingFeaturePage'
+import { ForecastPage } from './features/forecast/ForecastPage'
 import { CatchDiaryPage } from './features/catches/CatchDiaryPage'
 import { RegisterPage } from './features/auth/RegisterPage'
 import { ProfilePage } from './features/auth/ProfilePage'
@@ -108,7 +108,7 @@ function AppRoutes() {
     <AuthNotice />
   </>
   if (pathname === '/forecast') return <>
-    <UpcomingFeaturePage feature="forecast" />
+    <ProtectedRoute><ForecastPage key={sessionKey} /></ProtectedRoute>
     <AuthNotice />
   </>
   return <>

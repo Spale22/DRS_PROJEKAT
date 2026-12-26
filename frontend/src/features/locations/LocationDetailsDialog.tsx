@@ -49,6 +49,7 @@ export function LocationDetailsDialog({
   toggleFollow,
   followSubmitting,
   catchesContent,
+  forecastContent,
 }: {
   closeLabel?: string
   selectedLocation: FishingLocation | null
@@ -73,6 +74,7 @@ export function LocationDetailsDialog({
   toggleFollow: (locationId: string) => void
   followSubmitting: boolean
   catchesContent?: ReactNode
+  forecastContent?: ReactNode
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [title, setTitle] = useState('')
@@ -333,6 +335,7 @@ export function LocationDetailsDialog({
                 </aside>
               </Grid>
             </Grid>
+            {forecastContent}
             {catchesContent}
           </DialogContent>
         </>

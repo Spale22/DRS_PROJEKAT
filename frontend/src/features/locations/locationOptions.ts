@@ -1,5 +1,7 @@
 import type { LocationDifficulty, LocationTag } from './locationTypes'
 
+export const defaultLocationPageSize = 20
+
 export const waterTypes = ['Reka', 'Jezero', 'Kanal', 'More'] as const
 
 export const tagOptions: { code: LocationTag; label: string }[] = [

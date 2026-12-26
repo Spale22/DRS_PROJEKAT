@@ -101,7 +101,7 @@ export function HomeContent({ onOpenDetails }: { onOpenDetails: (id: string) => 
             />
           </div>
           <div className="field-cards">
-            <article className="forecast-card" id="prognoza"><div className="mini-label"><Wind size={14} /> USLOVI NA VODI</div><h3>Prognoza</h3><p>Prikaz prognoze je u pripremi.</p></article>
+            <article className="forecast-card" id="prognoza"><div className="mini-label"><Wind size={14} /> USLOVI NA VODI</div><h3>Prognoza</h3><p><Link to="/forecast">Pogledaj prognozu za ribolov</Link></p></article>
             <article className="catch-card"><div className="mini-label"><Fish size={14} /> IZ DNEVNIKA</div><h3>Dnevnik ulova</h3><p>{mayWriteCatches(auth.user?.role) ? <Link to="/catches">Otvori svoj dnevnik ulova</Link> : <Link to="/locations">Pogledaj ulove i rekorde na lokacijama</Link>}</p></article>
           </div>
         </section>

@@ -188,13 +188,13 @@ locations. Older Serbian routes redirect to their English equivalents.
 | `/locations`, `/locations/{id}` | All signed-in users | Search, filter, browse popular locations and open details |
 | `/locations/new` | Authors | Publish a location with a photo |
 | `/catches` | Fishers and authors | Manage personal catches |
+| `/forecast` | All signed-in users | Search locations and inspect weather forecasts and fishing suitability |
 | `/authors/top`, `/authors/{id}` | All signed-in users | Compare ratings and explore an author's locations |
 | `/profile` | All signed-in users | Manage your account and see actions available to your role |
 | `/admin/author-requests`, `/admin/users` | Administrators | Decide requests and manage accounts |
 | `/admin/statistics` | Administrators | View statistics and generate a PDF |
 
-The forecast page at `/forecast` is a placeholder. API paths throughout this
-guide use the `/api/v1` prefix. Protected operations use the
+API paths throughout this guide use the `/api/v1` prefix. Protected operations use the
 [active cookie session](#cookie-sessions-identity-and-authorization).
 
 ## Fishing locations and catches
@@ -206,6 +206,13 @@ view its map, fishing advice, comments, catches and record. Fishers and
 authors can rate other users' locations, save favorites, follow locations
 and post comments with an optional image. Following controls catch
 notifications independently of favorites.
+
+Open **Prognoza** from the navigation or **Pogledaj prognozu za ribolov** on
+the home page to choose a location. The forecast location picker searches and
+paginates the server-side location list with eight locations per page. Large
+screens arrange location choices in four columns; smaller screens use two or
+one column. The same forecast is available inside an open location details
+dialog through **Prikaži prognozu**.
 
 Authors publish locations through `/locations/new` with a required JPEG, PNG
 or WebP image. The [initial seed](#database-initialization) supplies the species
@@ -267,6 +274,38 @@ the heaviest catch, including catches recorded by other people.
 
 The same records contribute to the [public author profile](#public-author-profiles)
 through the location where each fish was caught.
+
+### Fishing forecast
+
+The signed-in forecast page at `/forecast` provides up to five days of weather
+for the selected location. When a day has enough provider data, the page shows
+mean, minimum and maximum temperature, maximum wind speed and direction,
+mean pressure and pressure range. It also shows an overall suitability score
+from 0 to 100, its unfavorable/moderate/favorable category and a fishing
+recommendation. The score is based on a fixed temperature, wind and pressure
+formula; it is an estimate of weather suitability and not a probability of
+catching fish.
+
+The page distinguishes loading and pending results, fresh forecasts, stale
+forecasts with the last available data, and unavailable forecasts. A stale
+forecast remains visibly labeled as stale while a refresh is active. Missing
+weather or incomplete measurements are shown as unavailable rather than filled
+in or invented. The same message and retry behavior is used in location details.
+
+While a forecast is pending or stale with an active refresh, the browser polls
+every 2 to 5 seconds according to the server's retry contract. Automatic
+polling stops after 180 seconds, at a terminal state, or when the forecast
+view is closed or left. Users can manually select **Osveži prognozu** to check the forecast again or **Proveri ponovo** after an expired, unavailable or failed check.
+Manual checks respect the existing server-side caching and job
+deduplication policies.
+
+| Method | Path under `/api/v1` | Purpose |
+|---|---|---|
+| GET | `/locations/{id}/forecast` | Read fresh, stale, pending or unavailable forecast data |
+
+The forecast response uses the selected location's current coordinates and
+SQL weather revision. Redis and background-job state provide caching and
+refresh; provider or infrastructure failures do not fabricate weather values.
 
 ## Public author profiles
 
