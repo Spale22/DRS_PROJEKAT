@@ -11,6 +11,7 @@ import { SiteFooter, SiteHeader } from '../../shared/layout/SiteChrome'
 import { ApiError } from '../../shared/api/client'
 import { theme } from '../../shared/theme/theme'
 import { LocationDetailsDialog } from './LocationDetailsDialog'
+import { LocationCatches } from '../catches/LocationCatches'
 import { LocationExplorer } from './LocationExplorer'
 import { LocationForm } from './LocationForm'
 import {
@@ -346,6 +347,9 @@ export default function LocationsAppContent({ page, active }: Props) {
       <LocationDetailsDialog
         key={selectedLocation?.id ?? 'no-location'}
         addComment={addComment}
+        catchesContent={enabled && selectedLocation
+          ? <LocationCatches key={selectedLocation.id} location={{ id: selectedLocation.id, name: selectedLocation.name }} />
+          : null}
         canInteract={canInteract}
         followSubmitting={followMutation.isPending}
         commentError={commentsQuery.isError ? errorMessage(commentsQuery.error) : null}

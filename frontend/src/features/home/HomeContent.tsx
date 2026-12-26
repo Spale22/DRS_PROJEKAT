@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowDown, Compass, Fish, MapPin, Star, Wind, Waves } from 'lucide-react'
 import { AuthorAction } from '../auth/AuthNavigation'
 import { useAuth } from '../auth/authContext'
+import { mayWriteCatches } from '../catches/catchConfig'
 import { toFishingLocation } from '../locations/locationsApi'
 import { formatCoordinates } from '../locations/locationCoordinates'
 import { useLocations } from '../locations/useLocationsApi'
@@ -72,7 +73,7 @@ export function HomeContent() {
           <div id="community-note"><div className="eyebrow"><span className="eyebrow-line" /> DNEVNIK KRAJ VODE</div><h2>Više od mesta.<br /><em>Trenuci koje nosiš.</em></h2><p>Ulovi, beleške i uslovi sa terena — složeni u jedan pregledan dnevnik.</p></div>
           <div className="field-cards">
             <article className="forecast-card" id="prognoza"><div className="mini-label"><Wind size={14} /> USLOVI NA VODI</div><h3>Prognoza</h3><p>Prikaz prognoze je u pripremi.</p></article>
-            <article className="catch-card"><div className="mini-label"><Fish size={14} /> IZ DNEVNIKA</div><h3>Dnevnik ulova</h3><p>Prikaz ulova je u pripremi.</p></article>
+            <article className="catch-card"><div className="mini-label"><Fish size={14} /> IZ DNEVNIKA</div><h3>Dnevnik ulova</h3><p>{mayWriteCatches(auth.user?.role) ? <Link to="/catches">Otvori svoj dnevnik ulova</Link> : <Link to="/locations">Pogledaj ulove i rekorde na lokacijama</Link>}</p></article>
           </div>
         </section>
       </main>

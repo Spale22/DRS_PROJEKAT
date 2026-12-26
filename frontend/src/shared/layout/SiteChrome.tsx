@@ -3,6 +3,7 @@ import { Waves } from 'lucide-react'
 import { Link, NavLink } from 'react-router-dom'
 import { AuthNavigation } from '../../features/auth/AuthNavigation'
 import { AuthContext } from '../../features/auth/authContext'
+import { mayWriteCatches } from '../../features/catches/catchConfig'
 import './angler.css'
 
 export function SiteHeader({ action }: { action?: ReactNode }) {
@@ -18,7 +19,7 @@ export function SiteHeader({ action }: { action?: ReactNode }) {
           <nav aria-label="Glavna navigacija" className="angler-primary-nav">
             <NavLink to="/" end>Početna</NavLink>
             <NavLink to="/locations" end>Lokacije</NavLink>
-            <NavLink to="/catches" end>Dnevnik ulova (u pripremi)</NavLink>
+            {mayWriteCatches(user?.role) && <NavLink to="/catches" end>Dnevnik ulova</NavLink>}
             <NavLink to="/forecast" end>Prognoza (u pripremi)</NavLink>
             {user && <NavLink to="/authors/top" end>Top autori</NavLink>}
             {user?.role === 'admin' && <NavLink to="/admin/statistics" end>Statistika</NavLink>}

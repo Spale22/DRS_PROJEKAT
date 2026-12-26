@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -44,6 +44,7 @@ export function LocationDetailsDialog({
   canInteract,
   toggleFollow,
   followSubmitting,
+  catchesContent,
 }: {
   selectedLocation: FishingLocation | null
   setSelectedLocation: (location: FishingLocation | null) => void
@@ -66,6 +67,7 @@ export function LocationDetailsDialog({
   canInteract: boolean
   toggleFollow: (locationId: string) => void
   followSubmitting: boolean
+  catchesContent?: ReactNode
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [title, setTitle] = useState('')
@@ -362,6 +364,7 @@ export function LocationDetailsDialog({
                 )}
               </Grid>
             </Grid>
+            {catchesContent}
           </DialogContent>
         </>
       )}
