@@ -16,7 +16,8 @@ function LocationPicker({ onClose, onChoose }: { onClose: () => void; onChoose: 
   const [search, setSearch] = useState('')
   const [page, setPage] = useState<number>(catchConfig.firstPage)
   const deferredSearch = useDeferredValue(search)
-  const locations = useLocations(deferredSearch, '', page, true)
+  const { client } = useAuth()
+  const locations = useLocations(client, deferredSearch, '', page, true)
   return <Dialog open fullWidth maxWidth="sm" aria-labelledby={titleId} onClose={onClose}>
     <DialogTitle id={titleId}>Izaberite lokaciju ulova</DialogTitle>
     <DialogContent><Stack spacing={2} sx={{ pt: 1 }}>
