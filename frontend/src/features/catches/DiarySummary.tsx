@@ -25,7 +25,7 @@ export function DiarySummary({ data, pending = false, failed = false }: {
 
   return (
     <Stack spacing={2} component="aside" aria-label="Sažetak dnevnika">
-      <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3 }, borderRadius: 5, bgcolor: 'var(--card, #fbfaf5)' }}>
+      <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3 }, borderRadius: 5, bgcolor: 'background.paper' }}>
         <Typography component="h2" sx={{
           '&&': { fontFamily: 'var(--serif, Georgia, serif)', fontSize: '1.45rem', lineHeight: 1.3, m: 0, mb: 2 },
         }}>Sažetak dnevnika</Typography>

@@ -23,7 +23,7 @@ export function CatchCard({ item, showLocation = false, imageVersion, actions, h
     <Card component="article" variant="outlined" sx={{
       display: 'flex', alignItems: 'flex-start', gap: { xs: 1.5, sm: 2.5 },
       p: { xs: 1.5, sm: 2.5 }, minWidth: 0, borderRadius: 5,
-      bgcolor: 'var(--card, #fbfaf5)',
+      bgcolor: 'background.paper',
       borderColor: highlight ? 'primary.main' : 'divider',
       transition: 'border-color 160ms ease, box-shadow 160ms ease',
       '&:hover': { borderColor: 'primary.main', boxShadow: 1 },

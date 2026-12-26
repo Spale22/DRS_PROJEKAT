@@ -4,6 +4,7 @@ import {
   TableHead, TableRow, Typography,
 } from '@mui/material'
 import { SiteFooter, SiteHeader } from '../../shared/layout/SiteChrome'
+import { PageHeader } from '../../shared/layout/ContentHeading'
 import { useAuth } from '../auth/authContext'
 import { fetchTopAuthors } from './reportsApi'
 
@@ -20,19 +21,24 @@ export function TopAuthorsPage() {
     <SiteHeader />
     <Container component="main" id="main" maxWidth="md" sx={{ py: { xs: 4, md: 8 } }}>
       <Stack spacing={3}>
-        <Typography component="h1" variant="h4">Najbolje ocenjeni autori</Typography>
+        <PageHeader
+          eyebrow="Iskustva zajednice"
+          title={<>Najbolje ocenjeni <em>autori</em></>}
+          description="Upoznaj autore čije lokacije zajednica najviše ceni."
+        />
         {authors.isPending && <Typography role="status">Učitavanje autora…</Typography>}
         {authors.isError && <Alert severity="error" action={
           <Button color="inherit" onClick={() => void authors.refetch()}>Pokušaj ponovo</Button>
         }>{authors.error.message}</Alert>}
         {authors.isSuccess && (authors.data.length === 0
           ? <Alert severity="info">Još nema ocenjenih autora.</Alert>
-          : <TableContainer sx={{ bgcolor: 'background.paper' }}><Table
+          : <TableContainer sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 4 }}><Table
             aria-label="Najbolje ocenjeni autori"
             sx={{
-              '& .MuiTableCell-root': { borderColor: 'text.secondary', px: { xs: 1, sm: 2 } },
-              '& .MuiTableCell-head': { bgcolor: 'primary.dark', color: 'primary.contrastText' },
+              '& .MuiTableCell-root': { borderColor: 'divider', px: { xs: 1.5, sm: 3 }, py: 2 },
+              '& .MuiTableCell-head': { bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 700 },
               '& th[scope="row"]': { overflowWrap: 'anywhere' },
+              '& .MuiTableBody-root .MuiTableRow-root:hover': { bgcolor: 'action.hover' },
             }}
           >
             <TableHead><TableRow>

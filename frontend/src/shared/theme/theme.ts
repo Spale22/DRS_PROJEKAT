@@ -1,4 +1,3 @@
-import { common } from '@mui/material/colors'
 import { createTheme, darken } from '@mui/material/styles'
 import { colors } from './colors'
 
@@ -13,7 +12,7 @@ export const theme = createTheme({
       main: colors.primary,
       // This shade also meets AA for normal text on both background colors.
       dark: darken(colors.primary, 0.3),
-      contrastText: common.white,
+      contrastText: colors.white,
     },
     secondary: {
       main: colors.accent,
@@ -21,6 +20,7 @@ export const theme = createTheme({
     },
     text: {
       primary: colors.foreground,
+      secondary: colors.muted,
     },
   },
 })
