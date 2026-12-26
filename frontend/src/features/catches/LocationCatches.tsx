@@ -27,6 +27,7 @@ export function LocationCatches({ location }: { location: CatchLocation }) {
       <Typography component="h2" variant="h5">Ulovi na lokaciji</Typography>
       {created && <Alert severity="success" onClose={() => setCreated(false)}>Ulov je sačuvan.</Alert>}
       {mayWriteCatches(user?.role) && <Box><Button variant="contained" disabled={busy}
+        sx={{ borderRadius: 99, px: 2.5, py: 1.1, textTransform: 'none' }}
         onClick={() => { setCreated(false); setAdding(true) }}>Dodaj ulov</Button></Box>}
       <CatchList query={catches} page={page} setPage={setPage} />
       {adding && <CatchEditor location={location} onClose={() => setAdding(false)}
