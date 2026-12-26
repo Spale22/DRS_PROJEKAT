@@ -10,7 +10,6 @@ from test_author_ranking_mysql import add_user
 from test_catch_queries_mysql import catch_data  # noqa: F401
 from test_catches_mysql import TEST_IMAGE
 
-pytestmark = pytest.mark.mysql_only
 BASE = "/api/v1/authors/"
 
 
