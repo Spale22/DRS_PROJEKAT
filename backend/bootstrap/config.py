@@ -128,6 +128,7 @@ class JobSettings:
     reports: QueuePolicy = QueuePolicy(300, 55, 60)
     status_ttl: int = 600
     failure_callback_timeout: int = 3
+    admission_attempts: int = 8
 
     def policy(self, queue: QueueName) -> QueuePolicy:
         return getattr(self, queue.value)

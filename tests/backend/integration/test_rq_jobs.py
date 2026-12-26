@@ -4,10 +4,14 @@ import signal
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
+from threading import Barrier
 from uuid import uuid4
 
 import pytest
+from redis.client import Pipeline
 from rq import Worker
 from rq.exceptions import NoSuchJobError
 from rq.job import Job
@@ -15,18 +19,69 @@ from rq.results import Result
 from rq.serializers import JSONSerializer
 from rq.worker import DequeueStrategy
 
-from backend.bootstrap.config import RedisSettings
+from backend.bootstrap.config import JobSettings, RedisSettings
 from backend.bootstrap.engine_health import dispatcher_is_ready
 from backend.bootstrap.jobs import JOB_HANDLERS, JobHandler
 from backend.bootstrap.redis import build_redis
 from backend.infra.redis.jobs import RqJobQueue, rq_queue
 from backend.infra.redis.keys import redis_key
-from backend.services.job_queue import JobState, QueueName
+from backend.services.job_queue import JobState, QueueFull, QueueName
 from backend.worker.__main__ import build_dispatcher
 
 
 # The deadline includes spawn/import startup, before the handler starts waiting.
 REPORT_CHILD_TIMEOUT = 10
+
+
+@pytest.mark.parametrize("release", ["dequeue", "expiry"])
+def test_atomic_queue_admission(rq_redis, monkeypatch, release):
+    name = QueueName.WEATHER
+    target = rq_queue(name, rq_redis)
+    settings = JobSettings(weather=replace(JobSettings.weather, waiting_limit=1))
+    adapter = RqJobQueue(rq_redis, settings=settings)
+    candidates = [uuid4().hex for _ in range(4)]
+    replacement = uuid4().hex
+    barrier = Barrier(len(candidates), timeout=5)
+    original_llen = Pipeline.llen
+
+    def simultaneous_reads(pipe, key):
+        count = original_llen(pipe, key)
+        if key == target.key and count == 0:
+            barrier.wait()
+        return count
+
+    def submit(job_id):
+        try:
+            return adapter.enqueue(name, 12, 4, job_id=job_id)
+        except QueueFull:
+            return None
+
+    try:
+        # Force every producer to observe the same free slot before any can commit.
+        with monkeypatch.context() as patch:
+            patch.setattr(Pipeline, "llen", simultaneous_reads)
+            with ThreadPoolExecutor(max_workers=len(candidates)) as pool:
+                results = list(pool.map(submit, candidates))
+        winner, = [result for result in results if result is not None]
+        assert target.job_ids == [winner]
+        for job_id in candidates:
+            assert rq_redis.exists(Job.key_for(job_id)) == (job_id == winner)
+
+        if release == "dequeue":
+            assert rq_redis.lpop(target.key) == winner.encode()
+        else:
+            rq_redis.pexpire(Job.key_for(winner), 1)
+            deadline = time.monotonic() + 2
+            while rq_redis.exists(Job.key_for(winner)) and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert not rq_redis.exists(Job.key_for(winner))
+            assert target.count == 1
+        assert submit(replacement) == replacement
+        assert target.job_ids == [replacement]
+    finally:
+        for job_id in [*candidates, replacement]:
+            target.remove(job_id)
+            rq_redis.delete(Job.key_for(job_id))
 
 
 def _probe_job(resources, key, behavior):
