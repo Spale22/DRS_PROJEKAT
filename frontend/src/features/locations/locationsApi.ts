@@ -1,5 +1,6 @@
 import { ApiError, type ApiClient } from '../../shared/api/client'
 import { fetchFishSpecies } from '../../shared/api/catalogs'
+import { defaultLocationPageSize } from './locationOptions'
 import { parseCoordinate, validationMessages } from './locationValidation'
 import type { LocationDifficulty, LocationFormValues, LocationTag } from './locationTypes'
 
@@ -222,12 +223,13 @@ export async function fetchLocations(
   pageNumber: number,
   signal?: AbortSignal,
   list: 'all' | 'favorites' | 'following' | 'popular' = 'all',
+  pageSize = defaultLocationPageSize,
 ): Promise<Page<LocationRecord>> {
   if (list === 'popular') {
     const response = object(await client.request('/api/v1/locations/popular', { signal }))
     return page(response, locationRecord)
   }
-  const params = new URLSearchParams({ page: String(pageNumber), page_size: '20' })
+  const params = new URLSearchParams({ page: String(pageNumber), page_size: String(pageSize) })
   if (search.trim()) params.set('search', search.trim())
   if (waterType) params.set('water_type', waterType)
   const endpoint = list === 'favorites' ? '/api/v1/me/favorites'
