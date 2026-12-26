@@ -11,7 +11,9 @@ import {
 import { ApiClient } from '../../src/shared/api/client'
 
 const { client } = vi.hoisted(() => ({ client: { request: vi.fn() } }))
-beforeEach(() => client.request.mockReset())
+beforeEach(() => {
+  client.request.mockReset()
+})
 
 vi.mock('../../src/features/auth/authContext', () => ({
   useAuth: () => ({ status: 'authenticated', user: { role: 'fisher' }, client }),
