@@ -7,6 +7,7 @@ export const forecastConfig = {
   maxPollMs: 5_000,
   deadlineMs: 180_000,
   scoreMax: 100,
+  scoreDisplayDigits: 1,
   formulaVersion: 1,
   temperatureWeight: 40,
   windWeight: 35,

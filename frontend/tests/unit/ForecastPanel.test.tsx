@@ -12,6 +12,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { ReactNode } from "react";
@@ -20,6 +21,7 @@ import {
   AuthContext,
   type AuthValue,
 } from "../../src/features/auth/authContext";
+import { ForecastBoard } from "../../src/features/forecast/ForecastBoard";
 import { ForecastPage } from "../../src/features/forecast/ForecastPage";
 import { ForecastPanel } from "../../src/features/forecast/ForecastPanel";
 import { LocationForecast } from "../../src/features/forecast/LocationForecast";
@@ -28,6 +30,7 @@ import { ApiClient, ApiError } from "../../src/shared/api/client";
 import { theme } from "../../src/shared/theme/theme";
 import { fisher } from "./authFixtures";
 import {
+  forecastDay,
   freshForecast,
   pendingForecast,
   unavailableForecast,
@@ -292,4 +295,32 @@ it("stops scheduled polling when the forecast view is left", async () => {
   view.unmount();
   await advance(forecastConfig.maxPollMs * 2);
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+
+it.each([
+  [39.96, "unfavorable", "39,9", "Nepovoljno"],
+  [40, "moderate", "40", "Umereno povoljno"],
+  [69.96, "moderate", "69,9", "Umereno povoljno"],
+  [70, "favorable", "70", "Povoljno"],
+] as const)("keeps score %s inside its category in the gauge and daily list", (
+  score, category, displayed, label,
+) => {
+  const data = {
+    ...freshForecast,
+    days: [{
+      ...forecastDay,
+      suitability: { ...forecastDay.suitability!, score, category },
+    }],
+  };
+  show(<ForecastBoard data={data} location={location} />, new ApiClient());
+  expect(screen.getByRole("img", {
+    name: `Ocena povoljnosti ${displayed} od 100`,
+  })).toBeVisible();
+  expect(screen.getByText(`${displayed} / 100 · ${label}`)).toBeVisible();
+  const selectedDay = screen.getByRole("region", {
+  name: "Vremenski uslovi izabranog dana",
+});
+
+expect(within(selectedDay).getByText(label, { exact: true })).toBeVisible();
 });

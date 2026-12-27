@@ -25,6 +25,13 @@ export type ForecastLocation = {
 const serif = "var(--serif, Georgia, serif)";
 const formatNumber = (value: number) =>
   value.toLocaleString(forecastConfig.locale, { maximumFractionDigits: 1 });
+const formatScore = (value: number) => {
+  const scale = 10 ** forecastConfig.scoreDisplayDigits;
+  return (Math.trunc(value * scale) / scale).toLocaleString(
+    forecastConfig.locale,
+    { maximumFractionDigits: forecastConfig.scoreDisplayDigits },
+  );
+};
 const formatDay = (day: string) =>
   new Intl.DateTimeFormat(forecastConfig.locale, {
     weekday: "short",
@@ -122,7 +129,7 @@ function DetailCard({
             >
               <Box
                 role="img"
-                aria-label={`Ocena povoljnosti ${formatNumber(suitability.score)} od 100`}
+                aria-label={`Ocena povoljnosti ${formatScore(suitability.score)} od 100`}
                 sx={{
                   width: 104,
                   height: 104,
@@ -152,7 +159,7 @@ function DetailCard({
                       lineHeight: 1.1,
                     }}
                   >
-                    {formatNumber(suitability.score)}
+                    {formatScore(suitability.score)}
                   </Typography>
                   <Typography
                     variant="caption"
@@ -306,7 +313,7 @@ function DetailCard({
                   variant="body2"
                   sx={{ m: 0, fontWeight: 600 }}
                 >
-                  {formatNumber(value)} / 100
+                  {formatScore(value)} / 100
                 </Typography>
               </Box>
             ))}
@@ -382,7 +389,7 @@ export function ForecastBoard({
           <Typography variant="body2">
             Najviša ocena među dostupnim danima:{" "}
             <strong>
-              {formatDay(best.date)} ({formatNumber(best.suitability.score)} /
+              {formatDay(best.date)} ({formatScore(best.suitability.score)} /
               100)
             </strong>
           </Typography>
@@ -472,7 +479,7 @@ export function ForecastBoard({
                       />
                     </Box>
                     <Typography variant="caption" color="primary.dark">
-                      {formatNumber(assessment.score)} / 100 ·{" "}
+                      {formatScore(assessment.score)} / 100 ·{" "}
                       {suitabilityLabels[assessment.category]}
                     </Typography>
                   </>
