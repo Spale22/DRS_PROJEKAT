@@ -257,6 +257,48 @@ an existing image is retained unless a replacement is uploaded. Comment
 responses include `email_expected` and `email_queued` to distinguish an
 authorless location from a failed notification enqueue.
 
+
+### Generation-based ranking cache
+
+The application uses a generation-based Redis cache for popular locations
+and author rankings. Each ranking has an independent generation, and cached
+entries are addressed using the ranking name and its current generation.
+
+The default cache TTL is 300 seconds, configurable through
+`RANKING_CACHE_TTL`. On a cache hit, the existing serialized ranking is
+reused. On a cache miss, the application reads the ranking from MySQL and
+stores the result in Redis.
+
+Popular locations cache only the ordered location IDs. Location details and
+user-specific interaction data are obtained from SQL for the current user.
+The author ranking caches the top 20 authors. Public author profiles and
+report rankings are read directly from SQL.
+
+Ranking generations are invalidated according to the committed change:
+
+| Change | Popular locations | Top authors |
+| --- | --- | --- |
+| Location creation, update or deletion | Yes | Yes |
+| Location rating | Yes | Yes |
+| Favorite added or removed | Yes | No |
+| Author name or profile image change, author role approval | Yes | Yes |
+| User deletion | Yes | Yes |
+| Catch creation, update or deletion | No | No |
+| Comment creation | No | No |
+
+Catch mutations do not change ranking generations because catches do not
+participate in the current ranking formulas. Catch records and public author
+profile records are calculated from current SQL data.
+
+Invalidation occurs only after a successful database commit. Advancing a
+generation makes previous cache entries inaccessible through the current
+generation, while old entries expire through their existing TTL.
+
+If Redis ranking-cache reads or writes fail, the application falls back
+to SQL. An invalidation failure is logged and does not roll back an already
+committed database change.
+
+
 ### Catch diary and records
 
 Fishers and authors can add a catch from a location or from **Dnevnik ulova**.
@@ -274,6 +316,89 @@ the heaviest catch, including catches recorded by other people.
 
 The same records contribute to the [public author profile](#public-author-profiles)
 through the location where each fish was caught.
+
+
+#### Catch validation, ownership and persistence
+
+All signed-in users can read location catches, catch records and catch
+images. Only fishers and authors can manage their personal catch diaries
+and create, update or delete their own catches. Administrators do not
+receive an implicit ownership bypass.
+
+Catch creation accepts JSON or multipart form data containing a JSON
+`data` field and an optional `image` part.
+
+The required catch fields are:
+
+| Field | Validation |
+| --- | --- |
+| `species_id` | Existing fish species identifier |
+| `caught_on` | Valid date in YYYY-MM-DD format, from 1000-01-01 to 9999-12-31 |
+| `weight_kg` | Positive value from 0.001 to 99999.999 kg, with up to three decimal places |
+| `length_cm` | Positive value from 0.01 to 99999.99 cm, with up to two decimal places |
+
+The location identifier comes from the request path and the owner is
+derived from the authenticated session.
+
+Catch images are optional and support JPEG, PNG and WebP. The existing
+image-processing pipeline validates the actual format, enforces the
+5 MiB upload limit and the 4096 × 4096 pixel dimension limit, and
+stores processed image data in MySQL.
+
+PATCH requests preserve fields and images that are not explicitly changed.
+A replacement image updates the existing image, while `remove_image: true`
+removes it. Replacement and removal cannot be requested simultaneously.
+
+Before processing a replacement image, the service checks the current
+identity and catch ownership. Image processing runs outside the write
+transaction. The identity and ownership checks are repeated under SQL
+locks before the update is committed.
+
+Catch data and its image are persisted within the same unit of work.
+A failed transaction rolls back both changes.
+
+#### Pagination and catch records
+
+Catch lists use server-side pagination with a default page size of 20
+and a maximum of 100. Responses contain `items`, `page`, `page_size`
+and `total`.
+
+The diary and location lists are ordered by catch date descending,
+followed by catch ID descending. Page rows and the total count are
+obtained in a single SQL statement to preserve consistency during
+concurrent insertions and deletions. An out-of-range page returns an
+empty item list with the correct total.
+
+The location record is the catch with the highest weight. If two catches
+have the same weight, the lowest catch ID wins. A location without
+catches returns a null record.
+
+Retained anonymous catches remain eligible for location and author records,
+but cannot be edited or deleted through personal catch ownership controls.
+
+#### Catch notifications and frontend synchronization
+
+After a successful catch creation commit, the backend publishes the
+`catch.created` event containing `location_id` and `catch_id`.
+
+The WebSocket notification adapter resolves the current followers of the
+location and delivers the event to their active connections. A rolled-back
+catch transaction does not publish an event. Delivery is best effort,
+and notification failure does not undo a committed catch.
+
+The React client uses TanStack Query to load personal catches, location
+catches and location records. Successful catch mutations invalidate the
+affected location list, record, personal diary, author queries and
+administrator statistics.
+
+Receiving a `catch.created` notification refreshes the affected location
+catch list and record, together with author queries. WebSocket
+reconnection also invalidates catch and record queries.
+
+The catch editor preserves unsaved form data when a request fails.
+Uncertain mutation results require an explicit list check rather than
+automatically repeating a potentially committed write.
+
 
 ### Fishing forecast
 
@@ -306,6 +431,171 @@ deduplication policies.
 The forecast response uses the selected location's current coordinates and
 SQL weather revision. Redis and background-job state provide caching and
 refresh; provider or infrastructure failures do not fabricate weather values.
+
+
+#### Weather provider and daily aggregation
+
+The weather adapter retrieves hourly weather measurements from the
+Open-Meteo forecast API using the selected location's coordinates.
+
+The adapter requests up to five days of data and uses the location's
+time zone. The hourly measurements include:
+
+- Air temperature at 2 metres.
+- Wind speed and direction at 10 metres.
+- Surface atmospheric pressure.
+
+The adapter validates timestamps, units, measurement ranges and response
+structure. Invalid or incomplete hourly measurements are excluded from
+daily aggregation.
+
+A day must contain at least 75% of its expected hourly samples to produce
+a daily weather assessment. The expected number of hours accounts for
+the location's time zone and daylight-saving transitions.
+
+Daily measurements include mean, minimum and maximum temperature,
+maximum wind speed and its corresponding direction, mean atmospheric
+pressure and pressure range.
+
+The default connection timeout is 2 seconds and the read timeout is
+5 seconds. The provider also enforces a 20-second response budget and
+a bounded response size.
+
+Provider failures are handled explicitly. Missing or invalid weather
+measurements are never replaced with synthetic values.
+
+#### Fishing suitability heuristic
+
+The fishing suitability calculation is a deterministic heuristic
+implemented in `backend/domain/weather.py`.
+
+Formula version 1 combines three weather components:
+
+| Component | Input | Weight |
+| --- | --- | --- |
+| Temperature | Mean daily temperature in degrees Celsius | 40% |
+| Wind | Maximum daily wind speed in km/h | 35% |
+| Pressure stability | Daily pressure range in hPa | 25% |
+
+Let `t` represent mean temperature, `v` maximum wind speed and `p`
+the difference between maximum and minimum atmospheric pressure.
+
+The component scores are calculated as follows:
+
+    T = max(0, 100 - 6 * max(15 - t, 0, t - 25)
+                   - 2 * max(5 - t, 0, t - 35))
+
+    W = max(0, 100 - 10 * max(0, v - 10))
+
+    P = max(0, min(100, 100 * (8 - p) / 5))
+
+The final suitability score is:
+
+    S = min(100, 0.40 * T + 0.35 * W + 0.25 * P)
+
+| Score | Category |
+| --- | --- |
+| 0 ≤ S < 40 | Unfavorable |
+| 40 ≤ S < 70 | Moderate |
+| 70 ≤ S ≤ 100 | Favorable |
+
+The recommendation is based on the category and highlights the weakest
+weather component when applicable.
+
+The frontend displays the server-calculated score, category and component
+scores without recalculating the heuristic. Score formatting truncates
+to one decimal place rather than rounding across category boundaries.
+
+The assessment describes weather suitability for fishing and does not
+represent a guaranteed catch probability.
+
+#### Circuit breaker
+
+The weather provider is protected by a Redis-backed circuit breaker
+with three states:
+
+- CLOSED: weather provider requests are permitted.
+- OPEN: provider requests are rejected temporarily after the configured
+  failure threshold is reached.
+- HALF_OPEN: a recovery probe checks whether the provider has recovered.
+
+By default, three consecutive provider failures open the circuit for
+60 seconds. A successful recovery request resets the breaker to CLOSED.
+A failed recovery probe opens the circuit again.
+
+The weather queue is processed serially, allowing a controlled recovery
+probe. Redis ownership-check failures are treated as infrastructure
+failures rather than provider failures.
+
+#### Forecast cache and background jobs
+
+Weather refreshes run asynchronously through the existing RQ weather
+queue. The provider call and suitability calculation execute in a
+separate child process instead of blocking the HTTP request handler.
+
+Forecast cache entries are scoped by the location identifier and its
+SQL weather revision.
+
+The default configuration is:
+
+| Environment variable | Default | Purpose |
+| --- | --- | --- |
+| `WEATHER_CONNECT_TIMEOUT` | 2 s | Provider connection timeout |
+| `WEATHER_READ_TIMEOUT` | 5 s | Provider read timeout |
+| `WEATHER_FRESH_TTL` | 1800 s | Fresh forecast lifetime |
+| `WEATHER_STALE_TTL` | 172800 s | Last-good forecast lifetime |
+| `WEATHER_JOB_POINTER_TTL` | 600 s | Refresh job pointer lifetime |
+| `WEATHER_LOCK_TTL` | 10 s | Refresh reservation lock lifetime |
+| `WEATHER_RETRY_COOLDOWN` | 30 s | Delay after a failed refresh |
+| `WEATHER_MIN_ENQUEUE_LEASE` | 5 s | Minimum remaining lease before enqueueing |
+| `BREAKER_FAILURE_THRESHOLD` | 3 | Consecutive provider failure threshold |
+| `BREAKER_OPEN_SECONDS` | 60 s | Circuit-open duration |
+
+Fresh forecasts are returned without scheduling another refresh. Expired
+fresh forecasts can use the last-good forecast while a background
+refresh is scheduled.
+
+Redis locks, job pointers and atomic reservation checks prevent ordinary
+concurrent requests from scheduling duplicate active refreshes for the
+same location revision.
+
+Changing a location's coordinates increments its weather revision in
+the same SQL transaction. The worker checks the revision and job
+ownership before and after provider execution.
+
+A missing or superseded reservation causes the outdated job to be skipped.
+An unavailable Redis ownership check produces an explicit job failure.
+Retry cooldown is written atomically only when the failed job still owns
+the current reservation.
+
+Successful results update fresh and last-good cache entries atomically.
+Provider or worker failures do not overwrite the last successful forecast.
+
+The REST response and Redis payload use a shared daily forecast encoder
+to keep weather and suitability fields consistent.
+
+#### Forecast HTTP response states
+
+The forecast endpoint returns the following states:
+
+| State | HTTP status | Meaning |
+| --- | --- | --- |
+| `fresh` | 200 | A valid fresh forecast is available |
+| `stale` | 200 | The last available forecast is returned |
+| `pending` | 202 | A background refresh is active without usable cached data |
+| `unavailable` | 200 | No usable forecast is currently available |
+
+Pending responses include `retry_after_seconds` and the `Retry-After`
+header. Fresh, stale and unavailable responses include the forecast status,
+timestamp, time zone, daily data and refresh state.
+
+A missing location returns 404. Authentication and infrastructure errors
+remain subject to the application's existing API error contract.
+
+The frontend cancels obsolete forecast reads when the selected location
+changes or the view is closed. Automatic polling is bounded by the existing
+180-second deadline. Manual checks respect the server-side cache,
+reservation and cooldown policies.
 
 ## Public author profiles
 
@@ -1121,6 +1411,76 @@ For a browser check, open a ranked author, compare both displayed ratings,
 open the record location and reload its URL. Follow the author link back.
 With disposable data, check an author with no locations and verify that a
 retained location loses its author link after account deletion.
+
+
+### Catch, forecast and ranking cache verification
+
+The catch and forecast features are covered by backend unit tests,
+MySQL integration tests, Redis integration tests and frontend tests.
+
+Backend coverage includes:
+
+- Catch validation, ownership checks and image replacement.
+- Catch creation, update, deletion and transaction rollback.
+- Consistent catch pagination during concurrent MySQL changes.
+- Location and author record calculations and deterministic tie-breaking.
+- Open-Meteo response validation and daily weather aggregation.
+- Fishing suitability formulas and category boundaries.
+- Circuit breaker transitions and recovery behavior.
+- Forecast cache hits, stale fallback and unavailable states.
+- Ranking generation invalidation and SQL fallback.
+- Background job deduplication and weather revision checks.
+- Weather job ownership failures and guarded retry cooldown.
+- Shared REST and Redis forecast serialization.
+
+Relevant MySQL and Redis integration tests include
+`test_catch_api_mysql.py`, `test_catches_mysql.py`,
+`test_catch_queries_mysql.py`, `test_ranking_cache_mysql.py`,
+`test_forecast_api_mysql.py` and `test_weather_dispatch_mysql.py`.
+
+The catch API integration tests exercise authenticated HTTP requests,
+image persistence, ownership checks, rollback and notification delivery
+to current location followers.
+
+Weather dispatcher tests exercise the actual background dispatch path
+with controlled provider responses, Redis state and SQL location revisions.
+
+The database and backend suites require disposable test databases.
+Use the existing test runner instead of executing destructive integration
+tests against the application's populated database.
+
+With frontend dependencies installed, the dedicated frontend checks can
+be run from the repository root:
+
+```sh
+npm --prefix frontend test -- tests/unit/CatchDiary.test.tsx tests/unit/DiarySummary.test.tsx tests/unit/catchesApi.test.ts tests/unit/ForecastLocations.test.tsx tests/unit/ForecastPanel.test.tsx tests/unit/forecastApi.test.ts tests/unit/RealtimeNotifications.test.tsx
+```
+
+Frontend coverage includes catch editing, image replacement and removal,
+uncertain save handling, pagination, forecast location selection,
+server-provided measurements, missing forecast days, stale results,
+score category boundaries, polling cancellation and terminal states.
+
+#### Browser verification
+
+For manual catch verification, sign in as a fisher or author, create a
+catch with an optional image, and verify the personal diary, location
+catch list and record. Edit the catch, replace or remove its image,
+and delete the entry.
+
+For notification verification, use separate browser sessions for a catch
+creator, a follower and a non-follower. Verify delivery to the current
+follower and repeat after changing the follow relationship.
+
+For forecast verification, open the forecast page, select different
+locations and verify real weather measurements, cached results and
+location-specific recommendations. Check direct page reload, mobile
+layout, keyboard navigation, manual refresh and polling cancellation.
+
+The complete deployed forecast and follower-delivery scenarios require
+separate runtime verification. Automated test coverage alone does not
+establish that the live provider and deployed browser workflows have
+been successfully demonstrated.
 
 ### Image and account deletion coverage
 
