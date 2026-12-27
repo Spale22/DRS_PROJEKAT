@@ -115,7 +115,7 @@ def test_seed_command_preserves_dictionary_seed_and_can_be_repeated(user_databas
         REDIS_URL="redis://unused:6379/0",
         ADMIN_EMAIL="Admin@example.test",
         ADMIN_PASSWORD="seed-command-password",
-        DEMO_SEED="false",
+        DEMO_SEED_ENABLED="false",
     )
     root = Path(__file__).resolve().parents[2]
     for _ in range(2):
@@ -142,6 +142,50 @@ def test_seed_command_preserves_dictionary_seed_and_can_be_repeated(user_databas
         assert tags["night_fishing"] == "Noćni ribolov"
 
 
+def test_demo_engine_initialization_is_opt_in_and_idempotent(
+    user_database, monkeypatch
+):
+    from backend.bootstrap.engine import initialize_demo
+
+    for key, value in {
+        "DATABASE_URL": user_database.engine.url.render_as_string(hide_password=False),
+        "APP_ENV": "test",
+        "DEMO_SEED_ENABLED": "false",
+        "ADMIN_EMAIL": "admin@example.test",
+        "ADMIN_PASSWORD": "test-admin-password",
+        "AUTHOR_DEMO_PSWD": "test-author-password",
+        "FISHER_DEMO_PSWD": "test-fisher-password",
+        "DEMO_EMAIL_INBOX": "",
+    }.items():
+        monkeypatch.setenv(key, value)
+
+    monkeypatch.setenv("DEMO_SEED", "true")
+    initialize_demo()
+    with user_database.sessions() as session:
+        assert session.scalar(select(func.count()).select_from(User)) == 0
+
+    monkeypatch.setenv("DEMO_SEED_ENABLED", "true")
+    initialize_demo()
+    with user_database.sessions() as session:
+        first_counts = (
+            session.scalar(select(func.count()).select_from(User)),
+            session.scalar(select(func.count()).select_from(Location)),
+            session.scalar(select(func.count()).select_from(FishSpecies)),
+            session.scalar(select(func.count()).select_from(Tag)),
+        )
+        assert first_counts[0] > 0
+    initialize_demo()
+    with user_database.sessions() as session:
+        second_counts = (
+            session.scalar(select(func.count()).select_from(User)),
+            session.scalar(select(func.count()).select_from(Location)),
+            session.scalar(select(func.count()).select_from(FishSpecies)),
+            session.scalar(select(func.count()).select_from(Tag)),
+        )
+        assert second_counts == first_counts
+        assert session.scalar(select(func.count()).select_from(Tag)) == len(TAGS)
+
+
 def test_demo_seed_reuses_records_and_protects_catalog_links(user_database):
     env = dict(
         os.environ,
@@ -149,7 +193,7 @@ def test_demo_seed_reuses_records_and_protects_catalog_links(user_database):
         ADMIN_EMAIL="admin@example.test",
         ADMIN_PASSWORD="test-admin-password",
         APP_ENV="test",
-        DEMO_SEED="true",
+        DEMO_SEED_ENABLED="true",
         DEMO_EMAIL_INBOX="shared-inbox@example.test",
     )
     env["FISHER_DEMO_PSWD"] = "test-password-fishers"
@@ -260,7 +304,7 @@ def test_demo_collision_rolls_back_without_changing_existing_user(
     for key, value in {
         "DATABASE_URL": user_database.engine.url.render_as_string(hide_password=False),
         "APP_ENV": "test",
-        "DEMO_SEED": "true",
+        "DEMO_SEED_ENABLED": "true",
         "DEMO_EMAIL_INBOX": "",
         "ADMIN_EMAIL": "admin@example.test",
         "ADMIN_PASSWORD": "test-admin-password",

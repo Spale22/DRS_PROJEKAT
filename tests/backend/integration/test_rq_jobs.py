@@ -232,8 +232,7 @@ def test_engine_dispatcher_idle_and_shutdown_with_mysql_child(
         pytest.skip("Set TEST_DATABASE_URL to a disposable MySQL database.")
 
     if stall == "busy":
-        # Shorten the probe and test job together to exercise timeout and recovery.
-        monkeypatch.setattr(engine_health, "RQ_BUSY_HEARTBEAT_LIMIT", 25)
+        # Keep the child deadline short while measuring the deployed 60 s probe limit.
         monkeypatch.setenv("RQ_WEATHER_CHILD_TIMEOUT", "15")
         monkeypatch.setenv("RQ_WEATHER_EXECUTION_TIMEOUT", "18")
     settings = JobSettings.from_env()
@@ -297,8 +296,11 @@ def test_engine_dispatcher_idle_and_shutdown_with_mysql_child(
         os.kill(child_pid, 0)
 
         if stall == "busy":
-            time.sleep(RQ_IDLE_HEARTBEAT_LIMIT + 1)
-            assert adapter.status(job_id) is JobState.STARTED
+            for _ in range(RQ_IDLE_HEARTBEAT_LIMIT + 1):
+                assert adapter.status(job_id) is JobState.STARTED
+                assert dispatcher_is_ready()
+                os.kill(child_pid, 0)
+                time.sleep(1)
             _check_stalled_dispatcher(
                 worker, stall, engine_health.RQ_BUSY_HEARTBEAT_LIMIT, log_path
             )

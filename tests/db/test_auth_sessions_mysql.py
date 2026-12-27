@@ -116,6 +116,66 @@ def login(client, **changes):
     )
 
 
+def test_trusted_proxy_uses_independent_client_budgets_and_ignores_spoofed_forwarding(
+    session_app,
+):
+    _, _, database, _ = session_app
+    redis_url = os.environ["TEST_REDIS_URL"]
+    proxy_app = create_app(
+        Settings(
+            database.engine.url,
+            RedisSettings(redis_url),
+            allowed_origins=(ORIGIN,),
+            auth=AuthSettings(
+                SECRET,
+                trusted_proxy_cidrs=("127.0.0.2/32",),
+            ),
+            websocket=WebSocketSettings(
+                auth_check_interval_seconds=0.05, receive_timeout_seconds=0.05
+            ),
+        )
+    )
+    proxy_app.config["TESTING"] = True
+    proxy_redis = proxy_app.extensions["redis"]
+    client_a_ip = "198.51.100.41"
+    client_b_ip = "198.51.100.42"
+    spoofed_ip = "198.51.100.43"
+    try:
+        proxy_redis.set(redis_key(f"auth:ip:{client_a_ip}"), "30", ex=60)
+        proxy_redis.set(redis_key(f"auth:ip:{spoofed_ip}"), "30", ex=60)
+
+        def forwarded_login(client, peer, forwarded):
+            return client.post(
+                AUTH + "login",
+                headers={
+                    "Origin": ORIGIN,
+                    "X-Forwarded-For": forwarded,
+                },
+                json={"email": "user@example.test", "password": PASSWORD},
+                environ_overrides={"REMOTE_ADDR": peer},
+            )
+
+        trusted_a = proxy_app.test_client()
+        trusted_b = proxy_app.test_client()
+        untrusted = proxy_app.test_client()
+        assert forwarded_login(trusted_a, "127.0.0.2", client_a_ip).status_code == 429
+        assert forwarded_login(trusted_b, "127.0.0.2", client_b_ip).status_code == 200
+        assert forwarded_login(trusted_b, "127.0.0.2", client_b_ip).status_code == 200
+
+        assert forwarded_login(untrusted, "127.0.0.3", client_a_ip).status_code == 200
+        assert forwarded_login(untrusted, "127.0.0.3", spoofed_ip).status_code == 200
+        assert forwarded_login(trusted_a, "127.0.0.2", spoofed_ip).status_code == 429
+
+        assert proxy_redis.get(redis_key(f"auth:ip:{client_a_ip}")) == b"30"
+        assert proxy_redis.get(redis_key(f"auth:ip:{client_b_ip}")) == b"2"
+        assert proxy_redis.get(redis_key("auth:ip:127.0.0.3")) == b"2"
+        assert proxy_redis.get(redis_key(f"auth:ip:{spoofed_ip}")) == b"30"
+    finally:
+        proxy_app.extensions["ws_listener"].stop()
+        proxy_redis.close()
+        proxy_app.extensions["database"].engine.dispose()
+
+
 def refresh_headers(client):
     return {
         "Origin": ORIGIN,

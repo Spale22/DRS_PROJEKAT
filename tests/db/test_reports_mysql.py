@@ -1,5 +1,6 @@
 import multiprocessing
 import os
+import time
 from datetime import date
 
 import pytest
@@ -211,6 +212,82 @@ def test_report_lifecycle_through_the_real_dispatcher(
         dispatcher.close()
         for queue_name, job_id in jobs:
             rq_queue(queue_name, redis).remove(job_id)
+            redis.delete(
+                Job.key_for(job_id), Result.get_key(job_id), redis_key(f"pdf:{job_id}")
+            )
+
+
+def test_report_status_and_pdf_expire_naturally_then_regenerate(
+    session_app, catch_data, monkeypatch
+):
+    app, client, database, redis = session_app
+    monkeypatch.setenv(
+        "DATABASE_URL", database.engine.url.render_as_string(hide_password=False)
+    )
+    monkeypatch.setenv("REDIS_URL", os.environ["TEST_REDIS_URL"])
+    monkeypatch.setenv("REPORT_FONT_PATH", "")
+    requester_id = app.config["TEST_USER_ID"]
+    with database.sessions.begin() as session:
+        session.get(User, int(requester_id)).role = "admin"
+        session.get(User, catch_data["author"]).first_name = "Đorđe"
+    assert login(client).status_code == 200
+
+    dispatcher_processes = []
+    job_ids = []
+
+    def run_dispatcher():
+        process = multiprocessing.get_context("spawn").Process(target=_dispatch)
+        dispatcher_processes.append(process)
+        process.start()
+        process.join(20)
+        assert process.exitcode == 0
+
+    try:
+        first = client.post(BASE + "/reports", headers=access_headers(client))
+        assert first.status_code == 202
+        first_id = first.json["id"]
+        job_ids.append(first_id)
+        first_path = BASE + "/reports/" + first_id
+        assert client.get(first_path).json == {"id": first_id, "status": "queued"}
+        run_dispatcher()
+        assert client.get(first_path).json == {"id": first_id, "status": "finished"}
+        assert client.get(first_path + "/download").status_code == 200
+
+        pdf_key = redis_key(f"pdf:{first_id}")
+        assert redis.exists(Job.key_for(first_id))
+        assert redis.exists(pdf_key)
+        redis.expire(Job.key_for(first_id), 2)
+        redis.expire(pdf_key, 2)
+        deadline = time.monotonic() + 5
+        while (
+            redis.exists(Job.key_for(first_id)) or redis.exists(pdf_key)
+        ) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert not redis.exists(Job.key_for(first_id))
+        assert not redis.exists(pdf_key)
+        assert client.get(first_path).status_code == 404
+        assert client.get(first_path + "/download").status_code == 404
+
+        second = client.post(BASE + "/reports", headers=access_headers(client))
+        assert second.status_code == 202
+        second_id = second.json["id"]
+        job_ids.append(second_id)
+        second_path = BASE + "/reports/" + second_id
+        run_dispatcher()
+        assert client.get(second_path).json == {"id": second_id, "status": "finished"}
+        response = client.get(second_path + "/download")
+        assert response.status_code == 200
+        assert response.mimetype == "application/pdf"
+        assert response.data.startswith(b"%PDF-")
+    finally:
+        for process in dispatcher_processes:
+            if process.pid is not None and process.is_alive():
+                process.kill()
+                process.join(2)
+            process.close()
+        queue = rq_queue(QueueName.REPORTS, redis)
+        for job_id in job_ids:
+            queue.remove(job_id)
             redis.delete(
                 Job.key_for(job_id), Result.get_key(job_id), redis_key(f"pdf:{job_id}")
             )

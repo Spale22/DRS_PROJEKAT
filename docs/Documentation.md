@@ -90,7 +90,7 @@ the derived addresses, service listeners and health checks all use the new
 values.
 
 For automatic demo setup, follow [Demo dataset](#demo-dataset). With
-`DEMO_SEED=false`, initialize or upgrade the database before starting
+`DEMO_SEED_ENABLED=false`, initialize or upgrade the database before starting
 Engine. If Engine is already running, stop it before applying migrations.
 
 ```sh
@@ -113,7 +113,7 @@ Fill in both passwords (8–128 characters) before starting Engine.
 
 ```dotenv
 APP_ENV=development
-DEMO_SEED=true
+DEMO_SEED_ENABLED=true
 DEMO_EMAIL_INBOX=
 AUTHOR_DEMO_PSWD=
 FISHER_DEMO_PSWD=
@@ -1340,7 +1340,7 @@ REDIS_HOST=${DB_HOST}
 
 After the Data host is ready, demo deployments can run just the final
 `up` command below with the [demo settings](#demo-dataset) on Engine.
-With `DEMO_SEED=false`, run the full sequence from the repository root.
+With `DEMO_SEED_ENABLED=false`, run the full sequence from the repository root.
 
 ```sh
 docker compose -f compose.app.yaml stop engine

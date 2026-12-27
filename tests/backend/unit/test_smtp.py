@@ -12,7 +12,7 @@ SMTP_PASSWORD = "example-app-password"
 RECIPIENT = "recipient@example.test"
 DEMO_MAIL = {
     "APP_ENV": "demo",
-    "DEMO_SEED": "true",
+    "DEMO_SEED_ENABLED": "true",
     "DEMO_EMAIL_INBOX": "showcase@example.test",
 }
 
@@ -110,7 +110,7 @@ class SmtpMailSenderTests(unittest.TestCase):
         recipient = "author1@demo.example.test"
         for override in (
             {"APP_ENV": "production"},
-            {"DEMO_SEED": "false"},
+            {"DEMO_SEED_ENABLED": "false"},
             {"DEMO_EMAIL_INBOX": ""},
         ):
             with (

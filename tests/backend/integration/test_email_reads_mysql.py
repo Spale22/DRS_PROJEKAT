@@ -218,7 +218,7 @@ def smtp_server(tmp_path):
             "SMTP_USERNAME": "sender@example.test",
             "SMTP_PASSWORD": "test-password",
             "SMTP_FROM": "sender@example.test",
-            "DEMO_SEED": "false",
+            "DEMO_SEED_ENABLED": "false",
         }
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()

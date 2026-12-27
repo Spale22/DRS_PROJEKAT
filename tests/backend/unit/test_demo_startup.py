@@ -9,11 +9,11 @@ from backend.bootstrap.engine import initialize_demo, main
 
 def test_demo_initializes_in_order_only_when_enabled(monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
-    monkeypatch.setenv("DEMO_SEED", "false")
+    monkeypatch.setenv("DEMO_SEED_ENABLED", "false")
     with patch("backend.bootstrap.engine.subprocess.run") as run:
         initialize_demo()
         run.assert_not_called()
-        monkeypatch.setenv("DEMO_SEED", "true")
+        monkeypatch.setenv("DEMO_SEED_ENABLED", "true")
         initialize_demo()
         assert run.call_args_list == [
             call(
@@ -35,7 +35,7 @@ def test_demo_initializes_in_order_only_when_enabled(monkeypatch):
 @pytest.mark.parametrize("environment", ["production", "staging", ""])
 def test_demo_rejected_before_migration(monkeypatch, environment):
     monkeypatch.setenv("APP_ENV", environment)
-    monkeypatch.setenv("DEMO_SEED", "true")
+    monkeypatch.setenv("DEMO_SEED_ENABLED", "true")
     with patch("backend.bootstrap.engine.subprocess.run") as run:
         with pytest.raises(ValueError, match="APP_ENV"):
             initialize_demo()
@@ -44,7 +44,7 @@ def test_demo_rejected_before_migration(monkeypatch, environment):
 
 def test_failed_migration_stops_engine_before_seeding(monkeypatch):
     monkeypatch.setenv("APP_ENV", "test")
-    monkeypatch.setenv("DEMO_SEED", "true")
+    monkeypatch.setenv("DEMO_SEED_ENABLED", "true")
     monkeypatch.setenv("ENGINE_APP", "app")
     monkeypatch.setenv("WORKER_MODULE", "worker")
     with (

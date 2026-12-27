@@ -10,9 +10,9 @@ DEMO_ENVIRONMENTS = {"development", "test", "demo"}
 
 
 def demo_enabled() -> bool:
-    flag = os.environ.get("DEMO_SEED", "false").strip().lower()
+    flag = os.environ.get("DEMO_SEED_ENABLED", "false").strip().lower()
     if flag not in {"true", "false"}:
-        raise ValueError("DEMO_SEED must be true or false.")
+        raise ValueError("DEMO_SEED_ENABLED must be true or false.")
     if flag == "true" and os.environ.get("APP_ENV") not in DEMO_ENVIRONMENTS:
         raise ValueError("Demo seeding requires APP_ENV=development, test or demo.")
     return flag == "true"

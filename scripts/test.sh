@@ -21,7 +21,7 @@ while IFS='=' read -r name _; do
         unset "$name"
     fi
 done < "$env_file"
-export DEMO_SEED=false
+export DEMO_SEED_ENABLED=false
 unset COMPOSE_PROFILES COMPOSE_ENV_FILES
 export COMPOSE_PROJECT_NAME="$project"
 export COMPOSE_FILE="$PWD/compose.yaml"

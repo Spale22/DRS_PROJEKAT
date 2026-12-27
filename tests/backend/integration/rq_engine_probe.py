@@ -12,7 +12,7 @@ def probe(resources: JobResources, key: str) -> None:
     with resources.database.sessions() as session:
         value = session.scalar(text("SELECT 1"))
     resources.cache.set(key, f"{value}:{os.getpid()}".encode(), ttl_seconds=60)
-    time.sleep(60)
+    time.sleep(120)
 
 
 if __name__ == "__main__":
