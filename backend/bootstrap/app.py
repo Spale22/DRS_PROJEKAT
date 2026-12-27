@@ -31,7 +31,6 @@ from backend.services.author_ranking import AuthorRanking
 from backend.services.ranking_cache import RankingCache
 from backend.services.realtime import FollowerReader
 from backend.services.report_pdf import ReportPdfStore, Reports
-from backend.services.report_statistics import read_catch_statistics
 
 
 def create_app(
@@ -128,7 +127,6 @@ def create_app(
         api.register_blueprint(
             reports_blueprint(
                 SqlAlchemySiteStatistics(database.sessions).read,
-                partial(read_catch_statistics, catches),
                 Reports(
                     job_queue,
                     job_queue.owned_report_status,

@@ -231,6 +231,39 @@ def test_publisher_rejects_extra_fields_and_handles_redis_unavailability():
     assert publisher.publish_event(ROLE_REQUEST_CREATED, {"request_id": "7"}) is False
 
 
+def test_catch_lookup_skips_inactive_connections_and_deduplicates_tabs():
+    manager = Connections(5, queue_size=2)
+    manager.subscribed()
+    followers = Mock(return_value={"42"})
+    listener = RedisEventListener(
+        Mock(), manager, Mock(), WebSocketSettings(), list_follower_ids=followers
+    )
+    event = b'{"type":"catch.created","data":{"location_id":"7","catch_id":"11"}}'
+    listener._dispatch(event)
+    first, second, expired, revoked, pending = (manager.admit() for _ in range(5))
+    expired.authenticate(replace(identity(), user_id="43", expires_at=time() - 1))
+    revoked.authenticate(replace(identity(), user_id="44", session_id="revoked"))
+    manager.revoke("revoked")
+    listener._dispatch(event)
+    followers.assert_not_called()
+
+    first.authenticate(identity("fisher"))
+    second.authenticate(replace(identity("fisher"), session_id="second"))
+    listener._dispatch(event)
+    followers.assert_called_once_with("7", candidate_ids=frozenset({"42"}))
+    assert first.next_message() == second.next_message() == event.decode()
+    assert all(c.next_message() is None for c in (expired, revoked, pending))
+
+    listener._dispatch(b'{"type":"session.revoked","data":{"session_id":"sid"}}')
+    assert first.close_code == AUTH_REQUIRED
+    listener._dispatch(event)
+    assert first.next_message() is None
+    assert second.next_message() == event.decode()
+    second.release()
+    listener._dispatch(event)
+    assert followers.call_count == 2
+
+
 def test_catch_delivery_uses_current_followers_and_isolates_lookup_failure():
     manager = Connections(3, queue_size=3)
     manager.subscribed()
@@ -257,6 +290,6 @@ def test_catch_delivery_uses_current_followers_and_isolates_lookup_failure():
     event["data"]["location_id"] = "18446744073709551616"
     listener._dispatch(json.dumps(event).encode())
     assert followers.call_count == 3
-    followers.assert_called_with("7")
+    followers.assert_called_with("7", candidate_ids=frozenset({"42", "43", "44"}))
     listener._dispatch(b'{"type":"role_request.created","data":{"request_id":"1"}}')
     assert json.loads(admin.next_message())["type"] == ROLE_REQUEST_CREATED

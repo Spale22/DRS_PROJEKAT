@@ -161,8 +161,14 @@ class RedisEventListener:
                 "admin", json.dumps(event, separators=(",", ":"))
             )
         elif event["type"] == CATCH_CREATED and self._list_follower_ids is not None:
+            connected = self._connections.connected_user_ids()
+            if not connected:
+                return
             try:
-                recipients = set(self._list_follower_ids(event["data"]["location_id"]))
+                followers = self._list_follower_ids(
+                    event["data"]["location_id"], candidate_ids=connected
+                )
+                recipients = set(followers)
             except Exception:
                 self._logger.warning("Could not resolve catch notification followers.")
                 return

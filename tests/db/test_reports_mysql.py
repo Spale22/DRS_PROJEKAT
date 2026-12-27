@@ -1,21 +1,27 @@
 import multiprocessing
 import os
+from datetime import date
 
 import pytest
 from rq.job import Job
 from rq.results import Result
 from rq.serializers import JSONSerializer
 from rq.worker import DequeueStrategy
+from sqlalchemy import event
+from sqlalchemy.orm import sessionmaker
 
 from backend.bootstrap.config import RedisSettings
 from backend.bootstrap.redis import build_redis
-from backend.infra.persistence.models import User
+from backend.infra.persistence.models import Catch, FishSpecies, User
+from backend.infra.persistence.report_statistics import SqlAlchemySiteStatistics
 from backend.infra.redis.jobs import rq_queue
 from backend.infra.redis.keys import redis_key
 from backend.services.job_queue import JobState, QueueName, QueueUnavailable
 from backend.services.report_pdf import REPORT_JOB_KIND
+from backend.services.report_statistics import SiteStatistics
 from backend.worker.__main__ import build_dispatcher
 from test_auth_sessions_mysql import access_headers, login, session_app  # noqa: F401
+from test_catch_api_mysql import _make_catch_location
 from test_catch_queries_mysql import catch_data  # noqa: F401
 from test_users import profile
 
@@ -52,6 +58,45 @@ def test_admin_statistics_with_catches_ratings_and_orphans(session_app, catch_da
             "catch_count": 4,
         },
     }
+
+
+@pytest.mark.mysql_only
+def test_statistics_use_one_snapshot_during_first_catch_commit(user_database):
+    with user_database.engine.connect() as reader:
+        assert reader.get_isolation_level() == "READ COMMITTED"
+        statistics = SqlAlchemySiteStatistics(sessionmaker(bind=reader))
+        reads = []
+
+        @event.listens_for(reader, "after_cursor_execute")
+        def commit_after_first_read(conn, cursor, statement, parameters, context, many):
+            if not statement.lstrip().upper().startswith("SELECT"):
+                return
+            reads.append(statement)
+            if len(reads) != 1:
+                return
+            with user_database.sessions.begin() as writer:
+                location = _make_catch_location(writer, "First river")
+                species = FishSpecies(name="Carp")
+                writer.add(species)
+                writer.flush()
+                writer.add(
+                    Catch(
+                        location_id=int(location),
+                        species_id=species.id,
+                        weight_kg=2,
+                        length_cm=30,
+                        caught_on=date(2026, 1, 1),
+                    )
+                )
+
+        assert statistics.read() == SiteStatistics(0, 0, 0, 0, None)
+        assert len(reads) == 1
+        current = statistics.read()
+        assert current.locations == current.total_catches == 1
+        assert current.most_common_species is not None
+        assert current.most_common_species.species_name == "Carp"
+        assert current.most_common_species.catch_count == 1
+        assert len(reads) == 2
 
 
 def test_request_returns_unavailable_if_the_queue_rejects_it(session_app, monkeypatch):

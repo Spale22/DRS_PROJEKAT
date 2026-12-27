@@ -6,12 +6,11 @@ from flask import Blueprint, Response, jsonify
 from backend.api.authentication import get_active_user, require_role
 from backend.services.job_queue import JobState
 from backend.services.report_pdf import Reports
-from backend.services.report_statistics import CatchStatistics, SiteStatistics
+from backend.services.report_statistics import SiteStatistics
 
 
 def reports_blueprint(
     read_site: Callable[[], SiteStatistics],
-    read_catches: Callable[[], CatchStatistics],
     reports: Reports,
 ) -> Blueprint:
     blueprint = Blueprint("reports", __name__, url_prefix="/admin")
@@ -27,7 +26,6 @@ def reports_blueprint(
         site = read_site()
         return jsonify(
             **asdict(site),
-            **asdict(read_catches()),
             total_users=site.authors + site.fishers,
         )
 

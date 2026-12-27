@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from queue import Empty, Full, Queue
 from threading import BoundedSemaphore, Lock
+from time import time
 from typing import Callable, Optional
 
 from backend.services.realtime import (
@@ -79,6 +80,17 @@ class Connections:
 
     def send_to_role(self, role: str, message: str) -> None:
         self._send(message, lambda identity: identity.role == role)
+
+    def connected_user_ids(self) -> frozenset[str]:
+        with self._lock:
+            now = time()
+            return frozenset(
+                connection.identity.user_id
+                for connection in self._connections
+                if connection.close_code is None
+                and connection.identity is not None
+                and connection.identity.expires_at > now
+            )
 
     def send_to_users(self, user_ids: set[str], message: str) -> None:
         self._send(message, lambda identity: identity.user_id in user_ids)

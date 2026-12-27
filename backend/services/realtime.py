@@ -38,8 +38,10 @@ class NotificationConnection(Protocol):
 
 
 class FollowerReader(Protocol):
-    def __call__(self, location_id: str) -> Collection[str]:
-        """Return current follower user IDs for the canonical location ID."""
+    def __call__(
+        self, location_id: str, *, candidate_ids: frozenset[str]
+    ) -> Collection[str]:
+        """Return the candidates currently following the location."""
         ...
 
 

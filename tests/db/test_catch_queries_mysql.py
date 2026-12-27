@@ -240,7 +240,7 @@ def test_records_and_counts_reflect_committed_updates_deletion_and_rollback(
 def test_empty_database_returns_empty_aggregates_and_no_records(user_database):
     queries = SqlAlchemyCatchQueries(user_database.sessions)
     assert SqlAlchemySiteStatistics(user_database.sessions).read() == SiteStatistics(
-        0, 0, 0
+        0, 0, 0, 0, None
     )
     catches = read_catch_statistics(queries)
     assert catches.total_catches == 0

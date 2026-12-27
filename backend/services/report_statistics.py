@@ -23,3 +23,5 @@ class SiteStatistics:
     authors: int
     fishers: int
     locations: int
+    total_catches: int
+    most_common_species: SpeciesCatchCount | None
