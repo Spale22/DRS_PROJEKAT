@@ -12,9 +12,9 @@ from backend.services.catch_queries import (
     CatchRecord,
     LocationCatchCount,
     SpeciesCatchCount,
-    parse_resource_id,
 )
 from backend.services.errors import Unavailable, ValidationError
+from backend.services.resource_ids import parse_resource_id
 
 
 @pytest.fixture

@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 from datetime import datetime
 import logging
-import re
 from typing import Callable, Protocol
 
 from backend.services.authentication import CurrentUser
@@ -17,6 +16,7 @@ from backend.services.errors import (
 )
 from backend.services.profile import ProfileUsers
 from backend.services.ranking_cache import RankingChange
+from backend.services.resource_ids import is_resource_id
 from backend.services.unit_of_work import UnitOfWork
 
 
@@ -97,11 +97,7 @@ class AdminUserService:
 
     def delete(self, actor: CurrentUser, user_id: str, mode: str) -> DeletedUser:
         self._require_admin(actor)
-        if (
-            not isinstance(user_id, str)
-            or re.fullmatch(r"[1-9][0-9]{0,19}", user_id) is None
-            or int(user_id) > 2**64 - 1
-        ):
+        if not is_resource_id(user_id):
             raise NotFound("Korisnik nije pronađen.")
         if mode not in DELETION_MODES:
             raise ValidationError(

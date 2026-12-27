@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from backend.services.cache import Cache, CacheUnavailable
 from backend.services.job_queue import JobQueue, JobState, QueueName, QueueUnavailable
+from backend.services.resource_ids import is_resource_number
 
 _ACTIVE_JOB_STATES = (JobState.QUEUED, JobState.STARTED)
 
@@ -109,7 +110,7 @@ class WeatherForecastWriter(Protocol):
 
 
 def weather_key(location_id: int, revision: int, suffix: str) -> str:
-    if type(location_id) is not int or location_id <= 0:
+    if not is_resource_number(location_id):
         raise ValueError("Location ID must be a positive integer.")
     if type(revision) is not int or revision <= 0:
         raise ValueError("Weather revision must be a positive integer.")

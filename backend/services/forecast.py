@@ -5,9 +5,9 @@ from datetime import datetime, timezone
 from typing import Callable, Protocol
 
 from backend.services.cache import CacheUnavailable
-from backend.services.catch_queries import ResourceId, parse_resource_id
 from backend.services.errors import NotFound, ValidationError
 from backend.services.job_queue import QueueUnavailable
+from backend.services.resource_ids import ResourceId, parse_resource_id
 from backend.services.weather_cache import WeatherCacheSnapshot, WeatherCacheState
 from backend.services.weather_forecast import FishingForecast
 from backend.services.weather_job import WeatherLocationReader

@@ -7,6 +7,7 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiClient, type ApiClient } from "../../shared/api/client";
+import { authorKeys, locationsRoot } from "../../shared/queryKeys";
 import { AuthContext, type AuthState } from "./authContext";
 import type { SessionUser } from "./types";
 
@@ -51,9 +52,9 @@ export function AuthProvider({
         (user.first_name !== old.user.first_name ||
           user.last_name !== old.user.last_name)
       ) {
-        void cache.invalidateQueries({ queryKey: ["author", user.id] });
-        void cache.invalidateQueries({ queryKey: ["authors-top"] });
-        void cache.invalidateQueries({ queryKey: ["locations"] });
+        void cache.invalidateQueries({ queryKey: authorKeys.profile(user.id) });
+        void cache.invalidateQueries({ queryKey: authorKeys.top });
+        void cache.invalidateQueries({ queryKey: locationsRoot });
       }
       const next = {
         status,

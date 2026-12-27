@@ -1,12 +1,15 @@
 import { StrictMode } from "react";
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQuery,
-} from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { appConfig } from "../../src/app/config";
+import { AdminAuthorRequestsPage } from "../../src/features/admin/AdminAuthorRequestsPage";
+import {
+  useLocationCatchPage,
+  useLocationRecord,
+} from "../../src/features/catches/catchQueries";
+import { adminKeys, authorKeys, catchKeys } from "../../src/shared/queryKeys";
 import {
   AuthContext,
   type AuthValue,
@@ -52,33 +55,29 @@ async function tick(ms: number) {
 
 function show(user: SessionUser | null = admin, client = new ApiClient()) {
   const cache = new QueryClient();
-  const loadRequests = vi.fn(async () => ["new request"]);
-  const loadCatches = vi.fn(async () => ["new catch"]);
-  const loadRecord = vi.fn(async () => "new record");
-
-  function RequestList() {
-    useQuery({
-      queryKey: ["admin", "requests", { page: 1 }],
-      queryFn: loadRequests,
-      initialData: ["initial request"],
-      staleTime: Infinity,
-    });
-    return null;
-  }
+  const loadRequests = vi.fn(async () => ({
+    items: [],
+    page: 1,
+    page_size: 10,
+    total: 0,
+  }));
+  const loadCatches = vi.fn(async () => ({
+    items: [],
+    page: 1,
+    page_size: 20,
+    total: 0,
+  }));
+  const loadRecord = vi.fn(async () => ({ record: null }));
+  vi.spyOn(client, "request").mockImplementation(async (path) => {
+    if (path.startsWith("/api/v1/admin/author-requests?")) return loadRequests();
+    if (path.startsWith("/api/v1/locations/7/catches?")) return loadCatches();
+    if (path === "/api/v1/locations/7/catches/record") return loadRecord();
+    throw new Error(`Unexpected request ${path}`);
+  });
 
   function CatchViews() {
-    useQuery({
-      queryKey: ["catches", "7"],
-      queryFn: loadCatches,
-      initialData: [],
-      staleTime: Infinity,
-    });
-    useQuery({
-      queryKey: ["record", "7"],
-      queryFn: loadRecord,
-      initialData: "old record",
-      staleTime: Infinity,
-    });
+    useLocationCatchPage("7", 1);
+    useLocationRecord("7");
     return null;
   }
 
@@ -101,7 +100,11 @@ function show(user: SessionUser | null = admin, client = new ApiClient()) {
       <StrictMode>
         <QueryClientProvider client={cache}>
           <AuthContext.Provider value={auth}>
-            {current?.role === "admin" && <RequestList />}
+            {current?.role === "admin" && (
+              <MemoryRouter>
+                <AdminAuthorRequestsPage />
+              </MemoryRouter>
+            )}
             {current?.role === "fisher" && <CatchViews />}
             <RealtimeNotifications />
           </AuthContext.Provider>
@@ -111,6 +114,10 @@ function show(user: SessionUser | null = admin, client = new ApiClient()) {
   }
 
   const result = render(view(user, 0));
+  // Ignore mount requests, including StrictMode's initial remount.
+  loadRequests.mockClear();
+  loadCatches.mockClear();
+  loadRecord.mockClear();
   return {
     ...result,
     cache,
@@ -122,8 +129,11 @@ function show(user: SessionUser | null = admin, client = new ApiClient()) {
 }
 
 it("uses one same-origin socket and refetches the active admin list on valid role requests", async () => {
-  const { loadRequests } = show();
+  const { loadRequests, cache } = show();
   await tick(0);
+  expect(
+    cache.getQueryState([...adminKeys.requests, admin.id, 0, "pending", 1])?.status,
+  ).toBe("success");
   expect(TestSocket.sockets).toHaveLength(1);
   const [socket] = TestSocket.sockets;
   expect(new URL(socket.url).host).toBe(window.location.host);
@@ -136,6 +146,12 @@ it("uses one same-origin socket and refetches the active admin list on valid rol
       data: JSON.stringify({
         type: "role_request.created",
         data: { request_id: 42 },
+      }),
+    });
+    socket.onmessage?.({
+      data: JSON.stringify({
+        type: "role_request.created",
+        data: { request_id: "18446744073709551616" },
       }),
     });
     socket.onmessage?.({ data: JSON.stringify({ type: "session.revoked" }) });
@@ -212,7 +228,7 @@ it("stops after a rejected refresh instead of retrying the socket", async () => 
 
 it("uses the same socket for catch notifications and cleans up on logout", async () => {
   const { changeSession, cache, loadCatches, loadRecord } = show(fisher);
-  cache.setQueryData(["author", "19"], { largest_catch: null });
+  cache.setQueryData(authorKeys.profile("19"), { largest_catch: null });
   await tick(0);
   expect(TestSocket.sockets).toHaveLength(1);
   const [socket] = TestSocket.sockets;
@@ -232,7 +248,7 @@ it("uses the same socket for catch notifications and cleans up on logout", async
   });
   expect(loadCatches).not.toHaveBeenCalled();
   expect(loadRecord).not.toHaveBeenCalled();
-  expect(cache.getQueryState(["author", "19"])?.isInvalidated).toBe(true);
+  expect(cache.getQueryState(authorKeys.profile("19"))?.isInvalidated).toBe(true);
   expect(
     screen.queryByText("Novi zahtev za ulogu autora."),
   ).not.toBeInTheDocument();
@@ -252,6 +268,35 @@ it("uses the same socket for catch notifications and cleans up on logout", async
   expect(socket.onmessage).toBeNull();
   await tick(60000);
   expect(TestSocket.sockets).toHaveLength(1);
+});
+
+it("ignores overflow IDs and refreshes all catch views on reconnect", async () => {
+  const { cache, loadCatches, loadRecord } = show(fisher);
+  await tick(0);
+  const [socket] = TestSocket.sockets;
+  const other = [...catchKeys.location("8"), 0, "page", 1];
+  cache.setQueryData(other, {});
+  cache.setQueryData(authorKeys.profile("19"), {});
+  await act(async () => {
+    for (const data of [
+      { location_id: "18446744073709551616", catch_id: "1" },
+      { location_id: "7", catch_id: "18446744073709551616" },
+    ]) {
+      socket.onmessage?.({ data: JSON.stringify({ type: "catch.created", data }) });
+    }
+  });
+  expect(cache.getQueryState(authorKeys.profile("19"))?.isInvalidated).toBe(false);
+  expect(loadCatches).not.toHaveBeenCalled();
+  expect(loadRecord).not.toHaveBeenCalled();
+
+  socket.onclose?.({ code: 1013 });
+  await tick(reconnectMinMs);
+  await act(async () => {
+    TestSocket.sockets[1].onopen?.();
+  });
+  expect(loadCatches).toHaveBeenCalledTimes(1);
+  expect(loadRecord).toHaveBeenCalledTimes(1);
+  expect(cache.getQueryState(other)?.isInvalidated).toBe(true);
 });
 
 it("never opens another socket after unmount, including during refresh", async () => {

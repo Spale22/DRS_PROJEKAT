@@ -10,6 +10,7 @@ from redis.exceptions import RedisError
 from backend.infra.redis.keys import redis_key
 from backend.services.authentication import SessionRecord
 from backend.services.errors import Unavailable
+from backend.services.resource_ids import is_resource_id
 
 
 _UNAVAILABLE = "Autentifikacija trenutno nije dostupna. Pokušajte ponovo kasnije."
@@ -42,8 +43,7 @@ class RedisSessionStore:
             if (
                 not isinstance(data, dict)
                 or data.keys() != {"user_id", "auth_version", "expires_at"}
-                or not isinstance(data["user_id"], str)
-                or not data["user_id"].isdigit()
+                or not is_resource_id(data["user_id"])
                 or type(data["auth_version"]) is not int
                 or data["auth_version"] < 1
                 or type(data["expires_at"]) is not int

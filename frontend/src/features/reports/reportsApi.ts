@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ApiError, type ApiClient } from "../../shared/api/client";
+import { resourceId as id } from "../../shared/api/resourceId";
 
-const id = z.string().regex(/^[1-9][0-9]{0,19}$/);
 const count = z.number().int().nonnegative();
 const rankedAuthors = z.object({
   items: z.array(

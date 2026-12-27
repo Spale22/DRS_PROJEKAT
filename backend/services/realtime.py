@@ -1,8 +1,7 @@
-import re
 from dataclasses import dataclass, field
 from typing import Collection, Mapping, Optional, Protocol
 
-from backend.services.catch_queries import MAX_RESOURCE_ID
+from backend.services.resource_ids import is_resource_id
 
 
 ROLE_REQUEST_CREATED = "role_request.created"
@@ -49,17 +48,10 @@ def event_payload(event_type: str, data: Mapping[str, str]) -> dict:
     """Validate the server event and build its JSON envelope."""
     if event_type == ROLE_REQUEST_CREATED and data.keys() == {"request_id"}:
         request_id = data["request_id"]
-        if isinstance(request_id, str) and re.fullmatch(
-            r"[1-9][0-9]{0,19}", request_id
-        ):
+        if is_resource_id(request_id):
             return {"type": event_type, "data": {"request_id": request_id}}
     if event_type == CATCH_CREATED and data.keys() == {"location_id", "catch_id"}:
-        if all(
-            isinstance(value, str)
-            and re.fullmatch(r"[1-9][0-9]{0,19}", value)
-            and int(value) <= MAX_RESOURCE_ID
-            for value in data.values()
-        ):
+        if all(is_resource_id(value) for value in data.values()):
             return {"type": event_type, "data": dict(data)}
     if event_type == SESSION_REVOKED and data.keys() == {"session_id"}:
         session_id = data["session_id"]

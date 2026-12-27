@@ -8,6 +8,7 @@ import {
   Typography,
 } from "@mui/material";
 import { SiteFooter, SiteHeader } from "../../shared/layout/SiteChrome";
+import { adminKeys } from "../../shared/queryKeys";
 import { useAuth } from "../auth/authContext";
 import { PdfReportControls } from "./PdfReportControls";
 import { fetchStatistics } from "./reportsApi";
@@ -15,7 +16,7 @@ import { fetchStatistics } from "./reportsApi";
 export function AdminStatisticsPage() {
   const { client } = useAuth();
   const statistics = useQuery({
-    queryKey: ["admin", "statistics"],
+    queryKey: adminKeys.statistics,
     queryFn: ({ signal }) => fetchStatistics(client, signal),
   });
   const data = statistics.data;

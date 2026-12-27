@@ -17,11 +17,10 @@ from backend.infra.persistence.models import (
 from backend.services.catch_queries import (
     CatchRecord,
     LocationCatchCount,
-    ResourceId,
     SpeciesCatchCount,
-    parse_resource_id,
 )
 from backend.services.errors import Unavailable
+from backend.services.resource_ids import ResourceId, parse_resource_id
 
 
 def _catch_projection():

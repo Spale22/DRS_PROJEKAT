@@ -19,16 +19,13 @@ import {
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { locationPath } from "../../app/pageRoutes";
 import { ApiError } from "../../shared/api/client";
+import { authorKeys } from "../../shared/queryKeys";
 import { SiteFooter, SiteHeader } from "../../shared/layout/SiteChrome";
 import { useAuth } from "../auth/authContext";
 import { catchConfig } from "../catches/catchConfig";
 import { LocationArtwork } from "../locations/LocationArtwork";
 import LocationsAppContent from "../locations/LocationsAppContent";
-import {
-  authorKey,
-  fetchAuthorProfile,
-  type AuthorProfile,
-} from "./authorProfilesApi";
+import { fetchAuthorProfile, type AuthorProfile } from "./authorProfilesApi";
 import { ratingFormat } from "./authorRating";
 
 function AuthorSummary({ author }: { author: AuthorProfile }) {
@@ -296,7 +293,7 @@ export function AuthorProfilePage({ authorId }: { authorId: string }) {
   const requested = Number(params.get("page"));
   const page = Number.isSafeInteger(requested) && requested > 0 ? requested : 1;
   const profile = useQuery({
-    queryKey: authorKey(authorId, page),
+    queryKey: authorKeys.profile(authorId, page),
     queryFn: ({ signal }) => fetchAuthorProfile(client, authorId, page, signal),
     retry: false,
   });

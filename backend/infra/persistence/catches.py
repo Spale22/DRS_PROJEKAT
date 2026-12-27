@@ -18,11 +18,12 @@ from backend.infra.persistence.profile import SqlAlchemyProfileUsers
 from backend.infra.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from backend.services.catches import CatchPage
 from backend.services.errors import Conflict, NotFound, Unavailable, ValidationError
+from backend.services.resource_ids import is_resource_number
 
 
 def delete_user_catches(session: Session, user_id: int) -> None:
     """Delete a user's catches using the caller's transaction."""
-    if type(user_id) is not int or user_id <= 0:
+    if not is_resource_number(user_id):
         raise ValueError("User ID must be a positive integer.")
     session.execute(delete(Catch).where(Catch.user_id == user_id))
 

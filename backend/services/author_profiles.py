@@ -4,9 +4,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Callable, Optional
 
-from backend.services.catch_queries import CatchRecord, parse_resource_id
+from backend.services.catch_queries import CatchRecord
 from backend.services.errors import NotFound
 from backend.services.locations import DEFAULT_PAGE_SIZE, LocationService
+from backend.services.resource_ids import parse_resource_id
 
 
 @dataclass(frozen=True)

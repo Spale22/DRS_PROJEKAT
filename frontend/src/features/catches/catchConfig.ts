@@ -4,7 +4,6 @@ import type { Role } from "../auth/types";
 export const catchConfig = {
   pageSize: 20,
   firstPage: 1,
-  maxId: 18446744073709551615n,
   minDate: "1000-01-01",
   maxDate: "9999-12-31",
   measurementTextLimit: 32,

@@ -18,6 +18,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { locationPath } from "../../app/pageRoutes";
 import { SiteFooter, SiteHeader } from "../../shared/layout/SiteChrome";
 import { ApiError } from "../../shared/api/client";
+import { authorKeys } from "../../shared/queryKeys";
 import { fetchAuthorProfile } from "../authors/authorProfilesApi";
 import { ratingFormat } from "../authors/authorRating";
 import { catchConfig } from "../catches/catchConfig";
@@ -76,7 +77,7 @@ const hintSx = {
 function AuthorStatistics({ id }: { id: string }) {
   const { client, sessionKey } = useAuth();
   const author = useQuery({
-    queryKey: ["author", id, "profile-summary", sessionKey],
+    queryKey: authorKeys.summary(id, sessionKey),
     queryFn: ({ signal }) => fetchAuthorProfile(client, id, 1, signal),
     retry: false,
   });

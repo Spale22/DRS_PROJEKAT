@@ -19,6 +19,7 @@ import {
 
 type Selection = { job: ReportJob; deadline: number; expired?: boolean };
 const { pollIntervalMs, pollDeadlineMs } = appConfig.reports;
+const reportKey = (jobId: string | undefined) => ["report", jobId] as const;
 
 function isMissing(error: unknown) {
   return error instanceof ApiError && error.status === 404;
@@ -55,7 +56,7 @@ export function PdfReportControls() {
   const jobId = selection?.job.id;
   const deadline = selection?.deadline;
   const status = useQuery({
-    queryKey: ["report", jobId],
+    queryKey: reportKey(jobId),
     queryFn: ({ signal }) => fetchReportStatus(client, jobId!, signal),
     initialData: selection?.job,
     enabled: jobId !== undefined && !selection?.expired,
@@ -84,7 +85,7 @@ export function PdfReportControls() {
     if (!jobId || deadline === undefined || !pending) return;
     const timer = window.setTimeout(
       () => {
-        void cache.cancelQueries({ queryKey: ["report", jobId], exact: true });
+        void cache.cancelQueries({ queryKey: reportKey(jobId), exact: true });
         setPausedJob(jobId);
       },
       Math.max(0, deadline - Date.now()),

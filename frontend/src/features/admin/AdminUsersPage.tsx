@@ -39,6 +39,7 @@ import {
 import { z } from "zod";
 import { SiteFooter, SiteHeader } from "../../shared/layout/SiteChrome";
 import { ApiError } from "../../shared/api/client";
+import { adminKeys, authorKeys, locationsRoot } from "../../shared/queryKeys";
 import { useAuth } from "../auth/authContext";
 import {
   adminUsersPageSize,
@@ -253,7 +254,7 @@ function AdminUsers() {
   const [notice, setNotice] = useState("");
   const running = useRef(false);
   const operation = useRef<AbortController | null>(null);
-  const scope = ["admin", "users", user?.id, sessionKey];
+  const scope = [...adminKeys.users, user?.id, sessionKey];
   const users = useQuery({
     queryKey: [...scope, role, page],
     retry: false,
@@ -271,11 +272,11 @@ function AdminUsers() {
   async function invalidateRelated() {
     await Promise.all(
       [
-        ["admin", "requests"],
-        ["admin", "statistics"],
-        ["authors-top"],
-        ["author"],
-        ["locations"],
+        adminKeys.requests,
+        adminKeys.statistics,
+        authorKeys.top,
+        authorKeys.all,
+        locationsRoot,
       ].map((queryKey) => cache.invalidateQueries({ queryKey })),
     );
   }

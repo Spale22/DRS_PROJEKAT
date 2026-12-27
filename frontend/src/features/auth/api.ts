@@ -1,3 +1,4 @@
+import { isResourceId } from "../../shared/api/resourceId";
 import type { RegisteredUser, RegistrationRequest } from "./types";
 
 export class RegistrationError extends Error {
@@ -52,7 +53,7 @@ export async function registerUser(
   }
   if (
     response.status !== 201 ||
-    typeof body?.id !== "string" ||
+    !isResourceId(body?.id) ||
     typeof body?.email !== "string" ||
     body?.role !== "fisher"
   ) {

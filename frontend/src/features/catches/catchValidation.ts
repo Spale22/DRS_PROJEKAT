@@ -1,14 +1,7 @@
 import { z } from "zod";
 import type { FieldErrors, Resolver } from "react-hook-form";
+import { isResourceId } from "../../shared/api/resourceId";
 import { catchConfig } from "./catchConfig";
-
-export const catchId = z
-  .string()
-  .regex(/^[1-9][0-9]{0,19}$/)
-  .refine(
-    (value) =>
-      /^[1-9][0-9]{0,19}$/.test(value) && BigInt(value) <= catchConfig.maxId,
-  );
 
 export function validCatchDate(value: string) {
   if (
@@ -38,12 +31,7 @@ function measurement(max: number, digits: number, message: string) {
 }
 
 export const catchFormSchema = z.object({
-  species_id: z
-    .string()
-    .refine(
-      (value) => catchId.safeParse(value).success,
-      "Izaberite vrstu ribe.",
-    ),
+  species_id: z.string().refine(isResourceId, "Izaberite vrstu ribe."),
   weight_kg: measurement(
     catchConfig.weight.max,
     catchConfig.weight.digits,

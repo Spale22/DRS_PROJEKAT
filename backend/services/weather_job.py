@@ -7,6 +7,7 @@ from typing import Callable, Optional, Protocol
 
 from backend.services.cache import CacheUnavailable
 from backend.services.errors import Unavailable
+from backend.services.resource_ids import is_resource_number
 from backend.services.weather_cache import WeatherCacheService
 from backend.services.weather_forecast import FishingForecastService
 from backend.services.weather_serialization import forecast_for_now, serialize_forecast
@@ -39,7 +40,7 @@ def _utc_now() -> datetime:
 
 
 def _validate_job(location_id: int, revision: int, job_id: str) -> None:
-    if type(location_id) is not int or location_id <= 0:
+    if not is_resource_number(location_id):
         raise ValueError("Location ID must be a positive integer.")
     if type(revision) is not int or revision <= 0:
         raise ValueError("Weather revision must be a positive integer.")

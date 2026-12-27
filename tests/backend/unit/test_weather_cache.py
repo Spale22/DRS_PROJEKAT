@@ -585,7 +585,9 @@ def test_revision_and_location_keys_are_independent(weather):
     assert not weather.service.is_current_job(1, 2, "job-2")
 
 
-@pytest.mark.parametrize("location_id, revision", [(0, 1), (1, 0), (True, 1), (1, -1)])
+@pytest.mark.parametrize(
+    "location_id, revision", [(0, 1), (1, 0), (True, 1), (1, -1), (2**64, 1)]
+)
 def test_rejects_invalid_location_or_revision(location_id, revision):
     with pytest.raises(ValueError):
         weather_key(location_id, revision, "fresh")

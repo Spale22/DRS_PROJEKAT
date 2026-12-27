@@ -14,6 +14,7 @@ import {
   Typography,
 } from "@mui/material";
 import { SiteFooter, SiteHeader } from "../../shared/layout/SiteChrome";
+import { authorKeys } from "../../shared/queryKeys";
 import { PageHeader } from "../../shared/layout/ContentHeading";
 import { useAuth } from "../auth/authContext";
 import { fetchTopAuthors } from "./reportsApi";
@@ -21,7 +22,7 @@ import { fetchTopAuthors } from "./reportsApi";
 export function TopAuthorsPage() {
   const { client } = useAuth();
   const authors = useQuery({
-    queryKey: ["authors-top"],
+    queryKey: authorKeys.top,
     queryFn: ({ signal }) => fetchTopAuthors(client, signal),
   });
 

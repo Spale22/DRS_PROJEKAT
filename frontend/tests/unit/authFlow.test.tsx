@@ -25,6 +25,12 @@ import {
   loginSchema,
 } from "../../src/features/auth/loginSchema";
 import { ApiClient } from "../../src/shared/api/client";
+import {
+  adminKeys,
+  authorKeys,
+  catchKeys,
+  locationsRoot,
+} from "../../src/shared/queryKeys";
 import { theme } from "../../src/shared/theme/theme";
 import {
   author,
@@ -300,7 +306,8 @@ describe("frontend session and guards", () => {
     );
     const { cache } = show(<Status />);
     await screen.findByText(`authenticated:${fisher.email}`);
-    cache.setQueryData(["private"], "previous account");
+    cache.setQueryData([...catchKeys.mine, fisher.id, 1, 1], "previous account");
+    cache.setQueryData([...locationsRoot, "detail", "7"], { is_favorite: true });
     fireEvent(window, new Event("focus"));
     expect(screen.getByTestId("status")).toHaveTextContent(
       `authenticated:${fisher.email}`,
@@ -310,6 +317,32 @@ describe("frontend session and guards", () => {
       await screen.findByText(`authenticated:${other.email}`),
     ).toBeVisible();
     expect(cache.getQueryCache().getAll()).toHaveLength(0);
+  });
+
+  it("refreshes the renamed author's pages, rankings and locations only", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn()
+        .mockResolvedValueOnce(reply(200, { user: author }))
+        .mockResolvedValueOnce(reply(200, { user: { ...author, first_name: "Ana" } })),
+    );
+    const { cache } = show(<Status />);
+    await screen.findByText(`authenticated:${author.email}`);
+    const affected = [
+      authorKeys.profile(author.id, 2),
+      authorKeys.summary(author.id, 1),
+      authorKeys.top,
+      [...locationsRoot, "detail", "8"],
+    ];
+    const unaffected = [authorKeys.profile(other.id), adminKeys.statistics];
+    for (const key of [...affected, ...unaffected]) cache.setQueryData(key, {});
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => {
+      for (const key of affected)
+        expect(cache.getQueryState(key)?.isInvalidated).toBe(true);
+    });
+    for (const key of unaffected)
+      expect(cache.getQueryState(key)?.isInvalidated).toBe(false);
   });
 
   it("does not reset unsaved UI state or cache when focus returns to the same identity", async () => {

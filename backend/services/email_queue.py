@@ -3,6 +3,7 @@ from typing import Optional
 
 from backend.services.job_queue import JobQueue, QueueName, QueueUnavailable
 from backend.services.mail import EmailKind
+from backend.services.resource_ids import is_resource_number
 from backend.services.unit_of_work import UnitOfWork
 
 
@@ -24,7 +25,7 @@ def enqueue_email(queue: JobQueue, kind: EmailKind, resource_id: int) -> Optiona
 
 
 def _validated_kind(kind: EmailKind, resource_id: int) -> str:
-    if type(resource_id) is not int or resource_id <= 0:
+    if not is_resource_number(resource_id):
         raise ValueError("Email notification requires a positive resource ID.")
     return EmailKind(kind).value
 

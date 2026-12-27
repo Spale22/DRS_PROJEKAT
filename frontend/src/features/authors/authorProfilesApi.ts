@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { ApiError, type ApiClient } from "../../shared/api/client";
+import { resourceId as id } from "../../shared/api/resourceId";
 import { catchConfig } from "../catches/catchConfig";
-import { catchId as id, validCatchDate } from "../catches/catchValidation";
+import { validCatchDate } from "../catches/catchValidation";
 
 const location = z
   .strictObject({
@@ -53,11 +54,6 @@ const profile = z
   );
 
 export type AuthorProfile = z.infer<typeof profile>;
-
-export const authorKey = (authorId: string, page = 1) =>
-  page === 1
-    ? (["author", authorId] as const)
-    : (["author", authorId, page] as const);
 
 export async function fetchAuthorProfile(
   client: ApiClient,

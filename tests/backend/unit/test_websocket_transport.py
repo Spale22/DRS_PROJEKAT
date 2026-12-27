@@ -20,6 +20,7 @@ from backend.services.realtime import (
     ROLE_REQUEST_CREATED,
     TRY_AGAIN,
     WebSocketIdentity,
+    event_payload,
 )
 
 
@@ -217,6 +218,25 @@ def test_client_messages_cannot_choose_recipients(route):
     connect()
     ws.close.assert_any_call(reason=1008)
     ws.send.assert_not_called()
+
+
+@pytest.mark.parametrize("value", [1, "0", "01", "+1", "-1", "1.0", "１２", str(2**64)])
+def test_notification_ids_must_be_canonical_unsigned_strings(value):
+    with pytest.raises(ValueError):
+        event_payload(ROLE_REQUEST_CREATED, {"request_id": value})
+    for field in ("location_id", "catch_id"):
+        data = {"location_id": "7", "catch_id": "11", field: value}
+        with pytest.raises(ValueError):
+            event_payload("catch.created", data)
+
+
+def test_notifications_preserve_the_largest_unsigned_id():
+    maximum = str(2**64 - 1)
+    for kind, data in (
+        (ROLE_REQUEST_CREATED, {"request_id": maximum}),
+        ("catch.created", {"location_id": maximum, "catch_id": maximum}),
+    ):
+        assert event_payload(kind, data) == {"type": kind, "data": data}
 
 
 def test_publisher_rejects_extra_fields_and_handles_redis_unavailability():

@@ -8,6 +8,7 @@ from marshmallow import Schema, fields
 from backend.api.authentication import get_active_user, require_role
 from backend.api.author_requests import request_json
 from backend.services.errors import NotFound, ValidationError
+from backend.services.resource_ids import is_resource_id
 
 
 class DecisionSchema(Schema):
@@ -52,10 +53,7 @@ def admin_author_request_blueprint(service, allowed_origins):
             abort(415)
         if request.args:
             raise ValidationError("Odluka ne prima query parametre.")
-        if (
-            re.fullmatch(r"[1-9][0-9]{0,19}", request_id) is None
-            or int(request_id) > 2**64 - 1
-        ):
+        if not is_resource_id(request_id):
             raise NotFound("Zahtev za autora nije pronađen.")
         values = DecisionSchema().load(request.get_json())
         result = service.decide(

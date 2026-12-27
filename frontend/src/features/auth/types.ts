@@ -1,3 +1,4 @@
+import { isResourceId } from "../../shared/api/resourceId";
 import type { RegistrationFormValues } from "./registrationSchema";
 
 export type RegistrationRequest = Omit<
@@ -26,9 +27,7 @@ export function parseSessionUser(body: unknown): SessionUser | null {
   if (!user || typeof user !== "object") return null;
   if (
     !("id" in user) ||
-    typeof user.id !== "string" ||
-    !/^[1-9][0-9]{0,19}$/.test(user.id) ||
-    BigInt(user.id) > 18446744073709551615n ||
+    !isResourceId(user.id) ||
     !("email" in user) ||
     typeof user.email !== "string" ||
     !("first_name" in user) ||

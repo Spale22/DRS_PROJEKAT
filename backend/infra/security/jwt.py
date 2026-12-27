@@ -24,6 +24,7 @@ from backend.services.authentication import (
     Unauthenticated,
 )
 from backend.services.errors import Forbidden
+from backend.services.resource_ids import is_resource_id
 
 
 class JwtCookies:
@@ -68,9 +69,7 @@ class JwtCookies:
             claims.get("session_exp"),
         )
         if (
-            not isinstance(uid, str)
-            or not re.fullmatch(r"[1-9][0-9]{0,19}", uid)
-            or int(uid) > 2**64 - 1
+            not is_resource_id(uid)
             or not isinstance(sid, str)
             or not re.fullmatch(r"[A-Za-z0-9_-]{43}", sid)
             or any(

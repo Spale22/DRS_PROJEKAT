@@ -1,5 +1,6 @@
 import type { FieldErrors, Resolver } from "react-hook-form";
 import { z } from "zod";
+import { resourceId } from "../../shared/api/resourceId";
 import { registrationSchema } from "./registrationSchema";
 
 const shape = registrationSchema.shape;
@@ -34,7 +35,7 @@ export const profileResolver: Resolver<ProfileValues> = (values) => {
 };
 export function parseProfile(body: unknown): PrivateProfile {
   const schema = profileSchema.extend({
-    id: z.string().regex(/^[1-9][0-9]*$/),
+    id: resourceId,
     role: z.enum(["fisher", "author", "admin"]),
     created_at: z.string().datetime(),
   });

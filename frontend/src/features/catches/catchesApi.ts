@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { ApiError, type ApiClient } from "../../shared/api/client";
+import { resourceId as catchId } from "../../shared/api/resourceId";
 import { catchConfig } from "./catchConfig";
-import { catchId, validCatchDate, type catchPayload } from "./catchValidation";
+import { validCatchDate, type catchPayload } from "./catchValidation";
 
 const base = "/api/v1";
 const recordSchema = z

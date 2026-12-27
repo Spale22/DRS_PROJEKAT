@@ -9,6 +9,9 @@ import {
 } from "./forecastApi";
 import { forecastConfig } from "./forecastConfig";
 
+const forecastKey = (session: number, location: string, instance: string) =>
+  ["forecast", session, location, instance] as const;
+
 export function useForecast(locationId: string) {
   const { client, sessionKey } = useAuth();
   const instanceId = useId();
@@ -17,7 +20,7 @@ export function useForecast(locationId: string) {
   const [expired, setExpired] = useState(false);
 
   const query = useQuery({
-    queryKey: ["forecast", sessionKey, locationId, instanceId],
+    queryKey: forecastKey(sessionKey, locationId, instanceId),
     queryFn: ({ signal }) => {
       if (Date.now() >= deadline)
         throw new ApiError(
@@ -49,7 +52,7 @@ export function useForecast(locationId: string) {
       () => {
         setExpired(true);
         void cache.cancelQueries({
-          queryKey: ["forecast", sessionKey, locationId, instanceId],
+          queryKey: forecastKey(sessionKey, locationId, instanceId),
           exact: true,
         });
       },

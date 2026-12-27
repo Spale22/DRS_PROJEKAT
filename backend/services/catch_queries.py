@@ -3,36 +3,9 @@
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Optional, Protocol, Union
+from typing import Optional, Protocol
 
-from backend.services.errors import ValidationError
-
-
-ResourceId = Union[int, str]
-MAX_RESOURCE_ID = 2**64 - 1
-
-
-def parse_resource_id(value: ResourceId, field: str) -> int:
-    """Accept a positive unsigned database ID or its canonical decimal string."""
-    if type(value) is int:
-        number = value
-    elif (
-        type(value) is str
-        and 1 <= len(value) <= 20
-        and value.isascii()
-        and value.isdecimal()
-        and value[0] != "0"
-    ):
-        number = int(value)
-    else:
-        number = 0
-
-    if not 1 <= number <= MAX_RESOURCE_ID:
-        raise ValidationError(
-            "Identifikator nije ispravan.",
-            {field: "Očekivan je pozitivan BIGINT UNSIGNED identifikator."},
-        )
-    return number
+from backend.services.resource_ids import ResourceId
 
 
 @dataclass(frozen=True)

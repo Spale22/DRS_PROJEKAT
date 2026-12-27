@@ -13,6 +13,7 @@ from backend.domain.locations import (
 from backend.services.authentication import CurrentUser
 from backend.services.errors import Forbidden, NotFound, ValidationError
 from backend.services.ranking_cache import Ranking, RankingCache, RankingChange
+from backend.services.resource_ids import is_resource_id, is_resource_number
 from backend.services.unit_of_work import UnitOfWork
 
 
@@ -223,23 +224,15 @@ def _location_details(
 
 
 def _actor_id(actor: CurrentUser) -> int:
-    try:
-        value = int(actor.id)
-    except (TypeError, ValueError):
-        raise NotFound("Lokacija nije pronađena.") from None
-    if not 0 < value <= 18446744073709551615 or str(value) != actor.id:
+    if not is_resource_id(actor.id):
         raise NotFound("Lokacija nije pronađena.")
-    return value
+    return int(actor.id)
 
 
 def _location_id(value: str | int) -> int:
-    try:
-        parsed = int(value)
-    except (TypeError, ValueError):
-        raise NotFound("Lokacija nije pronađena.") from None
-    if parsed <= 0 or parsed > 18446744073709551615 or str(parsed) != str(value):
+    if not (is_resource_number(value) or is_resource_id(value)):
         raise NotFound("Lokacija nije pronađena.")
-    return parsed
+    return int(value)
 
 
 class LocationService:
@@ -327,13 +320,7 @@ class LocationService:
         cached_ids = json.loads(
             self._ranking_cache.get_or_load(Ranking.LOCATIONS, load_ids)
         )
-        if not isinstance(cached_ids, list) or any(
-            not isinstance(value, str)
-            or not value.isdecimal()
-            or not 0 < int(value) <= 18446744073709551615
-            or str(int(value)) != value
-            for value in cached_ids
-        ):
+        if not isinstance(cached_ids, list) or not all(map(is_resource_id, cached_ids)):
             raise RuntimeError("Cached popular-location IDs are malformed.")
         with self._uow_factory() as uow:
             rows = uow.locations.locations_by_ids(

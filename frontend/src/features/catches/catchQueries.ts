@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { adminKeys, authorKeys, catchKeys } from "../../shared/queryKeys";
 import { useAuth } from "../auth/authContext";
 import {
   fetchCatchSpecies,
@@ -7,12 +8,7 @@ import {
   fetchRecord,
 } from "./catchesApi";
 
-export const catchKeys = {
-  location: (locationId: string) => ["catches", locationId] as const,
-  record: (locationId: string) => ["record", locationId] as const,
-  mine: ["catches", "mine"] as const,
-  species: ["catch-species"] as const,
-};
+export { catchKeys };
 
 export function useMine(page: number) {
   const { client, user, sessionKey } = useAuth();
@@ -56,8 +52,8 @@ export function useRefreshCatches() {
       catchKeys.location(locationId),
       catchKeys.record(locationId),
       catchKeys.mine,
-      ["admin", "statistics"],
-      ["author"],
+      adminKeys.statistics,
+      authorKeys.all,
     ] as const;
     for (const queryKey of keys) {
       const filters = { queryKey };

@@ -6,7 +6,8 @@ from unittest.mock import MagicMock, Mock
 import pytest
 
 from backend.services.authentication import CurrentUser, Unauthenticated
-from backend.services.catch_queries import CatchRecord, MAX_RESOURCE_ID
+from backend.services.catch_queries import CatchRecord
+from backend.services.resource_ids import MAX_RESOURCE_ID
 from backend.services.catches import (
     CatchService,
     validate_catch_fields,

@@ -4,13 +4,12 @@ import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { z } from "zod";
 import { appConfig } from "../../app/config";
 import type { ApiClient } from "../../shared/api/client";
+import { resourceId as id } from "../../shared/api/resourceId";
+import { adminKeys, authorKeys, catchKeys } from "../../shared/queryKeys";
 import { connectRealtime } from "../../shared/realtime/connectRealtime";
 import { useAuth } from "../auth/authContext";
 import type { SessionUser } from "../auth/types";
 
-const adminRequestsKey = ["admin", "requests"] as const;
-const id = z.string().regex(/^[1-9][0-9]{0,19}$/);
-const catchKeys = [["catches"], ["record"]] as const;
 const notificationEvent = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("role_request.created"),
@@ -59,9 +58,10 @@ function SessionNotifications({
         return user.id === userId && user.role === role;
       },
       onReconnect: () => {
-        if (role === "admin") refresh(adminRequestsKey);
-        catchKeys.forEach(refresh);
-        refresh(["author"]);
+        if (role === "admin") refresh(adminKeys.requests);
+        refresh(catchKeys.all);
+        refresh(catchKeys.records);
+        refresh(authorKeys.all);
       },
       onMessage: (data) => {
         const event = eventFrom(data);
@@ -70,15 +70,16 @@ function SessionNotifications({
             key: `request-${event.data.request_id}`,
             message: "Novi zahtev za ulogu autora.",
           });
-          refresh(adminRequestsKey);
+          refresh(adminKeys.requests);
         } else if (event?.type === "catch.created") {
           const { location_id, catch_id } = event.data;
           setNotice({
             key: `catch-${catch_id}`,
             message: "Novi ulov na lokaciji koju pratite.",
           });
-          catchKeys.forEach((key) => refresh([...key, location_id]));
-          refresh(["author"]);
+          refresh(catchKeys.location(location_id));
+          refresh(catchKeys.record(location_id));
+          refresh(authorKeys.all);
         }
       },
     });

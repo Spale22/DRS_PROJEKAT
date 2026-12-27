@@ -1,13 +1,7 @@
 import { z } from "zod";
 import { ApiError, type ApiClient } from "../../shared/api/client";
+import { resourceId as id } from "../../shared/api/resourceId";
 
-const id = z
-  .string()
-  .refine(
-    (value) =>
-      /^[1-9][0-9]{0,19}$/.test(value) &&
-      BigInt(value) <= 18446744073709551615n,
-  );
 export const requestSchema = z
   .object({
     id,

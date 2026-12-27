@@ -1,17 +1,11 @@
 import { z } from "zod";
 import { ApiError, type ApiClient } from "../../shared/api/client";
+import { resourceId as idSchema } from "../../shared/api/resourceId";
 
 export const adminUsersPageSize = 10;
 export const deletionModes = ["account_only", "with_resources"] as const;
 const roleSchema = z.enum(["fisher", "author", "admin"]);
 const filterSchema = z.enum(["all", ...roleSchema.options]);
-const idSchema = z
-  .string()
-  .refine(
-    (value) =>
-      /^[1-9][0-9]{0,19}$/.test(value) &&
-      BigInt(value) <= 18446744073709551615n,
-  );
 const userSchema = z
   .object({
     id: idSchema,

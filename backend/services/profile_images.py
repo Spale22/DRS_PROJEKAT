@@ -1,13 +1,13 @@
 """Profile image use cases. B supplies validation and transaction-bound storage."""
 
 from dataclasses import dataclass
-import re
 from typing import Callable, Optional, Protocol
 
 from backend.services.authentication import CurrentUser
 from backend.services.errors import Forbidden, NotFound, Unavailable, ValidationError
 from backend.services.profile import ProfileUsers
 from backend.services.ranking_cache import RankingChange
+from backend.services.resource_ids import is_resource_id
 from backend.services.unit_of_work import UnitOfWork
 
 
@@ -97,10 +97,7 @@ class ProfileImageService:
             raise Forbidden("Nemate dozvolu za izmenu profilne slike.")
 
     def read(self, actor: CurrentUser, user_id: str) -> ProfileImage:
-        if (
-            not re.fullmatch(r"[1-9][0-9]{0,19}", user_id)
-            or int(user_id) > 18446744073709551615
-        ):
+        if not is_resource_id(user_id):
             raise NotFound("Slika nije pronađena.")
         factory = self._factory()
         with factory() as uow:

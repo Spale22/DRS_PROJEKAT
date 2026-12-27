@@ -5,7 +5,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import type { ApiClient } from "../../shared/api/client";
-import { authorKey } from "../authors/authorProfilesApi";
+import { authorKeys, locationsRoot } from "../../shared/queryKeys";
 import { defaultLocationPageSize } from "./locationOptions";
 import {
   createComment,
@@ -21,7 +21,7 @@ import {
 } from "./locationsApi";
 
 export const locationKeys = {
-  all: ["locations"] as const,
+  all: locationsRoot,
   list: (
     search: string,
     waterType: string,
@@ -30,7 +30,7 @@ export const locationKeys = {
     pageSize = defaultLocationPageSize,
   ) =>
     [
-      "locations",
+      ...locationsRoot,
       "list",
       search,
       waterType,
@@ -41,8 +41,8 @@ export const locationKeys = {
         : [pageSize]),
     ] as const,
   comments: (locationId: string | null) =>
-    ["locations", "comments", locationId] as const,
-  species: ["locations", "species"] as const,
+    [...locationsRoot, "comments", locationId] as const,
+  species: [...locationsRoot, "species"] as const,
 };
 
 export function useLocations(
@@ -103,8 +103,9 @@ function refreshLocationAndRankings(
 ) {
   return Promise.all([
     cache.invalidateQueries({ queryKey: locationKeys.all }),
-    cache.invalidateQueries({ queryKey: ["authors-top"] }),
-    authorId && cache.invalidateQueries({ queryKey: authorKey(authorId) }),
+    cache.invalidateQueries({ queryKey: authorKeys.top }),
+    authorId &&
+      cache.invalidateQueries({ queryKey: authorKeys.profile(authorId) }),
   ]);
 }
 
@@ -208,13 +209,7 @@ export function useCreateComment(client: ApiClient) {
       body: string;
       image: File | null;
     }) => createComment(client, locationId, title, body, image),
-    onSuccess: async (_comment, variables) => {
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: locationKeys.comments(variables.locationId),
-        }),
-        queryClient.invalidateQueries({ queryKey: locationKeys.all }),
-      ]);
-    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: locationKeys.all }),
   });
 }

@@ -13,6 +13,7 @@ from backend.services.errors import Conflict, Unavailable
 from backend.services.identity import RegisteredUser
 from backend.services.login import LoginAccount
 from backend.services.authentication import UserIdentity
+from backend.services.resource_ids import is_resource_id
 
 
 def _raise_registration_error(error: SQLAlchemyError) -> NoReturn:
@@ -98,12 +99,9 @@ class SqlAlchemyIdentities:
         self._sessions = sessions
 
     def by_id(self, user_id: str) -> Optional[UserIdentity]:
-        try:
-            numeric_id = int(user_id)
-        except (ValueError, TypeError):
+        if not is_resource_id(user_id):
             return None
-        if str(numeric_id) != user_id or not 1 <= numeric_id <= 2**64 - 1:
-            return None
+        numeric_id = int(user_id)
         try:
             with self._sessions() as session:
                 row = session.execute(

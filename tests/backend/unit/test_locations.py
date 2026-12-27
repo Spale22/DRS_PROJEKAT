@@ -17,7 +17,13 @@ from backend.infra.persistence.locations import (
 )
 from backend.infra.persistence.models import Follow
 from backend.services.authentication import CurrentUser
-from backend.services.errors import Conflict, Forbidden, Unavailable, ValidationError
+from backend.services.errors import (
+    Conflict,
+    Forbidden,
+    NotFound,
+    Unavailable,
+    ValidationError,
+)
 from backend.domain.locations import LocationDetails, LocationDifficulty
 from backend.services.locations import (
     CommentPage,
@@ -432,6 +438,19 @@ def test_popular_cache_keeps_only_ordered_ids_and_reloads_viewer_flags():
     assert locations[0].is_favorite is True
     assert locations[0].can_edit is False
     assert locations[0].can_rate is True
+
+
+@pytest.mark.parametrize("value", ["0", "01", "+1", "-1", "1.0", "１２", str(2**64)])
+def test_invalid_location_ids_keep_route_and_cache_errors_separate(value):
+    service, uow, _, _, _, _ = wired(actor=FISHER)
+    with pytest.raises(NotFound):
+        service.get_location(FISHER, value)
+    uow.locations.get_location.assert_not_called()
+
+    uow.locations.popular_location_ids.return_value = [value]
+    with pytest.raises(RuntimeError, match="malformed"):
+        service.popular_locations(FISHER)
+    uow.locations.locations_by_ids.assert_not_called()
 
 
 def test_update_invalidates_only_after_successful_commit():

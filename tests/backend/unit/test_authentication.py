@@ -1,9 +1,11 @@
 from dataclasses import replace
+import json
 from unittest.mock import Mock
 
 import pytest
 
 from backend.bootstrap.config import AuthSettings
+from backend.infra.redis.sessions import RedisSessionStore
 from backend.services.authentication import (
     REFRESH_SECONDS,
     CurrentUser,
@@ -22,6 +24,16 @@ from backend.services.login import VerifiedLogin
 SID = "a" * 43
 ACCOUNT = UserIdentity("42", "fisher", 1, "user@example.test", "Ime", "Prezime")
 CLAIMS = SessionClaims("42", SID, 1, 1500, 2000, "access")
+
+
+@pytest.mark.parametrize("value", [1, "01", "0", "+1", "１２", str(2**64)])
+def test_session_store_rejects_invalid_cached_user_ids(value):
+    redis = Mock()
+    redis.get.return_value = json.dumps(
+        {"user_id": value, "auth_version": 1, "expires_at": 2000}
+    ).encode()
+    with pytest.raises(Unavailable):
+        RedisSessionStore(redis).get(SID)
 
 
 @pytest.fixture

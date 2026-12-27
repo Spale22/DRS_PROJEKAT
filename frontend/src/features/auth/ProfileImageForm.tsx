@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Box, Button, Stack, Typography } from "@mui/material";
 import { Camera } from "lucide-react";
 import { ApiError } from "../../shared/api/client";
+import { authorKeys } from "../../shared/queryKeys";
 import { useAuth } from "./authContext";
 
 const maxBytes = 5 * 1024 * 1024;
@@ -155,7 +156,7 @@ export function ProfileImageForm({
         remove ? "Profilna slika je uklonjena." : "Profilna slika je sačuvana.",
       );
       if (user?.role === "author")
-        void cache.invalidateQueries({ queryKey: ["author", user.id] });
+        void cache.invalidateQueries({ queryKey: authorKeys.profile(user.id) });
       if (remove) cache.setQueryData(key, null);
       else await cache.invalidateQueries({ queryKey: key });
     } catch (failure) {

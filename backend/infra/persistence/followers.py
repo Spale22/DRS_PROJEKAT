@@ -2,7 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.infra.persistence.models import Follow
-from backend.services.catch_queries import parse_resource_id
+from backend.services.resource_ids import parse_resource_id
 
 
 class SqlAlchemyFollowers:

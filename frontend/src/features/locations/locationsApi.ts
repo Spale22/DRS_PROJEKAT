@@ -1,4 +1,5 @@
 import { ApiError, type ApiClient } from "../../shared/api/client";
+import { isResourceId } from "../../shared/api/resourceId";
 import { fetchFishSpecies } from "../../shared/api/catalogs";
 import { defaultLocationPageSize } from "./locationOptions";
 import { parseCoordinate, validationMessages } from "./locationValidation";
@@ -103,6 +104,16 @@ function number(value: unknown): number {
   return value;
 }
 
+function readId(value: unknown): string {
+  if (!isResourceId(value))
+    throw new ApiError(
+      "Odgovor servera nije ispravan.",
+      502,
+      "invalid_response",
+    );
+  return value;
+}
+
 function catalogId(value: unknown): number {
   const parsed =
     typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
@@ -135,8 +146,8 @@ function locationRecord(value: unknown): LocationRecord {
     );
   }
   return {
-    id: text(item.id),
-    author_id: nullableText(item.author_id),
+    id: readId(item.id),
+    author_id: item.author_id === null ? null : readId(item.author_id),
     author_name: nullableText(item.author_name),
     name: text(item.name),
     latitude: number(item.latitude),
@@ -195,8 +206,8 @@ function locationRecord(value: unknown): LocationRecord {
 function commentRecord(value: unknown): LocationCommentRecord {
   const item = object(value);
   return {
-    id: text(item.id),
-    user_id: nullableText(item.user_id),
+    id: readId(item.id),
+    user_id: item.user_id === null ? null : readId(item.user_id),
     author_name: text(item.author_name),
     title: text(item.title),
     body: text(item.body),

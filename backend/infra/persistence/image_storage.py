@@ -5,6 +5,7 @@ from typing import Protocol, TypeVar
 from sqlalchemy.orm import Session
 
 from backend.infra.media.images import ImageInput, ProcessedImage, validate_image_input
+from backend.services.resource_ids import is_resource_number
 
 
 class ImageRow(Protocol):
@@ -59,5 +60,5 @@ class ImageStorage:
 
     @staticmethod
     def _validate_owner_id(owner_id: int) -> None:
-        if type(owner_id) is not int or not 0 < owner_id <= 18446744073709551615:
+        if not is_resource_number(owner_id):
             raise ValueError("owner_id must be a positive BIGINT UNSIGNED value.")

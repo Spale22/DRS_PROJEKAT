@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Callable, Mapping, Protocol
 
 from backend.services.authentication import CurrentUser, Unauthenticated
-from backend.services.catch_queries import CatchRecord, ResourceId, parse_resource_id
+from backend.services.catch_queries import CatchRecord
 from backend.services.errors import Forbidden, NotFound, Unavailable, ValidationError
 from backend.services.fishing_config import (
     CATCH_FIELDS,
@@ -23,6 +23,7 @@ from backend.services.fishing_config import (
 from backend.services.locations import ImagePayload
 from backend.services.profile import ProfileUsers
 from backend.services.realtime import CATCH_CREATED, EventPublisher
+from backend.services.resource_ids import ResourceId, parse_resource_id
 from backend.services.unit_of_work import UnitOfWork
 
 

@@ -20,6 +20,7 @@ import {
 import { z } from "zod";
 import { SiteFooter, SiteHeader } from "../../shared/layout/SiteChrome";
 import { ApiError } from "../../shared/api/client";
+import { adminKeys, authorKeys } from "../../shared/queryKeys";
 import { useAuth } from "../auth/authContext";
 import {
   adminRequestPageSize,
@@ -176,7 +177,7 @@ function AdminRequests() {
   } | null>(null);
   const running = useRef(false);
   const operation = useRef<AbortController | null>(null);
-  const scope = ["admin", "requests", user?.id, sessionKey];
+  const scope = [...adminKeys.requests, user?.id, sessionKey];
   const requests = useQuery({
     queryKey: [...scope, status, page],
     retry: false,
@@ -225,9 +226,9 @@ function AdminRequests() {
       await cache.invalidateQueries({ queryKey: scope });
       if (selection.decision === "approved")
         await Promise.all([
-          cache.invalidateQueries({ queryKey: ["authors-top"] }),
+          cache.invalidateQueries({ queryKey: authorKeys.top }),
           cache.invalidateQueries({
-            queryKey: ["author", selection.request.requester.id],
+            queryKey: authorKeys.profile(selection.request.requester.id),
           }),
         ]);
     } catch (failure) {

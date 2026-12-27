@@ -1,3 +1,5 @@
+import { isResourceId } from "../shared/api/resourceId";
+
 const knownPagePaths = [
   "/",
   "/locations",
@@ -15,10 +17,15 @@ const knownPagePaths = [
 
 export const authorPath = (id: string) => `/authors/${id}`;
 export const locationPath = (id: string) => `/locations/${id}`;
-export const authorIdFromPath = (path: string) =>
-  /^\/authors\/(\d{1,20})$/.exec(path)?.[1];
+function idFromPath(path: string, prefix: string) {
+  if (!path.startsWith(prefix)) return undefined;
+  const id = path.slice(prefix.length);
+  return isResourceId(id) ? id : undefined;
+}
+
+export const authorIdFromPath = (path: string) => idFromPath(path, "/authors/");
 export const locationIdFromPath = (path: string) =>
-  /^\/locations\/([1-9]\d{0,19})$/.exec(path)?.[1];
+  idFromPath(path, "/locations/");
 
 export function isKnownPagePath(path: string) {
   return (

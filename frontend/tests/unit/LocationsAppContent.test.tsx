@@ -14,6 +14,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { HomeContent } from "../../src/features/home/HomeContent";
 import LocationsAppContent from "../../src/features/locations/LocationsAppContent";
 import {
+  locationKeys,
   useCreateLocation,
   useDeleteLocation,
   useRateLocation,
@@ -674,25 +675,41 @@ it.each([
   "distinguishes comment email outcome expected=%s queued=%s",
   async (emailExpected, emailQueued, message) => {
     const request = vi.mocked(client.request);
+    const comment = {
+      id: "5",
+      user_id: "43",
+      author_name: "Ribolovac",
+      title: "Naslov",
+      body: "Tekst",
+      created_at: "2026-01-01T00:00:00Z",
+      has_image: false,
+      image_url: null,
+    };
+    let posted = false;
+    let commentRefreshes = 0;
+    let listRefreshes = 0;
     request.mockImplementation(async (path, options) => {
-      if (options?.method === "POST")
+      if (options?.method === "POST") {
+        posted = true;
         return {
-          comment: {
-            id: "5",
-            user_id: "43",
-            author_name: "Ribolovac",
-            title: "Naslov",
-            body: "Tekst",
-            created_at: "2026-01-01T00:00:00Z",
-            has_image: false,
-            image_url: null,
-          },
+          comment,
           email_expected: emailExpected,
           email_queued: emailQueued,
         };
-      if (path.includes("/comments"))
-        return { items: [], page: 1, page_size: 20, total: 0 };
-      return { items: [location], page: 1, page_size: 20, total: 1 };
+      }
+      if (path.includes("/comments")) {
+        if (posted) commentRefreshes++;
+        const items = posted ? [comment] : [];
+        return { items, page: 1, page_size: 20, total: items.length };
+      }
+      if (path.endsWith("/record")) return { record: null };
+      if (posted && path.startsWith("/api/v1/locations?")) listRefreshes++;
+      return {
+        items: [{ ...location, comment_count: posted ? 1 : 0 }],
+        page: 1,
+        page_size: 20,
+        total: 1,
+      };
     });
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -710,6 +727,12 @@ it.each([
     await user.type(screen.getByLabelText(/Tekst komentara/), "Tekst");
     await user.click(screen.getByRole("button", { name: "Dodaj komentar" }));
     expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(commentRefreshes).toBe(1);
+    expect(listRefreshes).toBe(1);
+    expect(queryClient.getQueryData([...locationKeys.comments("1"), 1]))
+      .toMatchObject({ items: [comment], total: 1 });
+    expect(queryClient.getQueryData(locationKeys.list("", "", 1, "all")))
+      .toMatchObject({ items: [{ comment_count: 1 }] });
     request.mockReset();
   },
 );

@@ -9,6 +9,7 @@ from backend.bootstrap.demo_config import demo_inbox
 from backend.infra.notifications.email_reads import read_email_notification
 from backend.infra.notifications.smtp import SmtpMailSender
 from backend.services.mail import EmailKind
+from backend.services.resource_ids import is_resource_number
 
 if TYPE_CHECKING:
     from backend.bootstrap.jobs import JobResources
@@ -34,7 +35,7 @@ def build_mail_sender() -> SmtpMailSender:
 def run_email_job(resources: JobResources, kind_value: str, resource_id: int) -> None:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper())
     kind = EmailKind(kind_value)
-    if type(resource_id) is not int or resource_id <= 0:
+    if not is_resource_number(resource_id):
         raise ValueError("Email notification requires a positive resource ID.")
 
     with resources.database.sessions() as session:
