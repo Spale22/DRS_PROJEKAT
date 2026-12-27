@@ -39,12 +39,7 @@ export function LocationCatches({ location }: { location: CatchLocation }) {
         )}
         {record.isSuccess &&
           (record.data ? (
-            <CatchCard
-              key={record.data.id}
-              item={record.data}
-              imageVersion={record.dataUpdatedAt}
-              highlight
-            />
+            <CatchCard key={record.data.id} item={record.data} highlight />
           ) : (
             <Typography color="text.secondary">
               Još nema rekorda na ovoj lokaciji.

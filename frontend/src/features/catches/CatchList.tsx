@@ -172,7 +172,6 @@ export function CatchList({
                 key={item.id}
                 item={item}
                 showLocation={showLocation}
-                imageVersion={query.dataUpdatedAt}
                 actions={
                   owned && (item.can_edit || item.can_delete) ? (
                     <Stack

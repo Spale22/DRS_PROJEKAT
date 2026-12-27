@@ -16,14 +16,15 @@ import {
   AuthContext,
   type AuthValue,
 } from "../../src/features/auth/authContext";
+import { CatchImage } from "../../src/features/catches/CatchImage";
 import { CatchDiaryPage } from "../../src/features/catches/CatchDiaryPage";
 import { LocationCatches } from "../../src/features/catches/LocationCatches";
-import { catchKeys } from "../../src/features/catches/catchQueries";
+import { catchKeys } from "../../src/shared/queryKeys";
 import type { CatchRecord } from "../../src/features/catches/catchesApi";
-import { fisher, author } from "./authFixtures";
+import { author, deferred, fisher } from "./authFixtures";
 
 const location = { id: "10", name: "Dunav" };
-const speciesId = "18446744073709551615";
+const speciesId = "9007199254740993";
 const item: CatchRecord = {
   id: "90",
   location_id: location.id,
@@ -59,15 +60,8 @@ vi.mock("../../src/features/locations/useLocationsApi", () => ({
   }),
 }));
 
-function show(
-  element: ReactNode,
-  client: ApiClient,
-  user: AuthValue["user"] = fisher,
-) {
-  const cache = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  const auth: AuthValue = {
+function authValue(client: ApiClient, user: AuthValue["user"]): AuthValue {
+  return {
     status: "authenticated",
     user,
     client,
@@ -81,6 +75,17 @@ function show(
     logoutError: null,
     dismissLogoutError: vi.fn(),
   };
+}
+
+function show(
+  element: ReactNode,
+  client: ApiClient,
+  user: AuthValue["user"] = fisher,
+) {
+  const cache = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const auth = authValue(client, user);
   render(
     <QueryClientProvider client={cache}>
       <AuthContext.Provider value={auth}>
@@ -263,7 +268,7 @@ it("keeps the form after an uncertain save, requires checking the list and does 
   ).toHaveLength(1);
 });
 
-it("allows replacing or removing a stored image only on a confirmed save", async () => {
+function stubPreviewUrls() {
   const NativeURL = URL;
   vi.stubGlobal(
     "URL",
@@ -272,12 +277,87 @@ it("allows replacing or removing a stored image only on a confirmed save", async
       static revokeObjectURL = vi.fn();
     },
   );
+}
+
+it("never displays the previous session's photo during a session change", async () => {
+  stubPreviewUrls();
+  const cache = new QueryClient();
+  const client = new ApiClient();
+  const row = { ...item, image_url: "/api/v1/catches/90/image" };
+  const next = deferred<Blob>();
+  vi.spyOn(client, "requestBlob")
+    .mockResolvedValueOnce(new Blob(["old"], { type: "image/png" }))
+    .mockReturnValueOnce(next.promise);
+  const photo = (sessionKey: number) => (
+    <QueryClientProvider client={cache}>
+      <AuthContext.Provider value={{ ...authValue(client, fisher), sessionKey }}>
+        <CatchImage item={row} />
+      </AuthContext.Provider>
+    </QueryClientProvider>
+  );
+  const view = render(photo(1));
+  await screen.findByRole("img");
+  view.rerender(photo(2));
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(URL.revokeObjectURL).toHaveBeenCalled();
+  next.resolve(new Blob(["new"], { type: "image/jpeg" }));
+  await screen.findByRole("img");
+  expect(cache.getQueryData(catchKeys.image(item.id, 2))).toMatchObject({
+    type: "image/jpeg",
+  });
+});
+
+it("aborts the private download when the photo disappears", async () => {
+  const client = new ApiClient();
+  const row = { ...item, image_url: "/api/v1/catches/90/image" };
+  vi.spyOn(client, "request")
+    .mockResolvedValueOnce(page([row]))
+    .mockResolvedValueOnce(page([]));
+  const pending = deferred<Blob>();
+  const download = vi.spyOn(client, "requestBlob").mockReturnValue(pending.promise);
+  show(<CatchDiaryPage />, client);
+  await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
+  const signal = download.mock.calls[0][1]?.signal;
+  expect(signal?.aborted).toBe(false);
+  await userEvent.setup().click(
+    screen.getByRole("button", { name: "Osveži ulove" }),
+  );
+  await waitFor(() => expect(signal?.aborted).toBe(true));
+});
+
+it("shares one photo between the record and list, including a retry", async () => {
+  stubPreviewUrls();
+  const client = new ApiClient();
+  const row = { ...item, image_url: "/api/v1/catches/90/image" };
+  const download = vi
+    .spyOn(client, "requestBlob")
+    .mockRejectedValueOnce(new Error("Unavailable"))
+    .mockResolvedValue(new Blob(["image"], { type: "image/png" }));
+  vi.spyOn(client, "request").mockImplementation(async (path) =>
+    path.endsWith("/record") ? { record: row } : page([row]),
+  );
+  show(<LocationCatches location={location} />, client);
+  await waitFor(() =>
+    expect(screen.getAllByText("Slika nije dostupna.")).toHaveLength(2),
+  );
+  expect(download).toHaveBeenCalledTimes(1);
+  await userEvent.setup().click(
+    screen.getAllByRole("button", { name: "Pokušaj ponovo" })[0],
+  );
+  await waitFor(() =>
+    expect(screen.getAllByAltText("Slika ulova: Šaran")).toHaveLength(2),
+  );
+  expect(download).toHaveBeenCalledTimes(2);
+});
+
+it("allows replacing or removing a stored image only on a confirmed save", async () => {
+  stubPreviewUrls();
   const client = new ApiClient();
   let stored = {
     ...item,
     image_url: "/api/v1/catches/90/image" as string | null,
   };
-  vi.spyOn(client, "requestBlob").mockResolvedValue(
+  const download = vi.spyOn(client, "requestBlob").mockResolvedValue(
     new Blob(["image"], { type: "image/png" }),
   );
   const request = vi
@@ -297,9 +377,12 @@ it("allows replacing or removing a stored image only on a confirmed save", async
       }
       return page([stored]);
     });
-  show(<CatchDiaryPage />, client);
+  const cache = show(<CatchDiaryPage />, client);
   const user = userEvent.setup();
   await screen.findByRole("img", { name: "Slika ulova: Šaran" });
+  await user.click(screen.getByRole("button", { name: "Osveži ulove" }));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  expect(download).toHaveBeenCalledTimes(1);
   await user.click(screen.getByRole("button", { name: "Izmeni" }));
   let edit = await screen.findByRole("dialog", { name: "Izmeni ulov" });
   await within(edit).findByRole("combobox", { name: /Vrsta ribe/ });
@@ -310,6 +393,12 @@ it("allows replacing or removing a stored image only on a confirmed save", async
   expect(
     within(edit).getByRole("img", { name: "Pregled izabrane slike ulova" }),
   ).toBeVisible();
+  await user.click(within(edit).getByRole("button", { name: "Odbaci novu sliku" }));
+  expect(within(edit).getByAltText("Slika ulova: Šaran")).toBeVisible();
+  expect(download).toHaveBeenCalledTimes(1);
+  fireEvent.change(within(edit).getByLabelText("Slika ulova"), {
+    target: { files: [file] },
+  });
   expect(
     request.mock.calls.some(([, options]) => options?.method === "PATCH"),
   ).toBe(false);
@@ -319,6 +408,7 @@ it("allows replacing or removing a stored image only on a confirmed save", async
     ([, options]) => options?.method === "PATCH",
   )?.[1]?.body as FormData;
   expect(first.get("image")).toEqual(file);
+  await waitFor(() => expect(download).toHaveBeenCalledTimes(2));
   expect(JSON.parse(String(first.get("data")))).toEqual({});
   await user.click(screen.getByRole("button", { name: "Izmeni" }));
   edit = await screen.findByRole("dialog", { name: "Izmeni ulov" });
@@ -342,4 +432,8 @@ it("allows replacing or removing a stored image only on a confirmed save", async
       screen.queryByRole("img", { name: "Slika ulova: Šaran" }),
     ).not.toBeInTheDocument(),
   );
+  await waitFor(() =>
+    expect(cache.getQueryData(catchKeys.image(item.id, 1))).toBeUndefined(),
+  );
+  expect(download).toHaveBeenCalledTimes(2);
 });

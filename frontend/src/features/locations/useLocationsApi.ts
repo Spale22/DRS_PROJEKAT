@@ -13,7 +13,6 @@ import {
   deleteLocation,
   fetchComments,
   fetchLocations,
-  fetchSpecies,
   rateLocation,
   setFavorite,
   setFollow,
@@ -42,7 +41,6 @@ export const locationKeys = {
     ] as const,
   comments: (locationId: string | null) =>
     [...locationsRoot, "comments", locationId] as const,
-  species: [...locationsRoot, "species"] as const,
 };
 
 export function useLocations(
@@ -72,14 +70,6 @@ export function useLocations(
             : undefined;
         }
       : undefined,
-  });
-}
-
-export function useSpecies(client: ApiClient, enabled: boolean) {
-  return useQuery({
-    queryKey: locationKeys.species,
-    queryFn: ({ signal }) => fetchSpecies(client, signal),
-    enabled,
   });
 }
 

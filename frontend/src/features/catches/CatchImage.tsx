@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Box, Button, Typography } from "@mui/material";
 import { useAuth } from "../auth/authContext";
 import { ApiError } from "../../shared/api/client";
-import { imageError } from "./catchValidation";
+import { imageError } from "../../shared/imagePolicy";
+import { catchKeys } from "../../shared/queryKeys";
+import { useImagePreview } from "../../shared/useImagePreview";
 import type { CatchRecord } from "./catchesApi";
 
 export function ImagePreview({
@@ -14,12 +16,7 @@ export function ImagePreview({
   alt: string;
   thumbnail?: boolean;
 }) {
-  const element = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    const url = URL.createObjectURL(image);
-    if (element.current) element.current.src = url;
-    return () => URL.revokeObjectURL(url);
-  }, [image]);
+  const element = useImagePreview(image);
   return (
     <Box
       component="img"
@@ -55,34 +52,29 @@ export function CatchImage({
   thumbnail?: boolean;
 }) {
   const { client, sessionKey } = useAuth();
-  const [image, setImage] = useState<Blob | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const path = item.image_url;
-
-  useEffect(() => {
-    if (!path) return;
-    const controller = new AbortController();
-    void client
-      .requestBlob(path, { signal: controller.signal })
-      .then((blob) => {
-        if (controller.signal.aborted) return;
-        if (imageError(blob))
-          throw new ApiError(
-            "Slika ulova nije ispravna.",
-            502,
-            "invalid_response",
-          );
-        setImage(blob);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
-      });
-    return () => controller.abort();
-  }, [client, path, sessionKey, attempt]);
+  const image = useQuery({
+    queryKey: catchKeys.image(item.id, sessionKey),
+    enabled: !!path,
+    retry: false,
+    retryOnMount: false,
+    // Share the private blob only while the photo is on screen.
+    gcTime: 0,
+    staleTime: Infinity,
+    queryFn: async ({ signal }) => {
+      const blob = await client.requestBlob(path!, { signal });
+      if (imageError(blob))
+        throw new ApiError(
+          "Slika ulova nije ispravna.",
+          502,
+          "invalid_response",
+        );
+      return blob;
+    },
+  });
 
   if (!path) return null;
-  if (failed)
+  if (image.isError)
     return (
       <Box sx={thumbnail ? { px: 0.5, textAlign: "center" } : undefined}>
         <Typography variant={thumbnail ? "caption" : "body2"}>
@@ -100,17 +92,13 @@ export function CatchImage({
                 }
               : undefined
           }
-          onClick={() => {
-            setFailed(false);
-            setImage(null);
-            setAttempt((value) => value + 1);
-          }}
+          onClick={() => void image.refetch()}
         >
           Pokušaj ponovo
         </Button>
       </Box>
     );
-  if (!image)
+  if (!image.data)
     return (
       <Typography
         role="status"
@@ -122,7 +110,7 @@ export function CatchImage({
     );
   return (
     <ImagePreview
-      image={image}
+      image={image.data}
       alt={`Slika ulova: ${item.species_name}`}
       thumbnail={thumbnail}
     />

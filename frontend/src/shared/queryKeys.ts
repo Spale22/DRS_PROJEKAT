@@ -5,10 +5,11 @@ const authors = ["author"] as const;
 export const catchKeys = {
   all: catches,
   records,
+  image: (id: string, sessionKey: number) =>
+    ["catch-image", id, sessionKey] as const,
   location: (id: string) => [...catches, id] as const,
   record: (id: string) => [...records, id] as const,
   mine: [...catches, "mine"] as const,
-  species: ["catch-species"] as const,
 };
 
 export const authorKeys = {

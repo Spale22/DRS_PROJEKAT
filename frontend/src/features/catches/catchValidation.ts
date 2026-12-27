@@ -66,11 +66,3 @@ export function catchPayload(values: CatchFormValues) {
     caught_on: values.caught_on,
   };
 }
-
-export function imageError(file: File | Blob) {
-  return !file.size ||
-    file.size > catchConfig.maxImageBytes ||
-    !catchConfig.imageTypes.includes(file.type)
-    ? "Izaberite JPEG, PNG ili WebP sliku do 5 MiB."
-    : "";
-}

@@ -34,9 +34,6 @@ const pageSchema = z.object({
   page_size: z.number().int().positive(),
   total: z.number().int().nonnegative(),
 });
-const speciesSchema = z.object({
-  items: z.array(z.object({ id: catchId, name: z.string() })),
-});
 export type CatchRecord = z.infer<typeof recordSchema>;
 export type CatchPage = z.infer<typeof pageSchema>;
 export type CatchPayload = ReturnType<typeof catchPayload>;
@@ -120,15 +117,6 @@ export async function fetchRecord(
   );
   confirm(record === null || record.location_id === locationId);
   return record;
-}
-export async function fetchCatchSpecies(
-  client: ApiClient,
-  signal?: AbortSignal,
-) {
-  return parse(
-    speciesSchema,
-    await client.request(base + "/fish-species", { signal }),
-  ).items;
 }
 function body(values: CatchPayload | CatchPatch, image: File | null) {
   if (!image)

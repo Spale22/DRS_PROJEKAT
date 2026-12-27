@@ -1,14 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { fishSpeciesQuery } from "../../shared/api/catalogs";
 import { adminKeys, authorKeys, catchKeys } from "../../shared/queryKeys";
 import { useAuth } from "../auth/authContext";
-import {
-  fetchCatchSpecies,
-  fetchLocationCatches,
-  fetchMine,
-  fetchRecord,
-} from "./catchesApi";
-
-export { catchKeys };
+import { fetchLocationCatches, fetchMine, fetchRecord } from "./catchesApi";
 
 export function useMine(page: number) {
   const { client, user, sessionKey } = useAuth();
@@ -39,15 +33,21 @@ export function useLocationRecord(locationId: string) {
 export function useCatchSpecies() {
   const { client, sessionKey } = useAuth();
   return useQuery({
-    queryKey: [...catchKeys.species, sessionKey],
-    queryFn: ({ signal }) => fetchCatchSpecies(client, signal),
+    ...fishSpeciesQuery(client, sessionKey),
     retry: false,
   });
 }
 
 export function useRefreshCatches() {
   const cache = useQueryClient();
-  return (locationId: string) => {
+  const { sessionKey } = useAuth();
+  return (locationId: string, replacedImageId?: string) => {
+    if (replacedImageId) {
+      void cache.resetQueries({
+        queryKey: catchKeys.image(replacedImageId, sessionKey),
+        exact: true,
+      });
+    }
     const keys = [
       catchKeys.location(locationId),
       catchKeys.record(locationId),

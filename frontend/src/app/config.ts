@@ -3,6 +3,12 @@ export const appConfig = {
   images: {
     // Mirror the server's fixed upload limit in backend/services/media.py.
     maxMiB: 5,
+    maxDimension: 4096,
+    formats: {
+      "image/jpeg": "JPEG",
+      "image/png": "PNG",
+      "image/webp": "WebP",
+    },
   },
   map: {
     tiles: {

@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fetchFishSpecies } from "../../src/shared/api/catalogs";
 import { ApiClient } from "../../src/shared/api/client";
 import {
   createLocation,
   createComment,
   fetchComments,
   fetchLocations,
-  fetchSpecies,
   toFishingLocation,
   updateLocation,
 } from "../../src/features/locations/locationsApi";
@@ -21,7 +21,7 @@ const location = {
   latitude: 44.8,
   longitude: 20.4,
   water_type: "Jezero",
-  target_species: [{ id: "1", name: "Šaran" }],
+  target_species: [{ id: "9007199254740993", name: "Šaran" }],
   recommended_season: "leto",
   recommended_time_of_day: "jutro",
   duration_minutes: 90,
@@ -29,7 +29,7 @@ const location = {
   recommended_fisher_count: 2,
   equipment_bait: "Oprema",
   technique_steps: "Tehnika",
-  tags: [{ id: "2", code: "free", name: "Besplatno" }],
+  tags: [{ id: "9007199254740995", code: "free", name: "Besplatno" }],
   average_rating: 4.5,
   rating_count: 2,
   favorite_count: 3,
@@ -47,9 +47,11 @@ describe("locations API client", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("parses catalog IDs and maps API location fields for the existing UI", async () => {
-    request.mockResolvedValueOnce({ items: [{ id: "7", name: "Som" }] });
-    await expect(fetchSpecies(client)).resolves.toEqual([
-      { id: 7, name: "Som" },
+    request.mockResolvedValueOnce({
+      items: [{ id: "9007199254740993", name: "Som" }],
+    });
+    await expect(fetchFishSpecies(client)).resolves.toEqual([
+      { id: "9007199254740993", name: "Som" },
     ]);
 
     request.mockResolvedValueOnce({
@@ -59,7 +61,8 @@ describe("locations API client", () => {
       total: 25,
     });
     const result = await fetchLocations(client, "Jezero", "Reka", 2);
-    expect(result.items[0].target_species[0].id).toBe(1);
+    expect(result.items[0].target_species[0].id).toBe("9007199254740993");
+    expect(result.items[0].tags[0].id).toBe("9007199254740995");
     expect(toFishingLocation(result.items[0])).toMatchObject({
       id: "18",
       targetSpecies: ["Šaran"],
@@ -73,6 +76,16 @@ describe("locations API client", () => {
     );
   });
 
+  it.each(["01", "18446744073709551616", 9007199254740992])(
+    "rejects unsafe catalog IDs before selection (%s)",
+    async (id) => {
+      request.mockResolvedValueOnce({ items: [{ id, name: "Som" }] });
+      await expect(fetchFishSpecies(client)).rejects.toMatchObject({
+        code: "invalid_response",
+      });
+    },
+  );
+
   it("posts the expected JSON data and required image as multipart form data", async () => {
     request.mockResolvedValueOnce({ location });
     const image = new File(["image"], "spot.png", { type: "image/png" });
@@ -81,7 +94,7 @@ describe("locations API client", () => {
       latitude: "44,812",
       longitude: "-20.456789",
       waterType: "Jezero",
-      targetSpeciesIds: [1],
+      targetSpeciesIds: ["9007199254740993"],
       recommendedSeason: "leto",
       recommendedTimeOfDay: "jutro",
       durationMinutes: "90",
@@ -99,7 +112,7 @@ describe("locations API client", () => {
     expect(options?.body).toBeInstanceOf(FormData);
     const form = options?.body as FormData;
     expect(JSON.parse(form.get("data") as string)).toMatchObject({
-      target_species_ids: [1],
+      target_species_ids: ["9007199254740993"],
       tag_codes: ["free"],
       water_type: "Jezero",
       latitude: 44.812,
@@ -115,7 +128,7 @@ describe("locations API client", () => {
       latitude: "44.812",
       longitude: "20,456789",
       waterType: "Jezero",
-      targetSpeciesIds: [1],
+      targetSpeciesIds: ["9007199254740993"],
       recommendedSeason: "leto",
       recommendedTimeOfDay: "jutro",
       durationMinutes: "90",
@@ -152,7 +165,7 @@ describe("locations API client", () => {
       latitude: "44.8",
       longitude: "20.4",
       waterType: "Jezero",
-      targetSpeciesIds: [1, 2],
+      targetSpeciesIds: ["1", "2"],
       recommendedSeason: "leto",
       recommendedTimeOfDay: "jutro",
       durationMinutes: "90",
@@ -170,7 +183,7 @@ describe("locations API client", () => {
       {
         ...initial,
         latitude: "44,800",
-        targetSpeciesIds: [2, 1],
+        targetSpeciesIds: ["2", "1"],
         equipmentBait: "Novi mamac",
         image,
       },

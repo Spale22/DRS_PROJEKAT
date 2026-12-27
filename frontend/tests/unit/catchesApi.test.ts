@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import { fetchFishSpecies } from "../../src/shared/api/catalogs";
+import { imageError } from "../../src/shared/imagePolicy";
 import { ApiClient } from "../../src/shared/api/client";
 import {
   createCatch,
   deleteCatch,
-  fetchCatchSpecies,
   fetchLocationCatches,
   fetchMine,
   fetchRecord,
@@ -12,7 +13,6 @@ import {
 import {
   catchFormSchema,
   catchPayload,
-  imageError,
 } from "../../src/features/catches/catchValidation";
 
 const bigId = "18446744073709551615";
@@ -70,6 +70,12 @@ describe("catch form validation", () => {
       }).success,
     ).toBe(false);
   });
+  it("accepts the exact upload limit and rejects one byte more", () => {
+    const bytes = new Uint8Array(5 * 1024 * 1024);
+    const options = { type: "image/webp" };
+    expect(imageError(new Blob([bytes], options))).toBe("");
+    expect(imageError(new Blob([bytes, "x"], options))).not.toBe("");
+  });
   it("rejects empty and unsupported images", () => {
     expect(
       imageError(new File([], "empty.png", { type: "image/png" })),
@@ -95,7 +101,7 @@ describe("catch API contracts", () => {
     expect(await fetchMine(client, "42", 1)).toEqual(page);
     expect(await fetchLocationCatches(client, "10", 1)).toEqual(page);
     expect(await fetchRecord(client, "10")).toBeNull();
-    expect(await fetchCatchSpecies(client)).toEqual([
+    expect(await fetchFishSpecies(client)).toEqual([
       { id: bigId, name: "Šaran" },
     ]);
     expect(request.mock.calls.map(([path]) => path)).toEqual([

@@ -23,7 +23,13 @@ describe("registration validation", () => {
     expect(data.street_number).toBe("12A");
   });
 
+  it("accepts the earliest stored birth date", () => {
+    const boundary = { ...valid, birth_date: "1000-01-01" };
+    expect(registrationSchema.parse(boundary).birth_date).toBe("1000-01-01");
+  });
+
   it.each([
+    { birth_date: "0999-12-31" },
     { first_name: " " },
     { email: "invalid" },
     { birth_date: "2000-02-30" },

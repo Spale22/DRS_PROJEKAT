@@ -219,7 +219,7 @@ it("selects an actual location and never shows the previous location weather on 
     latitude: 44.8,
     longitude: 20.4,
     water_type: "Reka",
-    target_species: [{ id: 1, name: "Šaran" }],
+    target_species: [{ id: "1", name: "Šaran" }],
     recommended_season: "Proleće",
     recommended_time_of_day: "Jutro",
     duration_minutes: 60,

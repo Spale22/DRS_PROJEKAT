@@ -16,8 +16,10 @@ import Rating from "@mui/material/Rating";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { appConfig } from "../../app/config";
-import { validationMessages } from "./locationValidation";
+import {
+  imageAccept,
+  imageError as validateImage,
+} from "../../shared/imagePolicy";
 import type { LocationCommentRecord } from "./locationsApi";
 import { LocationArtwork } from "./LocationArtwork";
 import { formatCoordinates } from "./locationCoordinates";
@@ -337,7 +339,7 @@ export function LocationDetailsDialog({
                           component="input"
                           key={imageInputKey}
                           type="file"
-                          accept="image/jpeg,image/png,image/webp"
+                          accept={imageAccept}
                           disabled={commentSubmitting}
                           sx={{
                             position: "absolute",
@@ -349,20 +351,7 @@ export function LocationDetailsDialog({
                           onChange={(event) => {
                             const file = event.target.files?.[0] ?? null;
                             setImage(file);
-                            setImageError(
-                              file &&
-                                ![
-                                  "image/jpeg",
-                                  "image/png",
-                                  "image/webp",
-                                ].includes(file.type)
-                                ? "Dozvoljene su JPEG, PNG i WebP slike."
-                                : file &&
-                                    file.size >
-                                      appConfig.images.maxMiB * 1024 * 1024
-                                  ? validationMessages.imageSize
-                                  : "",
-                            );
+                            setImageError(file ? validateImage(file) : "");
                           }}
                         />
                       </Button>

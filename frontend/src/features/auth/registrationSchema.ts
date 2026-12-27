@@ -11,7 +11,7 @@ const requiredText = (limit: number) =>
 function validBirthDate(value: string) {
   if (
     !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) ||
-    Number(value.slice(0, 4)) < 1
+    value < "1000-01-01"
   )
     return false;
   const parsed = new Date(`${value}T00:00:00Z`);
@@ -39,7 +39,7 @@ export const registrationSchema = z
       .string()
       .refine(
         validBirthDate,
-        "Unesite ispravan datum rođenja koji nije u budućnosti.",
+        "Unesite datum rođenja od 01.01.1000. do danas.",
       ),
     gender: requiredText(32),
     country: requiredText(100),

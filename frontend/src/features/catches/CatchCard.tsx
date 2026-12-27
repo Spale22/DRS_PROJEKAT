@@ -8,13 +8,11 @@ import type { CatchRecord } from "./catchesApi";
 export function CatchCard({
   item,
   showLocation = false,
-  imageVersion,
   actions,
   highlight = false,
 }: {
   item: CatchRecord;
   showLocation?: boolean;
-  imageVersion: number;
   actions?: ReactNode;
   highlight?: boolean;
 }) {
@@ -63,11 +61,7 @@ export function CatchCard({
         }}
       >
         {item.image_url ? (
-          <CatchImage
-            key={`${item.id}:${imageVersion}`}
-            item={item}
-            thumbnail
-          />
+          <CatchImage item={item} thumbnail />
         ) : (
           <Stack
             spacing={0.5}

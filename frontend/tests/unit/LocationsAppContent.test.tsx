@@ -20,6 +20,7 @@ import {
   useRateLocation,
   useUpdateLocation,
 } from "../../src/features/locations/useLocationsApi";
+import { speciesKey } from "../../src/shared/api/catalogs";
 import { ApiClient } from "../../src/shared/api/client";
 
 const { client, user } = vi.hoisted(() => ({
@@ -64,7 +65,7 @@ const location = {
   latitude: 34,
   longitude: -20.456789,
   water_type: "Jezero",
-  target_species: [{ id: 1, name: "Šaran" }],
+  target_species: [{ id: "1", name: "Šaran" }],
   recommended_season: "leto",
   recommended_time_of_day: "jutro",
   duration_minutes: 60,
@@ -549,7 +550,7 @@ it("keeps a location draft and retry control when the species catalog fails", as
     if (path === "/api/v1/fish-species") {
       catalogRequests++;
       if (catalogRequests === 1) throw new Error("Unavailable");
-      return { items: [{ id: 1, name: "Šaran" }] };
+      return { items: [{ id: "1", name: "Šaran" }] };
     }
     throw new Error(`Unexpected request: ${path}`);
   });
@@ -584,7 +585,7 @@ it("preserves an edit draft and Cancel through a catalog retry", async () => {
     if (path === "/api/v1/fish-species") {
       catalogRequests++;
       if (catalogRequests === 2) throw new Error("Unavailable");
-      return { items: [{ id: 1, name: "Šaran" }] };
+      return { items: [{ id: "1", name: "Šaran" }] };
     }
     if (path.includes("/comments"))
       return { items: [], page: 1, page_size: 20, total: 0 };
@@ -615,7 +616,7 @@ it("preserves an edit draft and Cancel through a catalog retry", async () => {
   await user.clear(name);
   await user.type(name, "Izmenjen nacrt");
 
-  await queryClient.invalidateQueries({ queryKey: ["locations", "species"] });
+  await queryClient.invalidateQueries({ queryKey: speciesKey });
   await screen.findByRole("alert");
   expect(screen.getByRole("textbox", { name: /Naziv lokacije/ })).toHaveValue(
     "Izmenjen nacrt",
@@ -725,7 +726,15 @@ it.each([
     await user.click(await screen.findByRole("button", { name: "Detalji" }));
     await user.type(screen.getByLabelText(/Naslov komentara/), "Naslov");
     await user.type(screen.getByLabelText(/Tekst komentara/), "Tekst");
-    await user.click(screen.getByRole("button", { name: "Dodaj komentar" }));
+    const submit = screen.getByRole("button", { name: "Dodaj komentar" });
+    await user.upload(
+      screen.getByLabelText("Izaberi sliku (opciono)"),
+      new File([], "empty.png", { type: "image/png" }),
+    );
+    expect(submit).toBeDisabled();
+    expect(posted).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Ukloni" }));
+    await user.click(submit);
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(commentRefreshes).toBe(1);
     expect(listRefreshes).toBe(1);
@@ -813,7 +822,7 @@ it.each(["create", "update", "rate", "delete"])(
       latitude: "44",
       longitude: "20",
       waterType: "Jezero",
-      targetSpeciesIds: [1],
+      targetSpeciesIds: ["1"],
       recommendedSeason: "leto",
       recommendedTimeOfDay: "jutro",
       durationMinutes: "60",

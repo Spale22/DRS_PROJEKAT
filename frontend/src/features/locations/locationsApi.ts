@@ -1,6 +1,5 @@
 import { ApiError, type ApiClient } from "../../shared/api/client";
 import { isResourceId } from "../../shared/api/resourceId";
-import { fetchFishSpecies } from "../../shared/api/catalogs";
 import { defaultLocationPageSize } from "./locationOptions";
 import { parseCoordinate, validationMessages } from "./locationValidation";
 import type {
@@ -17,7 +16,7 @@ export interface LocationRecord {
   latitude: number;
   longitude: number;
   water_type: string;
-  target_species: { id: number; name: string }[];
+  target_species: { id: string; name: string }[];
   recommended_season: string;
   recommended_time_of_day: string;
   duration_minutes: number;
@@ -25,7 +24,7 @@ export interface LocationRecord {
   recommended_fisher_count: number;
   equipment_bait: string;
   technique_steps: string;
-  tags: { id: number; code: LocationTag; name: string }[];
+  tags: { id: string; code: LocationTag; name: string }[];
   average_rating: number | null;
   rating_count: number;
   favorite_count: number;
@@ -57,8 +56,6 @@ export interface Page<T> {
   page_size: number;
   total: number;
 }
-
-export type { SpeciesOption } from "../../shared/api/catalogs";
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -114,12 +111,6 @@ function readId(value: unknown): string {
   return value;
 }
 
-function catalogId(value: unknown): number {
-  const parsed =
-    typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
-  return number(parsed);
-}
-
 function nullableText(value: unknown): string | null {
   return value === null ? null : text(value);
 }
@@ -155,7 +146,7 @@ function locationRecord(value: unknown): LocationRecord {
     water_type: text(item.water_type),
     target_species: array(item.target_species, (entry) => {
       const species = object(entry);
-      return { id: catalogId(species.id), name: text(species.name) };
+      return { id: readId(species.id), name: text(species.name) };
     }),
     recommended_season: text(item.recommended_season),
     recommended_time_of_day: text(item.recommended_time_of_day),
@@ -182,7 +173,7 @@ function locationRecord(value: unknown): LocationRecord {
         );
       }
       return {
-        id: catalogId(tag.id),
+        id: readId(tag.id),
         code: code as LocationTag,
         name: text(tag.name),
       };
@@ -262,8 +253,6 @@ export function toFishingLocation(item: LocationRecord) {
   };
 }
 
-export const fetchSpecies = fetchFishSpecies;
-
 export async function fetchLocation(
   client: ApiClient,
   id: string,
@@ -324,7 +313,7 @@ export async function fetchComments(
 ): Promise<Page<LocationCommentRecord>> {
   const response = object(
     await client.request(
-      `/api/v1/locations/${encodeURIComponent(locationId)}/comments?page=${pageNumber}&page_size=20`,
+      `/api/v1/locations/${encodeURIComponent(locationId)}/comments?page=${pageNumber}&page_size=${defaultLocationPageSize}`,
       { signal },
     ),
   );

@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-} from "react";
+import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
@@ -18,7 +12,8 @@ import Select from "@mui/material/Select";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { appConfig } from "../../app/config";
+import { imageAccept, imageError, imageHint } from "../../shared/imagePolicy";
+import { useImagePreview } from "../../shared/useImagePreview";
 import { difficultyLabels, tagOptions, waterTypes } from "./locationOptions";
 import { parseCoordinate, validateLocationForm } from "./locationValidation";
 import { LocationPickerMap } from "./LocationPickerMap";
@@ -27,7 +22,7 @@ import type {
   LocationFormErrors,
   LocationFormValues,
 } from "./locationTypes";
-import type { SpeciesOption } from "./locationsApi";
+import type { SpeciesOption } from "../../shared/api/catalogs";
 
 const initialForm: LocationFormValues = {
   name: "",
@@ -47,12 +42,7 @@ const initialForm: LocationFormValues = {
 };
 
 function ImagePreview({ image }: { image: File }) {
-  const element = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    const url = URL.createObjectURL(image);
-    if (element.current) element.current.src = url;
-    return () => URL.revokeObjectURL(url);
-  }, [image]);
+  const element = useImagePreview(image);
   return (
     <Box
       component="img"
@@ -103,13 +93,16 @@ export function LocationForm({
   function update<K extends keyof LocationFormValues>(
     field: K,
     value: LocationFormValues[K],
+    error?: string,
   ) {
     setValues((current) => ({ ...current, [field]: value }));
-    setErrors((current) => ({ ...current, [field]: undefined }));
+    setErrors((current) => ({ ...current, [field]: error }));
   }
 
   function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
-    update("image", event.target.files?.[0] ?? null);
+    const file = event.target.files?.[0] ?? null;
+    const error = file && imageError(file);
+    update("image", file, error || undefined);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -243,10 +236,7 @@ export function LocationForm({
                 const selected = event.target.value;
                 update(
                   "targetSpeciesIds",
-                  (typeof selected === "string"
-                    ? selected.split(",")
-                    : selected
-                  ).map(Number),
+                  typeof selected === "string" ? selected.split(",") : selected,
                 );
               }}
               renderValue={(selected) =>
@@ -418,7 +408,7 @@ export function LocationForm({
           >
             {values.image ? "Zameni izabranu sliku" : "Izaberi sliku lokacije"}
             <input
-              accept="image/jpeg,image/png,image/webp"
+              accept={imageAccept}
               hidden
               onChange={handleImageChange}
               required={requireImage && !values.image}
@@ -434,8 +424,8 @@ export function LocationForm({
               (values.image
                 ? `${values.image.name} · ${(values.image.size / 1024).toFixed(0)} KB`
                 : requireImage
-                  ? `Slika je obavezna za objavu. JPEG, PNG ili WebP; najviše ${appConfig.images.maxMiB} MiB`
-                  : `Opciono: zamenite sliku (JPEG, PNG ili WebP; najviše ${appConfig.images.maxMiB} MiB)`)}
+                  ? `Slika je obavezna za objavu. ${imageHint}`
+                  : `Sliku možete zameniti. ${imageHint}`)}
           </Typography>
           {values.image && !errors.image ? (
             <ImagePreview image={values.image} />

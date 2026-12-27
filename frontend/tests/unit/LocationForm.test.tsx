@@ -26,7 +26,7 @@ const initialValues: LocationFormValues = {
   latitude: "44",
   longitude: "20",
   waterType: "Jezero",
-  targetSpeciesIds: [1],
+  targetSpeciesIds: ["9007199254740993"],
   recommendedSeason: "leto",
   recommendedTimeOfDay: "jutro",
   durationMinutes: "60",
@@ -45,7 +45,7 @@ it("preserves both decimal separators and rejects an ambiguous coordinate", asyn
       initialValues={initialValues}
       onSubmit={submit}
       requireImage={false}
-      speciesOptions={[{ id: 1, name: "Šaran" }]}
+      speciesOptions={[{ id: "9007199254740993", name: "Šaran" }]}
     />,
   );
   const user = userEvent.setup();
@@ -59,6 +59,7 @@ it("preserves both decimal separators and rejects an ambiguous coordinate", asyn
   await user.click(screen.getByRole("button", { name: "Sačuvaj izmene" }));
   expect(submit).toHaveBeenCalledWith(
     expect.objectContaining({
+      targetSpeciesIds: ["9007199254740993"],
       latitude: "44,812",
       longitude: "-20.456789",
     }),
@@ -78,7 +79,7 @@ it("keeps map selection and manual coordinates in sync", async () => {
       initialValues={initialValues}
       onSubmit={vi.fn()}
       requireImage={false}
-      speciesOptions={[{ id: 1, name: "Šaran" }]}
+      speciesOptions={[{ id: "9007199254740993", name: "Šaran" }]}
     />,
   );
   const user = userEvent.setup();
@@ -100,7 +101,9 @@ it("keeps map selection and manual coordinates in sync", async () => {
 });
 
 it("previews the replacement image and releases its URL", async () => {
-  const create = vi.fn().mockReturnValue("blob:preview");
+  const create = vi.fn()
+    .mockReturnValueOnce("blob:preview")
+    .mockReturnValueOnce("blob:replacement");
   const revoke = vi.fn();
   vi.stubGlobal(
     "URL",
@@ -111,18 +114,30 @@ it("previews the replacement image and releases its URL", async () => {
       initialValues={initialValues}
       onSubmit={vi.fn()}
       requireImage={false}
-      speciesOptions={[{ id: 1, name: "Šaran" }]}
+      speciesOptions={[{ id: "9007199254740993", name: "Šaran" }]}
     />,
   );
   const user = userEvent.setup();
+  const empty = new File([], "empty.png", { type: "image/png" });
+  await user.upload(screen.getByLabelText("Izaberi sliku lokacije"), empty);
+  expect(create).not.toHaveBeenCalled();
+  expect(screen.getByText(/Izaberite JPEG/)).toBeVisible();
   const first = new File(["image"], "first.png", { type: "image/png" });
-  await user.upload(screen.getByLabelText("Izaberi sliku lokacije"), first);
+  await user.upload(screen.getByLabelText("Zameni izabranu sliku"), first);
   expect(
     screen.getByAltText("Pregled izabrane slike lokacije"),
   ).toHaveAttribute("src", "blob:preview");
   expect(screen.getByText("Zameni izabranu sliku")).toBeVisible();
-  unmount();
+  const second = new File(["new"], "second.jpg", { type: "image/jpeg" });
+  await user.upload(screen.getByLabelText("Zameni izabranu sliku"), second);
   expect(revoke).toHaveBeenCalledWith("blob:preview");
+  expect(screen.getByAltText("Pregled izabrane slike lokacije")).toHaveAttribute(
+    "src",
+    "blob:replacement",
+  );
+  unmount();
+  expect(revoke).toHaveBeenCalledWith("blob:replacement");
+  expect(revoke).toHaveBeenCalledTimes(2);
   vi.unstubAllGlobals();
 });
 
@@ -133,7 +148,7 @@ it("preserves entered values and shows field errors returned by the server", asy
       initialValues={initialValues}
       onSubmit={submit}
       requireImage={false}
-      speciesOptions={[{ id: 1, name: "Šaran" }]}
+      speciesOptions={[{ id: "9007199254740993", name: "Šaran" }]}
     />,
   );
   const user = userEvent.setup();
@@ -150,7 +165,7 @@ it("focuses the first invalid field after local validation", async () => {
     <LocationForm
       onSubmit={submit}
       requireImage={false}
-      speciesOptions={[{ id: 1, name: "Šaran" }]}
+      speciesOptions={[{ id: "9007199254740993", name: "Šaran" }]}
     />,
   );
   const user = userEvent.setup();

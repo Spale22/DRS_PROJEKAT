@@ -14,6 +14,7 @@ import {
 } from "@mui/material";
 import { ApiError } from "../../shared/api/client";
 import { useAuth } from "../auth/authContext";
+import { imageAccept, imageError } from "../../shared/imagePolicy";
 import { catchConfig, mayWriteCatches } from "./catchConfig";
 import {
   catchFailure,
@@ -26,7 +27,6 @@ import { useCatchSpecies, useRefreshCatches } from "./catchQueries";
 import {
   catchPayload,
   catchResolver,
-  imageError,
   type CatchFormValues,
 } from "./catchValidation";
 import { CatchImage, ImagePreview } from "./CatchImage";
@@ -144,6 +144,7 @@ export function CatchEditor({
       }
     }
     const controller = new AbortController();
+    const replacedImageId = file ? item?.id : undefined;
     operation.current = controller;
     setError("");
     try {
@@ -157,11 +158,11 @@ export function CatchEditor({
           file,
           controller.signal,
         );
-      refresh(location.id);
+      refresh(location.id, replacedImageId);
       if (!controller.signal.aborted) onSaved();
     } catch (failure) {
       const result = catchFailure(failure);
-      if (result.uncertain) refresh(location.id);
+      if (result.uncertain) refresh(location.id, replacedImageId);
       if (controller.signal.aborted) return;
       setError(result.message);
       setUncertain(result.uncertain);
@@ -317,7 +318,7 @@ export function CatchEditor({
                 ref={fileInput}
                 aria-label="Slika ulova"
                 type="file"
-                accept={catchConfig.imageTypes.join(",")}
+                accept={imageAccept}
                 disabled={locked}
                 style={{
                   position: "absolute",

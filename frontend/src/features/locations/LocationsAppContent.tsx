@@ -1,3 +1,4 @@
+import { fishSpeciesQuery } from "../../shared/api/catalogs";
 import { locationIdFromPath } from "../../app/pageRoutes";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -35,7 +36,6 @@ import {
   useRateLocation,
   useSetFavorite,
   useSetFollow,
-  useSpecies,
   useUpdateLocation,
 } from "./useLocationsApi";
 import type {
@@ -43,6 +43,7 @@ import type {
   LocationFormErrors,
   LocationFormValues,
 } from "./locationTypes";
+import { defaultLocationPageSize } from "./locationOptions";
 
 const serif = "Georgia, 'Times New Roman', serif";
 const locationsTheme = createTheme(theme, {
@@ -154,11 +155,12 @@ export default function LocationsAppContent({
   const canInteract =
     auth.user?.role === "fisher" || auth.user?.role === "author";
   const enabled = active && auth.status === "authenticated";
-  const speciesQuery = useSpecies(
-    auth.client,
-    (enabled && page === "create") ||
+  const speciesQuery = useQuery({
+    ...fishSpeciesQuery(auth.client, auth.sessionKey),
+    enabled:
+      (enabled && page === "create") ||
       (auth.status === "authenticated" && editingLocation !== null),
-  );
+  });
   const deferredSearch = useDeferredValue(search);
   const locationsQuery = useLocations(
     auth.client,
@@ -370,7 +372,7 @@ export default function LocationsAppContent({
 
   const currentPage = locationsQuery.data?.page ?? pageNumber;
   const total = locationsQuery.data?.total ?? 0;
-  const pageSize = locationsQuery.data?.page_size ?? 20;
+  const pageSize = locationsQuery.data?.page_size ?? defaultLocationPageSize;
   const hasLocationFilters = Boolean(
     search.trim() || waterFilter !== "Sve vode",
   );
@@ -698,7 +700,7 @@ export default function LocationsAppContent({
         }
         commentSubmitting={commentMutation.isPending}
         commentPage={commentPage}
-        commentPageSize={commentsQuery.data?.page_size ?? 20}
+        commentPageSize={commentsQuery.data?.page_size ?? defaultLocationPageSize}
         commentTotal={commentsQuery.data?.total ?? 0}
         comments={commentsQuery.data?.items ?? []}
         commentsLoading={commentsQuery.isPending}

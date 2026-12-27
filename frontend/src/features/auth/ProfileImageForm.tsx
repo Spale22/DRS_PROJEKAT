@@ -4,10 +4,9 @@ import { Alert, Box, Button, Stack, Typography } from "@mui/material";
 import { Camera } from "lucide-react";
 import { ApiError } from "../../shared/api/client";
 import { authorKeys } from "../../shared/queryKeys";
+import { imageAccept, imageError, imageHint } from "../../shared/imagePolicy";
+import { useImagePreview } from "../../shared/useImagePreview";
 import { useAuth } from "./authContext";
-
-const maxBytes = 5 * 1024 * 1024;
-const imageTypes = ["image/jpeg", "image/png", "image/webp"];
 
 function ImagePreview({
   image,
@@ -18,12 +17,7 @@ function ImagePreview({
   alt: string;
   avatar?: boolean;
 }) {
-  const element = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    const url = URL.createObjectURL(image);
-    if (element.current) element.current.src = url;
-    return () => URL.revokeObjectURL(url);
-  }, [image]);
+  const element = useImagePreview(image);
   return (
     <Box
       component="img"
@@ -72,11 +66,7 @@ export function ProfileImageForm({
     queryFn: async ({ signal }) => {
       try {
         const blob = await client.requestBlob(path, { signal });
-        if (
-          !imageTypes.includes(blob.type) ||
-          !blob.size ||
-          blob.size > maxBytes
-        ) {
+        if (imageError(blob)) {
           throw new ApiError(
             "Server je vratio neispravnu sliku.",
             502,
@@ -105,12 +95,9 @@ export function ProfileImageForm({
     setFile(null);
     onFileChange?.(false);
     if (!selected) return;
-    if (
-      !imageTypes.includes(selected.type) ||
-      !selected.size ||
-      selected.size > maxBytes
-    ) {
-      setError("Izaberite JPEG, PNG ili WebP sliku do 5 MiB.");
+    const message = imageError(selected);
+    if (message) {
+      setError(message);
       if (input.current) input.current.value = "";
       return;
     }
@@ -268,9 +255,7 @@ export function ProfileImageForm({
         {canEdit && showControls && (
           <>
             {(!identity || file) && (
-              <Typography variant="body2">
-                JPEG, PNG ili WebP, do 5 MiB i 4096 × 4096 piksela.
-              </Typography>
+              <Typography variant="body2">{imageHint}</Typography>
             )}
             <Button
               component="label"
@@ -294,7 +279,7 @@ export function ProfileImageForm({
                 ref={input}
                 id="profile-image-file"
                 type="file"
-                accept={imageTypes.join(",")}
+                accept={imageAccept}
                 aria-label="Izaberite profilnu sliku"
                 disabled={disabled}
                 onChange={(event) => choose(event.target.files?.[0] ?? null)}
