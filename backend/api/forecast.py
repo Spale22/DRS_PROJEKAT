@@ -1,6 +1,5 @@
 """HTTP representation of asynchronous fishing forecasts."""
 
-from dataclasses import asdict
 from datetime import timezone
 
 from flask import Blueprint, jsonify
@@ -9,21 +8,7 @@ from backend.api.authentication import get_active_user
 from backend.services.fishing_config import FORECAST_RETRY_AFTER_SECONDS
 from backend.services.forecast import ForecastService
 from backend.services.weather_cache import WeatherCacheState
-from backend.services.weather_forecast import FishingDay
-
-
-def _day_json(item: FishingDay) -> dict:
-    day = item.day
-    score = None if item.suitability is None else asdict(item.suitability)
-    if score is not None:
-        score["category"] = item.suitability.category.value
-    return {
-        "date": day.date.isoformat(),
-        "valid_hours": day.valid_hours,
-        "expected_hours": day.expected_hours,
-        "weather": None if day.weather is None else asdict(day.weather),
-        "suitability": score,
-    }
+from backend.services.weather_serialization import encode_forecast_day
 
 
 def forecast_blueprint(service: ForecastService) -> Blueprint:
@@ -60,7 +45,7 @@ def forecast_blueprint(service: ForecastService) -> Blueprint:
             .isoformat()
             .replace("+00:00", "Z"),
             timezone=None if data is None else data.timezone,
-            days=[] if data is None else [_day_json(item) for item in data.days],
+            days=[] if data is None else [encode_forecast_day(item) for item in data.days],
             message=message,
             refresh_pending=result.refresh_pending,
         )

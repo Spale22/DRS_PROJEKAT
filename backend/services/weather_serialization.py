@@ -234,25 +234,25 @@ def _decode_forecast(value: object) -> FishingForecast:
     return FishingForecast(fetched_at, zone_name, days)
 
 
+def encode_forecast_day(item: FishingDay) -> dict:
+    """Project a day identically for REST and the complete Redis payload."""
+    day = item.day
+    suitability = None if item.suitability is None else asdict(item.suitability)
+    if suitability is not None:
+        suitability["category"] = item.suitability.category.value
+    return {
+        "date": day.date.isoformat(),
+        "valid_hours": day.valid_hours,
+        "expected_hours": day.expected_hours,
+        "weather": None if day.weather is None else asdict(day.weather),
+        "suitability": suitability,
+    }
+
+
 def serialize_forecast(forecast: FishingForecast) -> bytes:
     """Encode the complete forecast as validated UTF-8 JSON for the binary cache."""
     try:
-        days = []
-        for item in forecast.days:
-            day = item.day
-            suitability = None
-            if item.suitability is not None:
-                suitability = asdict(item.suitability)
-                suitability["category"] = item.suitability.category.value
-            days.append(
-                {
-                    "date": day.date.isoformat(),
-                    "valid_hours": day.valid_hours,
-                    "expected_hours": day.expected_hours,
-                    "weather": None if day.weather is None else asdict(day.weather),
-                    "suitability": suitability,
-                }
-            )
+        days = [encode_forecast_day(item) for item in forecast.days]
         data = {
             "fetched_at": _aware_utc(forecast.fetched_at).isoformat(),
             "timezone": forecast.timezone,

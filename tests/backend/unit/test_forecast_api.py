@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -18,7 +19,7 @@ from backend.services.weather_cache import WeatherCacheSnapshot, WeatherCacheSta
 from backend.services.weather_forecast import FishingDay, FishingForecast
 from backend.services.weather_job import WeatherLocation
 from backend.services.weather_provider import DailyWeather, FORECAST_DAYS, WeatherDay
-from backend.services.weather_serialization import serialize_forecast
+from backend.services.weather_serialization import deserialize_forecast, serialize_forecast
 
 
 NOW = datetime(2026, 12, 20, 12, tzinfo=timezone.utc)
@@ -165,3 +166,32 @@ def test_concurrent_deletion_or_revision_change_discards_obsolete_forecast(
     if expected == 200:
         assert response.json["status"] == "unavailable"
         assert response.json["days"] == []
+
+
+def test_rest_and_cached_days_share_exact_values_including_nulls_and_25_hours(api):
+    client, _, _, cache = api
+    weather = DailyWeather(20, 15, 25, 15, 180, 1000, 4)
+    score = calculate_suitability(20, 15, 4)
+    days = tuple(
+        FishingDay(
+            WeatherDay(NOW.date() + timedelta(days=i), 25 if i == 0 else 24,
+                       25 if i == 0 else 24, weather),
+            score,
+        ) if i != 1 else FishingDay(
+            WeatherDay(NOW.date() + timedelta(days=i), 3, 24, None), None
+        )
+        for i in range(FORECAST_DAYS)
+    )
+    forecast = FishingForecast(NOW, "UTC", days)
+    payload = serialize_forecast(forecast)
+    assert deserialize_forecast(payload) == forecast
+    cache.reserve_refresh.return_value = WeatherCacheSnapshot(WeatherCacheState.FRESH, payload)
+    response = client.get(PATH)
+    assert response.status_code == 200
+    cached = json.loads(payload)
+    assert response.json["days"] == cached["days"]
+    assert response.json["days"][0]["expected_hours"] == 25
+    assert response.json["days"][1]["weather"] is None
+    assert response.json["days"][1]["suitability"] is None
+    assert cached["fetched_at"].endswith("+00:00")
+    assert response.json["fetched_at"].endswith("Z")
