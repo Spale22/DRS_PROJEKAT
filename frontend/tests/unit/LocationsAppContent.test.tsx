@@ -148,7 +148,7 @@ it("keeps locations beyond the first four in the same list", async () => {
   request.mockReset();
 });
 
-it("keeps the original card order when a map marker is selected", async () => {
+it("scrolls to the selected map location and preserves card order", async () => {
   vi.mocked(client.request).mockResolvedValue({
     items: [
       { ...location, id: "1", name: "Prva" },
@@ -158,9 +158,11 @@ it("keeps the original card order when a map marker is selected", async () => {
     page_size: 20,
     total: 2,
   });
+
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+
   render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
@@ -168,16 +170,58 @@ it("keeps the original card order when a map marker is selected", async () => {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  await userEvent.click(
-    await screen.findByRole("button", { name: "Marker Druga" }),
+
+  const marker = await screen.findByRole("button", {
+    name: "Marker Druga",
+  });
+
+  const card = screen
+    .getByRole("heading", { name: "Druga" })
+    .closest(".MuiCard-root");
+
+  const gridItem = card?.parentElement;
+
+  if (!gridItem) {
+    throw new Error("Location card wrapper was not found.");
+  }
+
+  const scroll = vi.fn();
+
+  Object.defineProperty(gridItem, "scrollIntoView", {
+    value: scroll,
+    configurable: true,
+  });
+
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => ({ matches: true })),
   );
-  const headings = screen
-    .getAllByRole("heading", { level: 2 })
-    .filter((item) => ["Prva", "Druga"].includes(item.textContent ?? ""));
-  expect(headings.map((item) => item.textContent)).toEqual(["Prva", "Druga"]);
-  expect(
-    screen.getByRole("heading", { name: "Druga" }).closest(".MuiCard-root"),
-  ).toHaveClass("selected");
+
+  try {
+    await userEvent.click(marker);
+
+    expect(scroll).toHaveBeenCalledOnce();
+
+    expect(scroll).toHaveBeenCalledWith({
+      behavior: "auto",
+      block: "center",
+    });
+
+    const headings = screen
+      .getAllByRole("heading", { level: 2 })
+      .filter((item) =>
+        ["Prva", "Druga"].includes(item.textContent ?? ""),
+      );
+
+    expect(headings.map((item) => item.textContent)).toEqual([
+      "Prva",
+      "Druga",
+    ]);
+
+    expect(card).toHaveClass("selected");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it("shows the add-location action on the locations page for authors only", async () => {

@@ -4,6 +4,7 @@ import Button from "@mui/material/Button";
 import Grid from "@mui/material/Grid";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
+import { useRef } from "react";
 import { ArrowRight, Compass, Search, Waves } from "lucide-react";
 import { LocationsMap } from "../../shared/map/LocationsMap";
 import { LocationCard } from "./LocationCard";
@@ -58,16 +59,24 @@ export function LocationExplorer({
   emptyActionLabel?: string;
   onEmptyAction: () => void;
 }) {
+  const cards = useRef(new Map<string, HTMLElement>());
   const activeLocation =
     filteredLocations.find((location) => location.id === selectedId) ??
     filteredLocations[0];
 
   function handleSelect(id: string) {
     onSelectMapLocation(id);
+
+    cards.current.get(id)?.scrollIntoView?.({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+      block: "center",
+    });
   }
 
   function selectCard(location: FishingLocation) {
-    handleSelect(location.id);
+    onSelectMapLocation(location.id);
     onOpenDetails(location);
   }
 
@@ -147,7 +156,14 @@ export function LocationExplorer({
           <Grid size={{ xs: 12, md: 6 }}>
             <Grid container spacing={2}>
               {filteredLocations.map((location) => (
-                <Grid key={location.id} size={{ xs: 12, sm: 6 }}>
+                <Grid
+                  key={location.id}
+                  size={{ xs: 12, sm: 6 }}
+                  ref={(element) => {
+                    if (element) cards.current.set(location.id, element);
+                    else cards.current.delete(location.id);
+                  }}
+                >
                   <LocationCard
                     canInteract={canInteract}
                     favorite={favorites.includes(location.id)}
