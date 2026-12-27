@@ -42,6 +42,7 @@ class CatchRepository(Protocol):
     ) -> CatchPage: ...
     def list_by_user(self, user_id: int, page: int, page_size: int) -> CatchPage: ...
     def record(self, location_id: int) -> CatchRecord | None: ...
+    def read_owner(self, catch_id: int) -> str | None: ...
     def lock_owner(self, catch_id: int) -> str | None: ...
     def create(
         self, location_id: int, user_id: int, fields: dict, image: ImagePayload | None
@@ -197,8 +198,11 @@ class CatchService:
         return _resource_id(catch_id, "catch_id", "Ulov nije pronađen.")
 
     @staticmethod
-    def _require_owner(uow: CatchUnitOfWork, catch_id: int, actor: CurrentUser) -> None:
-        if uow.catches.lock_owner(catch_id) != actor.id:
+    def _require_owner(
+        uow: CatchUnitOfWork, catch_id: int, actor: CurrentUser, *, lock: bool = True
+    ) -> None:
+        owner = uow.catches.lock_owner(catch_id) if lock else uow.catches.read_owner(catch_id)
+        if owner != actor.id:
             raise Forbidden("Možete menjati ili brisati samo svoje ulove.")
 
     def list_location(
@@ -284,7 +288,12 @@ class CatchService:
             raise ValidationError(
                 "Pošaljite najmanje jednu izmenu.", {"_schema": "Nema izmena."}
             )
-        image = None if image_content is None else self._process_image(image_content)
+        image = None
+        if image_content is not None:
+            with self._uow_factory() as uow:
+                self._active_user(uow, actor)
+                self._require_owner(uow, catch_id, actor, lock=False)
+            image = self._process_image(image_content)
         with self._uow_factory() as uow:
             self._active_user(uow, actor, lock=True)
             self._require_owner(uow, catch_id, actor)

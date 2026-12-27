@@ -47,6 +47,7 @@ def ports():
     uow.users.read.return_value = SimpleNamespace(id=ACTOR.id, role=ACTOR.role)
     uow.catches.create.return_value = RECORD
     uow.catches.update.return_value = RECORD
+    uow.catches.read_owner.return_value = ACTOR.id
     uow.catches.lock_owner.return_value = ACTOR.id
     processor = Mock()
     publisher = Mock()
@@ -219,3 +220,50 @@ def test_missing_location_and_image_are_not_found(ports):
     uow.catches.read_image.return_value = None
     with pytest.raises(NotFound):
         service.read_image(ACTOR, "9")
+
+
+@pytest.mark.parametrize("owner", ["43", None])
+def test_image_replacement_rejects_nonowner_before_processing(ports, owner):
+    service, uow, processor, _ = ports
+    uow.catches.read_owner.return_value = owner
+    with pytest.raises(Forbidden):
+        service.update(ACTOR, "9", {"weight_kg": 4}, b"image")
+    processor.assert_not_called()
+    uow.catches.lock_owner.assert_not_called()
+    uow.catches.update.assert_not_called()
+    uow.commit.assert_not_called()
+
+
+def test_image_replacement_processes_between_read_and_locked_write(ports):
+    service, uow, processor, publisher = ports
+    order = Mock()
+    order.attach_mock(uow, "uow")
+    order.attach_mock(processor, "processor")
+    assert service.update(ACTOR, "9", {}, b"image") == RECORD
+    names = [call[0] for call in order.mock_calls]
+    assert names.index("uow.__exit__") < names.index("processor")
+    assert names.index("processor") < names.index("uow.catches.lock_owner")
+    uow.users.read.assert_any_call(ACTOR, lock=False)
+    uow.users.read.assert_any_call(ACTOR, lock=True)
+    uow.catches.update.assert_called_once_with(9, {}, processor.return_value, False)
+    uow.commit.assert_called_once()
+    publisher.publish_event.assert_not_called()
+
+
+@pytest.mark.parametrize("changed", ["owner", "identity"])
+def test_image_replacement_rechecks_grant_after_processing(ports, changed):
+    service, uow, processor, _ = ports
+
+    def process(_content):
+        if changed == "owner":
+            uow.catches.lock_owner.return_value = None
+        else:
+            uow.users.read.side_effect = Unauthenticated()
+        return Mock()
+
+    processor.side_effect = process
+    with pytest.raises(Forbidden if changed == "owner" else Unauthenticated):
+        service.update(ACTOR, "9", {"weight_kg": 4}, b"image")
+    processor.assert_called_once()
+    uow.catches.update.assert_not_called()
+    uow.commit.assert_not_called()

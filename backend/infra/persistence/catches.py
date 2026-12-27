@@ -2,7 +2,7 @@
 
 from contextlib import contextmanager
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, true
 from sqlalchemy.exc import DBAPIError, IntegrityError, TimeoutError
 from sqlalchemy.orm import Session
 
@@ -68,19 +68,24 @@ class SqlAlchemyCatches:
                 )
 
     def _page(self, predicate, page: int, page_size: int) -> CatchPage:
-        query = (
+        page_rows = (
             _catch_projection()
             .where(predicate)
             .order_by(Catch.caught_on.desc(), Catch.id.desc())
             .offset((page - 1) * page_size)
             .limit(page_size)
+            .subquery()
+        )
+        total_rows = select(func.count(Catch.id).label("total")).where(predicate).subquery()
+        query = (
+            select(total_rows.c.total, *page_rows.c)
+            .select_from(total_rows.outerjoin(page_rows, true()))
+            .order_by(page_rows.c.caught_on.desc(), page_rows.c.id.desc())
         )
         with _catch_errors():
-            total = self._session.scalar(select(func.count(Catch.id)).where(predicate))
-            items = tuple(
-                _record_from_row(row) for row in self._session.execute(query).mappings()
-            )
-            return CatchPage(items, page, page_size, int(total))
+            rows = self._session.execute(query).mappings().all()
+            items = tuple(_record_from_row(row) for row in rows if row["id"] is not None)
+            return CatchPage(items, page, page_size, int(rows[0]["total"]))
 
     def list_by_location(
         self, location_id: int, page: int, page_size: int
@@ -114,6 +119,10 @@ class SqlAlchemyCatches:
             if row is None:
                 raise NotFound("Ulov nije pronađen.")
             return row
+
+    def read_owner(self, catch_id: int) -> str | None:
+        row = self._get(catch_id)
+        return None if row.user_id is None else str(row.user_id)
 
     def lock_owner(self, catch_id: int) -> str | None:
         row = self._get(catch_id, lock=True)

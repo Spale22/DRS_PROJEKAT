@@ -2,13 +2,18 @@
 
 import json
 from io import BytesIO
+from threading import Event
 from unittest.mock import Mock
 
 import pytest
-from sqlalchemy import func, select
+from PIL import Image
+from sqlalchemy import delete, func, select
+from wsproto.events import TextMessage
 
+from backend.bootstrap import fishing
 from backend.infra.persistence.catches import SqlAlchemyCatchUnitOfWork
-from backend.infra.persistence.models import Catch, CatchImage, FishSpecies, Location
+from backend.infra.notifications.connections import Connection
+from backend.infra.persistence.models import Catch, CatchImage, FishSpecies, Follow, Location
 from backend.infra.redis.realtime import EVENT_CHANNEL
 from backend.services.errors import Unavailable
 from backend.services.realtime import CATCH_CREATED
@@ -19,32 +24,41 @@ from test_auth_sessions_mysql import (
     access_headers,
     change_user,
     login,
+    real_websocket,
     session_app,
+    token_data,
 )
 from test_locations_mysql import png
 from test_registration_mysql import payload
 
 
+def _make_catch_location(session, name):
+    location = Location(
+        name=name,
+        latitude=44.8,
+        longitude=20.4,
+        water_type="river",
+        recommended_season="spring",
+        recommended_time_of_day="morning",
+        duration_minutes=60,
+        difficulty="beginner",
+        recommended_fisher_count=1,
+        equipment_bait="Bait",
+        technique_steps="Cast",
+    )
+    session.add(location)
+    session.flush()
+    return str(location.id)
+
+
 @pytest.fixture
 def catch_location(user_database):
     with user_database.sessions.begin() as session:
-        location = Location(
-            name="Catch test river",
-            latitude=44.8,
-            longitude=20.4,
-            water_type="river",
-            recommended_season="spring",
-            recommended_time_of_day="morning",
-            duration_minutes=60,
-            difficulty="beginner",
-            recommended_fisher_count=1,
-            equipment_bait="Bait",
-            technique_steps="Cast",
-        )
+        location_id = _make_catch_location(session, "Catch test river")
         species = FishSpecies(name="Catch test carp")
-        session.add_all([location, species])
+        session.add(species)
         session.flush()
-        return str(location.id), str(species.id)
+        return location_id, str(species.id)
 
 
 def catch_fields(species):
@@ -289,3 +303,151 @@ def test_failed_catch_commit_rolls_back_image_and_does_not_publish(
         assert session.scalar(select(func.count()).select_from(Catch)) == 0
         assert session.scalar(select(func.count()).select_from(CatchImage)) == 0
     publisher.assert_not_called()
+
+
+@pytest.fixture
+def image_processing_app(request, monkeypatch):
+    real_processor = fishing.process_image
+    processor = Mock(wraps=real_processor)
+    monkeypatch.setattr(fishing, "process_image", processor)
+    return request.getfixturevalue("session_app"), processor, real_processor
+
+
+def test_replacement_image_preflight_and_rechecked_grant(
+    image_processing_app, catch_location
+):
+    (app, client, database, _), processor, real_processor = image_processing_app
+    location, species = catch_location
+    assert login(client).status_code == 200
+    headers = access_headers(client)
+    created = client.post(
+        f"/api/v1/locations/{location}/catches",
+        headers=headers,
+        data={
+            "data": json.dumps(catch_fields(species)),
+            "image": (BytesIO(png()), "before.png", "image/png"),
+        },
+    )
+    assert created.status_code == 201
+    item = created.json["catch"]
+    url = f"/api/v1/catches/{item['id']}"
+    previous_bytes = client.get(item["image_url"]).data
+
+    def replacement():
+        stream = BytesIO()
+        Image.new("RGB", (3, 3), "red").save(stream, format="PNG")
+        return {
+            "data": json.dumps({"weight_kg": 4}),
+            "image": (BytesIO(stream.getvalue()), "after.png", "image/png"),
+        }
+
+    other = app.test_client()
+    assert other.post(
+        AUTH + "register", headers={"Origin": ORIGIN},
+        json=payload(email="replacement-other@example.test", password=PASSWORD),
+    ).status_code == 201
+    assert login(other, email="replacement-other@example.test").status_code == 200
+    processor.reset_mock()
+    assert other.patch(url, headers=access_headers(other), data=replacement()).status_code == 403
+    processor.assert_not_called()
+
+    def change_grant(content):
+        # The read transaction has exited; change identity while decoding.
+        change_user(app, database, auth_version=2)
+        return real_processor(content)
+
+    processor.side_effect = change_grant
+    denied = client.patch(url, headers=headers, data=replacement())
+    assert denied.status_code == 401
+    processor.assert_called_once()
+    with database.sessions() as session:
+        row = session.get(Catch, int(item["id"]))
+        image = session.get(CatchImage, row.id)
+        assert float(row.weight_kg) == 2.125
+        assert image.content == previous_bytes
+
+    processor.side_effect = None
+    processor.reset_mock()
+    assert login(client).status_code == 200
+    accepted = client.patch(url, headers=access_headers(client), data=replacement())
+    assert accepted.status_code == 200, accepted.json
+    processor.assert_called_once()
+    assert accepted.json["catch"]["weight_kg"] == 4
+    assert client.get(item["image_url"]).data != previous_bytes
+
+
+def test_http_catch_creation_delivers_only_to_current_follower_and_rollback_is_silent(
+    session_app, catch_location, monkeypatch
+):
+    app, observer, database, _ = session_app
+    first, species = catch_location
+    with database.sessions.begin() as session:
+        second = _make_catch_location(session, "Second catch test river")
+    assert login(observer).status_code == 200
+    _, token = token_data(app, observer)
+    creator = app.test_client()
+    assert creator.post(
+        AUTH + "register", headers={"Origin": ORIGIN},
+        json=payload(email="ws-catch@example.test", password=PASSWORD),
+    ).status_code == 201
+    assert login(creator, email="ws-catch@example.test").status_code == 200
+    authenticated = Event()
+    original = Connection.authenticate
+
+    def authenticate(connection, identity):
+        original(connection, identity)
+        authenticated.set()
+
+    monkeypatch.setattr(Connection, "authenticate", authenticate)
+
+    def follow(location_id, following):
+        action = observer.put if following else observer.delete
+        assert action(
+            f"/api/v1/locations/{location_id}/follow", headers=access_headers(observer)
+        ).status_code == 200
+
+    def create(location_id):
+        return creator.post(
+            f"/api/v1/locations/{location_id}/catches",
+            headers=access_headers(creator),
+            data={
+                "data": json.dumps(catch_fields(species)),
+                "image": (BytesIO(png()), "catch.png", "image/png"),
+            },
+        )
+
+    def expect_event(events, response, location_id):
+        assert response.status_code == 201, response.json
+        catch_id = response.json["catch"]["id"]
+        message = next(events)
+        assert isinstance(message, TextMessage)
+        assert json.loads(message.data) == {
+            "type": CATCH_CREATED,
+            "data": {"location_id": location_id, "catch_id": catch_id},
+        }
+        with database.sessions() as session:
+            assert session.get(Catch, int(catch_id)).location_id == int(location_id)
+            assert session.get(CatchImage, int(catch_id)) is not None
+
+    def fail_commit(_self):
+        raise Unavailable("Controlled failure before catch commit.")
+
+    try:
+        follow(second, True)
+        with real_websocket(app, token, monkeypatch) as events:
+            assert authenticated.wait(timeout=3)
+            assert create(first).status_code == 201
+            expect_event(events, create(second), second)
+            follow(second, False)
+            follow(first, True)
+            assert create(second).status_code == 201
+            with monkeypatch.context() as patch:
+                patch.setattr(SqlAlchemyCatchUnitOfWork, "commit", fail_commit)
+                assert create(first).status_code == 503
+            expect_event(events, create(first), first)
+        with database.sessions() as session:
+            assert session.scalar(select(func.count()).select_from(Catch)) == 4
+            assert session.scalar(select(func.count()).select_from(CatchImage)) == 4
+    finally:
+        with database.sessions.begin() as session:
+            session.execute(delete(Follow).where(Follow.user_id == int(app.config["TEST_USER_ID"])))

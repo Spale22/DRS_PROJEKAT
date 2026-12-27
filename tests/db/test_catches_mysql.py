@@ -8,11 +8,11 @@ from decimal import Decimal
 import pytest
 from alembic import command
 from alembic.script import ScriptDirectory
-from sqlalchemy import delete, inspect, select, text
+from sqlalchemy import delete, event, inspect, select, text
 from sqlalchemy.dialects import mysql
 from sqlalchemy.exc import DatabaseError
 
-from backend.infra.persistence.catches import delete_user_catches
+from backend.infra.persistence.catches import SqlAlchemyCatches, delete_user_catches
 from backend.infra.persistence.models import (
     Catch,
     CatchImage,
@@ -405,3 +405,78 @@ def test_image_metadata_rejects_invalid_size_and_dimensions(
         row = session.get(CatchImage, data.own_on_own)
         assert row.size_bytes == len(TEST_IMAGE)
         assert row.width == row.height == 1
+
+
+@pytest.mark.parametrize("scope", ["diary", "location"])
+def test_catch_page_uses_one_snapshot_across_concurrent_insert_and_delete(
+    user_database, catch_deletion_data, scope
+):
+    data = catch_deletion_data
+    with user_database.sessions.begin() as writer:
+        writer.execute(delete(Catch))
+
+    def insert(caught_on=date(2025, 6, 1)):
+        with user_database.sessions.begin() as writer:
+            row = Catch(
+                user_id=data.author_id,
+                location_id=data.own_location_id,
+                species_id=data.species_id,
+                weight_kg=Decimal("1.250"),
+                length_cm=Decimal("35.50"),
+                caught_on=caught_on,
+            )
+            writer.add(row)
+            writer.flush()
+            return row.id
+
+    with user_database.sessions() as reader:
+        connection = reader.connection()
+        assert connection.get_isolation_level() == "READ COMMITTED"
+        repository = SqlAlchemyCatches(reader)
+
+        def read(page=1, size=1):
+            if scope == "diary":
+                return repository.list_by_user(data.author_id, page, size)
+            return repository.list_by_location(data.own_location_id, page, size)
+
+        def read_with_commit(commit):
+            statements = []
+
+            def after_select(conn, cursor, statement, parameters, context, executemany):
+                if statement.lstrip().upper().startswith("SELECT"):
+                    statements.append(statement)
+                    if len(statements) == 1:
+                        commit()
+
+            event.listen(connection, "after_cursor_execute", after_select)
+            try:
+                result = read()
+            finally:
+                event.remove(connection, "after_cursor_execute", after_select)
+            assert len(statements) == 1
+            return result
+
+        inserted = []
+        first = read_with_commit(lambda: inserted.append(insert()))
+        assert first.total == 0 and first.items == ()
+        current = read()
+        assert current.total == 1 and current.items[0].id == str(inserted[0])
+
+        def remove_last():
+            with user_database.sessions.begin() as writer:
+                writer.execute(delete(Catch).where(Catch.id == inserted[0]))
+
+        last = read_with_commit(remove_last)
+        assert last.total == 1 and last.items[0].id == str(inserted[0])
+        assert read().total == 0 and read().items == ()
+
+        older = insert(date(2025, 5, 31))
+        first_tie = insert()
+        second_tie = insert()
+        ordered = read(size=3)
+        assert ordered.total == 3
+        assert [item.id for item in ordered.items] == [
+            str(second_tie), str(first_tie), str(older)
+        ]
+        outside = read(page=4)
+        assert outside.total == 3 and outside.items == ()
