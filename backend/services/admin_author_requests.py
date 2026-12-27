@@ -4,13 +4,15 @@ from dataclasses import dataclass
 from typing import Callable, Optional, Protocol
 
 from backend.services.authentication import CurrentUser
-from backend.services.author_requests import AuthorRequest, validate_pagination
-from backend.services.email_queue import commit_and_enqueue_email
+from backend.services.author_requests import AuthorRequest
+from backend.services.email_queue import enqueue_email
 from backend.services.errors import Forbidden, ValidationError
 from backend.services.job_queue import JobQueue
 from backend.services.mail import EmailKind
+from backend.services.pagination import DEFAULT_PAGE_SIZE, validate_account_page
 from backend.services.profile import ProfileUsers
 from backend.services.ranking_cache import RankingChange
+from backend.services.resource_ids import parse_resource_id
 from backend.services.unit_of_work import UnitOfWork
 
 
@@ -109,10 +111,10 @@ class AdminAuthorRequestService:
         actor: CurrentUser,
         status: str = "pending",
         page: int = 1,
-        page_size: int = 20,
+        page_size: int = DEFAULT_PAGE_SIZE,
     ) -> AdminAuthorRequestPage:
         self._require_admin(actor)
-        validate_pagination(page, page_size)
+        validate_account_page(page, page_size)
         if status not in ("pending", "approved", "rejected"):
             raise ValidationError("Status zahteva nije ispravan.")
         with self._uow_factory() as uow:
@@ -130,9 +132,9 @@ class AdminAuthorRequestService:
         reason = validate_decision(decision, reason)
         with self._uow_factory() as uow:
             result = uow.requests.decide(actor, request_id, decision, reason)
-            job_id = commit_and_enqueue_email(
-                uow, self._queue, EmailKind.ROLE_DECISION, int(result.id)
-            )
+            resource_id = parse_resource_id(result.id, "request_id")
+            uow.commit()
+        job_id = enqueue_email(self._queue, EmailKind.ROLE_DECISION, resource_id)
         if decision == "approved":
             self._invalidate(RankingChange.AUTHOR_PROFILE)
         return AuthorDecision(result, job_id is not None)

@@ -1,12 +1,11 @@
 """Admin-only author request queries and decisions; no persistence in routes."""
 
-import re
-
 from flask import Blueprint, abort, jsonify, request
 from marshmallow import Schema, fields
 
 from backend.api.authentication import get_active_user, require_role
 from backend.api.author_requests import request_json
+from backend.api.pagination import account_pagination
 from backend.services.errors import NotFound, ValidationError
 from backend.services.resource_ids import is_resource_id
 
@@ -27,15 +26,9 @@ def admin_author_request_blueprint(service, allowed_origins):
     @blueprint.get("/admin/author-requests")
     @require_role("admin")
     def list_requests():
-        if set(request.args) - {"page", "page_size", "status"} or any(
-            len(request.args.getlist(key)) != 1 for key in request.args
-        ):
-            raise ValidationError("Parametri liste nisu ispravni.")
-        values = [request.args.get("page", "1"), request.args.get("page_size", "20")]
-        if any(re.fullmatch(r"[1-9][0-9]{0,6}", value) is None for value in values):
-            raise ValidationError("Paginacija nije ispravna.")
+        page, page_size = account_pagination("status")
         result = service.list(
-            get_active_user(), request.args.get("status", "pending"), *map(int, values)
+            get_active_user(), request.args.get("status", "pending"), page, page_size
         )
         return jsonify(
             items=[request_json(item) for item in result.items],

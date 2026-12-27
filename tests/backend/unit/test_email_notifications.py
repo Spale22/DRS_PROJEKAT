@@ -1,11 +1,11 @@
 import unittest
 from contextlib import nullcontext
 from types import SimpleNamespace
-from unittest.mock import MagicMock, Mock, call, patch
+from unittest.mock import MagicMock, Mock, patch
 
 from backend.bootstrap.email_jobs import run_email_job
 from backend.infra.notifications.smtp import MailDeliveryError
-from backend.services.email_queue import commit_and_enqueue_email
+from backend.services.email_queue import enqueue_email
 from backend.services.job_queue import QueueFull, QueueName
 from backend.services.mail import EmailKind, location_comment_email, role_decision_email
 from backend.worker.runner import _run_target
@@ -15,43 +15,24 @@ RECIPIENT = "recipient@example.test"
 
 
 class EmailQueueTests(unittest.TestCase):
-    def test_commit_precedes_enqueue_and_payload_only_identifies_resource(self):
-        dependencies = Mock()
+    def test_payload_only_identifies_resource(self):
+        queue = Mock()
+        job_id = enqueue_email(queue, EmailKind.ROLE_DECISION, 42)
+        self.assertIs(job_id, queue.enqueue.return_value)
+        queue.enqueue.assert_called_once_with(QueueName.EMAILS, "role_decision", 42)
 
-        job_id = commit_and_enqueue_email(
-            dependencies.uow, dependencies.queue, EmailKind.ROLE_DECISION, 42
-        )
-
-        self.assertIs(job_id, dependencies.queue.enqueue.return_value)
-        self.assertEqual(
-            dependencies.mock_calls,
-            [
-                call.uow.commit(),
-                call.queue.enqueue(QueueName.EMAILS, "role_decision", 42),
-            ],
-        )
-
-    def test_commit_failure_prevents_enqueue(self):
-        uow, queue = Mock(), Mock()
-        uow.commit.side_effect = RuntimeError("Commit failed.")
-
-        with self.assertRaisesRegex(RuntimeError, "Commit failed"):
-            commit_and_enqueue_email(uow, queue, EmailKind.LOCATION_COMMENT, 42)
-
+    def test_invalid_resource_never_reaches_queue(self):
+        queue = Mock()
+        with self.assertRaises(ValueError):
+            enqueue_email(queue, EmailKind.LOCATION_COMMENT, 0)
         queue.enqueue.assert_not_called()
 
     def test_queue_failure_after_commit_returns_warning_signal(self):
-        uow, queue = Mock(), Mock()
+        queue = Mock()
         queue.enqueue.side_effect = QueueFull()
-
         with self.assertLogs("backend.services.email_queue", "WARNING"):
-            result = commit_and_enqueue_email(
-                uow, queue, EmailKind.LOCATION_COMMENT, 42
-            )
-
+            result = enqueue_email(queue, EmailKind.LOCATION_COMMENT, 42)
         self.assertIsNone(result)
-        uow.commit.assert_called_once_with()
-        uow.rollback.assert_not_called()
 
 
 class EmailMessageTests(unittest.TestCase):

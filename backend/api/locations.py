@@ -1,6 +1,5 @@
 """HTTP transport and validation for locations and interactions."""
 
-from datetime import datetime, timezone
 import json
 
 from flask import Blueprint, abort, current_app, jsonify, request
@@ -13,7 +12,8 @@ from marshmallow import (
 from marshmallow.validate import OneOf
 
 from backend.api.authentication import get_active_user, require_role
-from backend.services.media import IMAGE_MIME_TYPES, MAX_IMAGE_BYTES
+from backend.api.pagination import page_number
+from backend.api.timestamps import utc_timestamp
 from backend.services.errors import ValidationError
 from backend.services.locations import (
     CatalogItem,
@@ -22,12 +22,25 @@ from backend.services.locations import (
     LocationPage,
     LocationService,
     LocationSummary,
-    MAX_PAGE,
+    POPULAR_LOCATION_LIMIT,
 )
+from backend.services.media import IMAGE_MIME_TYPES, MAX_IMAGE_BYTES
+from backend.services.pagination import DEFAULT_PAGE_SIZE
+from backend.services.resource_ids import parse_resource_id
 
 
 TAG_CODES = ("night_fishing", "free", "child_friendly", "permit_required")
 DIFFICULTIES = ("beginner", "intermediate", "advanced")
+
+
+class SpeciesId(fields.Field):
+    def _deserialize(self, value, attr, data, **kwargs):
+        try:
+            return parse_resource_id(value, "target_species_ids")
+        except ValidationError as error:
+            raise MarshmallowValidationError(
+                error.fields["target_species_ids"]
+            ) from None
 
 
 class LocationSchema(Schema):
@@ -38,7 +51,7 @@ class LocationSchema(Schema):
     latitude = fields.Decimal(required=True, as_string=True)
     longitude = fields.Decimal(required=True, as_string=True)
     water_type = fields.String(required=True)
-    target_species_ids = fields.List(fields.Integer(strict=True), required=True)
+    target_species_ids = fields.List(SpeciesId(), required=True)
     recommended_season = fields.String(required=True)
     recommended_time_of_day = fields.String(required=True)
     duration_minutes = fields.Integer(required=True, strict=True)
@@ -62,16 +75,6 @@ class CommentSchema(Schema):
 
     title = fields.String(required=True)
     body = fields.String(required=True)
-
-
-def utc_timestamp(value: datetime) -> str:
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
-    return (
-        value.astimezone(timezone.utc)
-        .isoformat(timespec="seconds")
-        .replace("+00:00", "Z")
-    )
 
 
 def _catalog_json(item: CatalogItem) -> dict:
@@ -140,23 +143,6 @@ def _page_json(page: LocationPage | CommentPage, item_json) -> dict:
         "page_size": page.page_size,
         "total": page.total,
     }
-
-
-def page_number(name: str, default: int) -> int:
-    raw = request.args.get(name)
-    if raw is None:
-        return default
-    if not raw.isascii() or not raw.isdecimal():
-        raise ValidationError(
-            "Paginacija nije ispravna.",
-            {name: "Vrednost mora biti pozitivan ceo broj."},
-        )
-    digits = raw.lstrip("0") or "0"
-    if len(digits) > len(str(MAX_PAGE)):
-        raise ValidationError(
-            "Paginacija nije ispravna.", {name: "Vrednost je prevelika."}
-        )
-    return int(digits)
 
 
 def _payload(schema: Schema) -> dict:
@@ -238,12 +224,12 @@ def locations_blueprint(service: LocationService) -> Blueprint:
 
     @blueprint.get("/fish-species")
     def fish_species():
-        species, _ = service.catalogs(get_active_user())
+        species = service.fish_species(get_active_user())
         return jsonify(items=[_catalog_json(item) for item in species])
 
     @blueprint.get("/tags")
     def tags():
-        _, tag_items = service.catalogs(get_active_user())
+        tag_items = service.tags(get_active_user())
         return jsonify(items=[_catalog_json(item) for item in tag_items])
 
     @blueprint.get("/locations")
@@ -251,7 +237,7 @@ def locations_blueprint(service: LocationService) -> Blueprint:
         result = service.list_locations(
             get_active_user(),
             page=page_number("page", 1),
-            page_size=page_number("page_size", 20),
+            page_size=page_number("page_size", DEFAULT_PAGE_SIZE),
             search=request.args.get("search"),
             water_type=request.args.get("water_type"),
         )
@@ -263,7 +249,7 @@ def locations_blueprint(service: LocationService) -> Blueprint:
         return jsonify(
             items=[location_json(item) for item in items],
             page=1,
-            page_size=20,
+            page_size=POPULAR_LOCATION_LIMIT,
             total=len(items),
         )
 
@@ -272,7 +258,7 @@ def locations_blueprint(service: LocationService) -> Blueprint:
         result = service.favorites(
             get_active_user(),
             page=page_number("page", 1),
-            page_size=page_number("page_size", 20),
+            page_size=page_number("page_size", DEFAULT_PAGE_SIZE),
             search=request.args.get("search"),
             water_type=request.args.get("water_type"),
         )
@@ -283,7 +269,7 @@ def locations_blueprint(service: LocationService) -> Blueprint:
         result = service.followed_locations(
             get_active_user(),
             page=page_number("page", 1),
-            page_size=page_number("page_size", 20),
+            page_size=page_number("page_size", DEFAULT_PAGE_SIZE),
             search=request.args.get("search"),
             water_type=request.args.get("water_type"),
         )
@@ -362,7 +348,7 @@ def locations_blueprint(service: LocationService) -> Blueprint:
             get_active_user(),
             location_id,
             page=page_number("page", 1),
-            page_size=page_number("page_size", 20),
+            page_size=page_number("page_size", DEFAULT_PAGE_SIZE),
         )
         return jsonify(_page_json(result, comment_json))
 

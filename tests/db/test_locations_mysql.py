@@ -9,7 +9,7 @@ import pytest
 from alembic import command
 from flask import Flask
 from PIL import Image
-from sqlalchemy import inspect, select, text
+from sqlalchemy import event, inspect, select, text
 
 from backend.api.errors import register_error_handlers
 from backend.api.locations import locations_blueprint
@@ -20,6 +20,7 @@ from backend.infra.persistence.models import (
     FishSpecies,
     Location,
     LocationImage,
+    LocationTargetSpecies,
     Tag,
     User,
 )
@@ -80,8 +81,8 @@ def test_location_api_persistence_authorization_filters_and_image_cascades(
             **profile(email="location-other@example.test", role="author")
         )
         fisher = User(**profile(email="location-fisher@example.test", role="fisher"))
-        species = FishSpecies(name="Saran")
-        tag = Tag(code="free", name="Free")
+        species = FishSpecies(id=9007199254740993, name="Saran")
+        tag = Tag(id=9007199254740995, code="free", name="Free")
         session.add_all([author, other_author, fisher, species, tag])
         session.flush()
         author_id, other_author_id, fisher_id, species_id = (
@@ -111,12 +112,34 @@ def test_location_api_persistence_authorization_filters_and_image_cascades(
     app.extensions["authentication"] = SimpleNamespace(current=lambda: identity)
     app.register_blueprint(locations_blueprint(service), url_prefix="/api/v1")
     client = app.test_client()
+    species_items = [{"id": str(species_id), "name": "Saran"}]
+    tag_items = [{"id": "9007199254740995", "code": "free", "name": "Free"}]
+    statements = []
+
+    def record_sql(connection, cursor, statement, parameters, context, many):
+        statements.append(statement.lower())
+
+    event.listen(user_database.engine, "before_cursor_execute", record_sql)
+    try:
+        for path, items, expected, excluded in (
+            ("fish-species", species_items, "fish_species", "tags"),
+            ("tags", tag_items, "tags", "fish_species"),
+        ):
+            statements.clear()
+            response = client.get(f"/api/v1/{path}")
+            assert response.status_code == 200
+            assert response.get_json() == {"items": items}
+            assert any(expected in sql for sql in statements)
+            assert all(excluded not in sql for sql in statements)
+    finally:
+        event.remove(user_database.engine, "before_cursor_execute", record_sql)
+
     values = {
         "name": "Lake",
         "latitude": 44.812345,
         "longitude": -20.456789,
         "water_type": "Jezero",
-        "target_species_ids": [species_id],
+        "target_species_ids": [str(species_id)],
         "recommended_season": "spring",
         "recommended_time_of_day": "morning",
         "duration_minutes": 60,
@@ -139,6 +162,8 @@ def test_location_api_persistence_authorization_filters_and_image_cascades(
     assert response.get_json()["location"]["latitude"] == 44.812345
     assert response.get_json()["location"]["longitude"] == -20.456789
     saved = client.get(f"/api/v1/locations/{location_id}").get_json()["location"]
+    assert saved["target_species"] == species_items
+    assert saved["tags"] == tag_items
     assert saved["latitude"] == 44.812345
     assert saved["longitude"] == -20.456789
     assert client.get(f"/api/v1/locations/{location_id}/image").status_code == 200
@@ -238,7 +263,8 @@ def test_location_api_persistence_authorization_filters_and_image_cascades(
     original_image = client.get(f"/api/v1/locations/{location_id}/image").data
     assert (
         client.patch(
-            f"/api/v1/locations/{location_id}", json={"name": "Changed"}
+            f"/api/v1/locations/{location_id}",
+            json={"name": "Changed", "target_species_ids": [species_id]},
         ).status_code
         == 200
     )
@@ -251,6 +277,14 @@ def test_location_api_persistence_authorization_filters_and_image_cascades(
     )
     assert result.status_code == 200
     assert result.get_json()["location"]["name"] == "Changed"
+    assert result.get_json()["location"]["target_species"] == species_items
+    assert result.get_json()["location"]["tags"] == tag_items
+    with user_database.sessions() as session:
+        assert session.scalar(
+            select(LocationTargetSpecies.species_id).where(
+                LocationTargetSpecies.location_id == int(location_id)
+            )
+        ) == species_id
     assert result.get_json()["location"]["technique_steps"] == "New technique"
     assert client.get(f"/api/v1/locations/{location_id}/image").data == original_image
     assert (

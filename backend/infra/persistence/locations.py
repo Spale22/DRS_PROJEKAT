@@ -58,16 +58,17 @@ class SqlAlchemyLocations:
             code=row.code if has_code else None,
         )
 
-    def catalogs(self) -> tuple[list[CatalogItem], list[CatalogItem]]:
+    def fish_species(self) -> list[CatalogItem]:
         with location_persistence_errors():
-            species = self._session.scalars(
+            rows = self._session.scalars(
                 select(FishSpecies).order_by(FishSpecies.name, FishSpecies.id)
-            ).all()
-            tags = self._session.scalars(select(Tag).order_by(Tag.code, Tag.id)).all()
-        return (
-            [self._catalog_item(row) for row in species],
-            [self._catalog_item(row, has_code=True) for row in tags],
-        )
+            )
+            return [self._catalog_item(row) for row in rows]
+
+    def tags(self) -> list[CatalogItem]:
+        with location_persistence_errors():
+            rows = self._session.scalars(select(Tag).order_by(Tag.code, Tag.id))
+            return [self._catalog_item(row, has_code=True) for row in rows]
 
     @staticmethod
     def _ranking_aggregates():

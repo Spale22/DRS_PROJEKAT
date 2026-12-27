@@ -3,7 +3,7 @@
 from datetime import date
 from decimal import Decimal
 
-from backend.services.locations import DEFAULT_PAGE_SIZE, MAX_PAGE, MAX_PAGE_SIZE
+from backend.services.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE, MAX_PAGE_SIZE
 
 CATCH_WRITE_ROLES = ("fisher", "author")
 CATCH_READ_ROLES = (*CATCH_WRITE_ROLES, "admin")

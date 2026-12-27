@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from backend.api.profile_fields import ProfileFields
 from backend.services.authentication import CurrentUser
 from backend.services.errors import ValidationError
 from backend.services.profile import Profile, ProfileService, validate_changes
@@ -46,6 +47,22 @@ PROFILE = Profile(
 def test_profile_validation_rejects_bad_or_protected_changes(changes):
     with pytest.raises(ValidationError):
         validate_changes(changes, date(2026, 1, 1))
+
+
+@pytest.mark.parametrize(
+    "field, value", [("email", "invalid@host..test"), ("birth_date", "2000-1-01")]
+)
+def test_partial_profile_wire_errors_keep_the_profile_envelope(field, value):
+    with pytest.raises(ValidationError) as error:
+        ProfileFields(partial=True).load({field: value})
+    assert str(error.value) == "Podaci profila nisu ispravni."
+    assert set(error.value.fields) == {field}
+
+
+def test_partial_profile_wire_input_normalizes_only_supplied_fields():
+    assert ProfileFields(partial=True).load(
+        {"email": " USER@Example.test ", "birth_date": "1000-01-01"}
+    ) == {"email": "user@example.test", "birth_date": date(1000, 1, 1)}
 
 
 def test_partial_profile_is_cleaned_without_adding_missing_fields():

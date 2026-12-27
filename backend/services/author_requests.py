@@ -6,7 +6,8 @@ import logging
 from typing import Callable, Optional, Protocol
 
 from backend.services.authentication import CurrentUser
-from backend.services.errors import Conflict, Forbidden, Unavailable, ValidationError
+from backend.services.errors import Conflict, Forbidden, Unavailable
+from backend.services.pagination import DEFAULT_PAGE_SIZE, validate_account_page
 from backend.services.profile import ProfileUsers
 from backend.services.realtime import EventPublisher, ROLE_REQUEST_CREATED
 from backend.services.unit_of_work import UnitOfWork
@@ -31,16 +32,6 @@ class AuthorRequestPage:
     page_size: int
     total: int
     has_pending: bool
-
-
-def validate_pagination(page: int, page_size: int) -> None:
-    if (
-        type(page) is not int
-        or not 1 <= page <= 1_000_000
-        or type(page_size) is not int
-        or not 1 <= page_size <= 50
-    ):
-        raise ValidationError("Paginacija nije ispravna.")
 
 
 class AuthorRequests(Protocol):
@@ -69,11 +60,11 @@ class AuthorRequestService:
         self._publisher = publisher
 
     def history(
-        self, actor: CurrentUser, page: int = 1, page_size: int = 20
+        self, actor: CurrentUser, page: int = 1, page_size: int = DEFAULT_PAGE_SIZE
     ) -> AuthorRequestPage:
         if actor.role not in ("fisher", "author"):
             raise Forbidden("Nemate pristup istoriji zahteva za autora.")
-        validate_pagination(page, page_size)
+        validate_account_page(page, page_size)
         with self._uow_factory() as uow:
             uow.users.read(actor)
             return uow.requests.history(actor.id, page, page_size)

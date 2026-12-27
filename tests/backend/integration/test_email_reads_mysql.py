@@ -24,7 +24,7 @@ from backend.infra.notifications.email_reads import read_email_notification
 from backend.infra.persistence.database import Database, build_engine
 from backend.infra.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from backend.infra.redis.jobs import RqJobQueue, rq_queue
-from backend.services.email_queue import commit_and_enqueue_email
+from backend.services.email_queue import enqueue_email
 from backend.services.job_queue import JobState, QueueName
 from backend.services.mail import EmailKind
 
@@ -266,7 +266,8 @@ def test_standard_dispatcher_delivers_email_and_reports_smtp_rejection(
                                     "INSERT INTO role_requests VALUES (13, 2, 'approved', NULL)"
                                 )
                             )
-                        job_id = commit_and_enqueue_email(uow, queue, kind, resource_id)
+                        uow.commit()
+                    job_id = enqueue_email(queue, kind, resource_id)
                     assert job_id is not None
                     job_ids.append(job_id)
 

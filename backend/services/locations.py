@@ -12,6 +12,7 @@ from backend.domain.locations import (
 )
 from backend.services.authentication import CurrentUser
 from backend.services.errors import Forbidden, NotFound, ValidationError
+from backend.services.pagination import DEFAULT_PAGE_SIZE, validate_page
 from backend.services.ranking_cache import Ranking, RankingCache, RankingChange
 from backend.services.resource_ids import is_resource_id, is_resource_number
 from backend.services.unit_of_work import UnitOfWork
@@ -19,9 +20,6 @@ from backend.services.unit_of_work import UnitOfWork
 
 LOCATION_ROLES = frozenset({"fisher", "author"})
 POPULAR_LOCATION_LIMIT = 20
-DEFAULT_PAGE_SIZE = 20
-MAX_PAGE_SIZE = 100
-MAX_PAGE = (2**63 - 1) // MAX_PAGE_SIZE + 1
 
 
 @dataclass(frozen=True)
@@ -106,7 +104,8 @@ class ImagePayload(Protocol):
 
 
 class LocationRepository(Protocol):
-    def catalogs(self) -> tuple[list[CatalogItem], list[CatalogItem]]: ...
+    def fish_species(self) -> list[CatalogItem]: ...
+    def tags(self) -> list[CatalogItem]: ...
 
     def list_locations(
         self,
@@ -275,12 +274,15 @@ class LocationService:
             actor.role == "admin" and location.author_id is None
         )
 
-    def catalogs(
-        self, actor: CurrentUser
-    ) -> tuple[list[CatalogItem], list[CatalogItem]]:
+    def fish_species(self, actor: CurrentUser) -> list[CatalogItem]:
         with self._uow_factory() as uow:
             self._active_user(uow, actor)
-            return uow.locations.catalogs()
+            return uow.locations.fish_species()
+
+    def tags(self, actor: CurrentUser) -> list[CatalogItem]:
+        with self._uow_factory() as uow:
+            self._active_user(uow, actor)
+            return uow.locations.tags()
 
     def list_locations(
         self,
@@ -291,7 +293,7 @@ class LocationService:
         search: Optional[str] = None,
         water_type: Optional[str] = None,
     ) -> LocationPage:
-        self.validate_page(page, page_size)
+        validate_page(page, page_size)
         with self._uow_factory() as uow:
             user = self._active_user(uow, actor)
             result = uow.locations.list_locations(
@@ -337,7 +339,7 @@ class LocationService:
         search: Optional[str] = None,
         water_type: Optional[str] = None,
     ) -> LocationPage:
-        self.validate_page(page, page_size)
+        validate_page(page, page_size)
         self._require_interaction_role(actor)
         with self._uow_factory() as uow:
             user = self._active_user(uow, actor)
@@ -359,7 +361,7 @@ class LocationService:
         search: Optional[str] = None,
         water_type: Optional[str] = None,
     ) -> LocationPage:
-        self.validate_page(page, page_size)
+        validate_page(page, page_size)
         self._require_interaction_role(actor)
         with self._uow_factory() as uow:
             user = self._active_user(uow, actor)
@@ -502,7 +504,7 @@ class LocationService:
         page: int = 1,
         page_size: int = DEFAULT_PAGE_SIZE,
     ) -> CommentPage:
-        self.validate_page(page, page_size)
+        validate_page(page, page_size)
         parsed_id = _location_id(location_id)
         with self._uow_factory() as uow:
             user = self._active_user(uow, actor)
@@ -572,19 +574,6 @@ class LocationService:
         return replace(
             page, items=tuple(cls._present(actor, item) for item in page.items)
         )
-
-    @staticmethod
-    def validate_page(page: int, page_size: int) -> None:
-        if type(page) is not int or not 1 <= page <= MAX_PAGE:
-            raise ValidationError(
-                "Paginacija nije ispravna.",
-                {"page": f"Stranica mora biti ceo broj od 1 do {MAX_PAGE}."},
-            )
-        if type(page_size) is not int or not 1 <= page_size <= MAX_PAGE_SIZE:
-            raise ValidationError(
-                "Paginacija nije ispravna.",
-                {"page_size": f"Veličina stranice mora biti od 1 do {MAX_PAGE_SIZE}."},
-            )
 
     @staticmethod
     def _validate_comment(title: str, body: str) -> None:

@@ -6,7 +6,7 @@ from typing import Callable, Optional
 
 from backend.services.catch_queries import CatchRecord
 from backend.services.errors import NotFound
-from backend.services.locations import DEFAULT_PAGE_SIZE, LocationService
+from backend.services.pagination import DEFAULT_PAGE_SIZE, validate_page
 from backend.services.resource_ids import parse_resource_id
 
 
@@ -51,7 +51,7 @@ class AuthorProfiles:
         self, author_id: str, page: int = 1, page_size: int = DEFAULT_PAGE_SIZE
     ) -> AuthorProfile:
         numeric_id = parse_resource_id(author_id, "author_id")
-        LocationService.validate_page(page, page_size)
+        validate_page(page, page_size)
         author = self._read(numeric_id, page, page_size)
         if author is None:
             raise NotFound("Profil autora nije pronađen.")

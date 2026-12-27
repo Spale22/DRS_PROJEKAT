@@ -3,9 +3,10 @@
 from flask import Blueprint, jsonify
 
 from backend.api.authentication import get_active_user
-from backend.api.locations import page_number, utc_timestamp
+from backend.api.pagination import page_number
+from backend.api.timestamps import utc_timestamp
 from backend.services.author_profiles import AuthorProfile, AuthorProfiles
-from backend.services.locations import DEFAULT_PAGE_SIZE
+from backend.services.pagination import DEFAULT_PAGE_SIZE
 
 
 def profile_json(profile: AuthorProfile) -> dict:

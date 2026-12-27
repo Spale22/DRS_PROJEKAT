@@ -48,6 +48,25 @@ def registration_app(user_database):
         app.extensions["database"].engine.dispose()
 
 
+def test_registration_birth_date_boundary(registration_app, user_database):
+    client = registration_app.test_client()
+
+    def register(value):
+        return client.post(
+            "/api/v1/auth/register",
+            json=payload(birth_date=value),
+            headers={"Origin": ORIGIN},
+        )
+
+    rejected = register("0999-12-31")
+    assert rejected.status_code == 422
+    assert "birth_date" in rejected.json["error"]["fields"]
+    saved = register("1000-01-01")
+    assert saved.status_code == 201
+    with user_database.sessions() as session:
+        assert str(session.get(User, int(saved.json["id"])).birth_date) == "1000-01-01"
+
+
 def test_http_registration_persists_all_fields_and_a_hash(
     registration_app, user_database
 ):
@@ -134,6 +153,7 @@ def test_concurrent_http_registrations_create_only_one_fisher(
         {"confirm_password": "extra"},
         {"first_name": " "},
         {"email": "invalid"},
+        {"email": "invalid@host..test"},
         {"birth_date": "2999-01-01"},
         {"birth_date": "2000-02-30"},
         {"password": "short"},

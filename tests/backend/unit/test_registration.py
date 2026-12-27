@@ -7,6 +7,7 @@ from backend.bootstrap.config import RedisSettings, Settings, database_url
 from backend.domain.users import InvalidRegistration, RegistrationData
 from backend.services.errors import Conflict, Unavailable, ValidationError
 from backend.services.identity import RegisteredUser, RegistrationService
+from backend.services.profile import validate_changes
 
 
 TODAY = date(2026, 12, 18)
@@ -49,6 +50,7 @@ def test_validation_normalizes_profile_but_preserves_password_and_house_number()
         ("last_name", "x" * 101),
         ("email", "not-an-email"),
         ("email", "x" * 254 + "@example.test"),
+        ("birth_date", date(999, 12, 31)),
         ("birth_date", date(2026, 12, 19)),
         ("birth_date", datetime(2000, 1, 1)),
         ("gender", None),
@@ -66,6 +68,23 @@ def test_invalid_registration_reports_the_field_without_echoing_input(field, val
         registration(**{field: value}).validated(TODAY)
     assert field in raised.value.fields
     assert str(raised.value) == "Podaci za registraciju nisu ispravni."
+    if field != "password":
+        with pytest.raises(ValidationError) as patch_error:
+            validate_changes({field: value}, TODAY)
+        assert patch_error.value.fields == raised.value.fields
+
+
+def test_registration_and_partial_updates_normalize_shared_fields_identically():
+    fields = {
+        "email": " Nikola@Example.test ",
+        "street_number": " 12A ",
+        "first_name": " Nikola ",
+        "birth_date": date(1000, 1, 1),
+    }
+    registered = registration(**fields).validated(TODAY)
+    assert validate_changes(fields, TODAY) == {
+        key: getattr(registered, key) for key in fields
+    }
 
 
 class FakeUow:

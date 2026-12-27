@@ -1,11 +1,10 @@
 """Admin-only user list and explicit-mode deletion; persistence stays in Infra."""
 
-from datetime import timezone
-import re
-
 from flask import Blueprint, abort, jsonify, request
 
 from backend.api.authentication import get_active_user, require_role
+from backend.api.pagination import account_pagination
+from backend.api.timestamps import utc_timestamp
 from backend.services.errors import ValidationError
 
 
@@ -20,15 +19,9 @@ def admin_user_blueprint(service, allowed_origins):
     @blueprint.get("/admin/users")
     @require_role("admin")
     def list_users():
-        if set(request.args) - {"page", "page_size", "role"} or any(
-            len(request.args.getlist(key)) != 1 for key in request.args
-        ):
-            raise ValidationError("Parametri liste nisu ispravni.")
-        values = [request.args.get("page", "1"), request.args.get("page_size", "20")]
-        if any(re.fullmatch(r"[1-9][0-9]{0,6}", value) is None for value in values):
-            raise ValidationError("Paginacija nije ispravna.")
+        page, page_size = account_pagination("role")
         result = service.list(
-            get_active_user(), request.args.get("role", "all"), *map(int, values)
+            get_active_user(), request.args.get("role", "all"), page, page_size
         )
         return jsonify(
             items=[
@@ -38,9 +31,7 @@ def admin_user_blueprint(service, allowed_origins):
                     last_name=item.last_name,
                     email=item.email,
                     role=item.role,
-                    created_at=item.created_at.replace(tzinfo=timezone.utc)
-                    .isoformat()
-                    .replace("+00:00", "Z"),
+                    created_at=utc_timestamp(item.created_at, timespec="auto"),
                 )
                 for item in result.items
             ],

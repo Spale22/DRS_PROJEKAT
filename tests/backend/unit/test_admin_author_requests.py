@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime
 from unittest.mock import MagicMock
 
@@ -52,7 +53,7 @@ def test_approval_commits_before_email_and_invalidates_after_commit_and_close():
     invalidate.side_effect = lambda *args: order.append("invalidate")
     result = service.decide(ADMIN, "91", "approved")
     assert result.request == APPROVED and result.email_queued is True
-    assert order == ["commit", "enqueue", "close", "invalidate"]
+    assert order == ["commit", "close", "enqueue", "invalidate"]
     uow.requests.decide.assert_called_once_with(ADMIN, "91", "approved", None)
     queue.enqueue.assert_called_once_with(
         QueueName.EMAILS, EmailKind.ROLE_DECISION.value, 91
@@ -78,6 +79,16 @@ def test_no_email_or_invalidation_when_sql_write_fails(error):
     service, uow, queue, invalidate = ports()
     uow.requests.decide.side_effect = error
     with pytest.raises(type(error)):
+        service.decide(ADMIN, "91", "approved")
+    uow.commit.assert_not_called()
+    queue.enqueue.assert_not_called()
+    invalidate.assert_not_called()
+
+
+def test_invalid_decision_id_fails_before_commit_or_notification():
+    service, uow, queue, invalidate = ports()
+    uow.requests.decide.return_value = replace(APPROVED, id="0")
+    with pytest.raises(ValidationError):
         service.decide(ADMIN, "91", "approved")
     uow.commit.assert_not_called()
     queue.enqueue.assert_not_called()

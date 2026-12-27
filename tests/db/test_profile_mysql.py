@@ -50,6 +50,22 @@ def test_full_private_profile_and_partial_patch_preserve_other_fields(session_ap
         assert user.street == "Nova ulica" and user.auth_version == 1
 
 
+def test_profile_birth_date_boundary(session_app):
+    _, client, _, _ = session_app
+    assert login(client).status_code == 200
+    path = "/api/v1/me"
+    headers = access_headers(client)
+    saved = client.patch(path, json={"birth_date": "1000-01-01"}, headers=headers)
+    assert saved.status_code == 200
+    assert saved.json["user"]["birth_date"] == "1000-01-01"
+    rejected = client.patch(
+        path, json={"birth_date": "0999-12-31", "street": "Rejected"}, headers=headers
+    )
+    assert rejected.status_code == 422
+    assert "birth_date" in rejected.json["error"]["fields"]
+    assert client.get(path).json == saved.json
+
+
 def test_profile_rejects_invalid_fields_without_partial_write(session_app):
     _, client, _, _ = session_app
     assert login(client).status_code == 200
@@ -61,6 +77,7 @@ def test_profile_rejects_invalid_fields_without_partial_write(session_app):
         {"auth_version": 9},
         {"password": "secret"},
         {"email": None},
+        {"email": "invalid@host..test"},
         {"first_name": " "},
         {"birth_date": "2001-02-29"},
         {"birth_date": "3000-01-01"},

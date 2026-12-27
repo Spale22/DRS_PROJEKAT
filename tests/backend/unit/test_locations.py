@@ -7,15 +7,16 @@ from unittest.mock import MagicMock
 
 import pytest
 from flask import Flask
+from marshmallow import ValidationError as MarshmallowValidationError
 from sqlalchemy.exc import IntegrityError, OperationalError, TimeoutError
 
 from backend.api.errors import register_error_handlers
-from backend.api.locations import locations_blueprint
+from backend.api.locations import LocationSchema, locations_blueprint
 from backend.infra.persistence.locations import (
     SqlAlchemyLocations,
     SqlAlchemyLocationsUnitOfWork,
 )
-from backend.infra.persistence.models import Follow
+from backend.infra.persistence.models import FishSpecies, Follow, Tag
 from backend.services.authentication import CurrentUser
 from backend.services.errors import (
     Conflict,
@@ -112,6 +113,55 @@ def wired(*, actor=AUTHOR, location=None, changed=True):
         ranking_cache=cache,
     )
     return service, uow, processor, invalidate, cache, events
+
+
+@pytest.mark.parametrize(
+    "path, model, expected",
+    [
+        ("/fish-species", FishSpecies, {"id": "9007199254740993", "name": "Carp"}),
+        ("/tags", Tag, {"id": "9007199254740995", "name": "Free", "code": "free"}),
+    ],
+)
+def test_catalog_route_reads_only_its_requested_model(path, model, expected):
+    service, uow, *_ = wired()
+    session = MagicMock()
+    session.scalars.return_value = [SimpleNamespace(**{**expected, "id": int(expected["id"])})]
+    uow.locations = SqlAlchemyLocations(session)
+    app = Flask(__name__)
+    app.extensions["authentication"] = SimpleNamespace(
+        current=lambda: SimpleNamespace(user=AUTHOR)
+    )
+    app.register_blueprint(locations_blueprint(service))
+    response = app.test_client().get(path)
+    assert response.status_code == 200
+    assert response.json == {"items": [expected]}
+    session.scalars.assert_called_once()
+    query = session.scalars.call_args.args[0]
+    assert query.get_final_froms() == [model.__table__]
+
+
+@pytest.mark.parametrize("catalog", ["fish_species", "tags"])
+def test_catalog_rechecks_role_before_reading(catalog):
+    service, uow, *_ = wired()
+    uow.users.account.return_value.role = "fisher"
+    with pytest.raises(Forbidden):
+        getattr(service, catalog)(AUTHOR)
+    uow.locations.fish_species.assert_not_called()
+    uow.locations.tags.assert_not_called()
+
+
+@pytest.mark.parametrize("value", ["01", "0", "+1", "١", str(2**64), 2**64, -1, True, 1.0])
+def test_location_rejects_invalid_species_ids(value):
+    with pytest.raises(MarshmallowValidationError) as error:
+        LocationSchema(partial=True).load({"target_species_ids": [value]})
+    assert "target_species_ids" in error.value.messages
+
+
+def test_location_accepts_integer_and_canonical_string_species_ids():
+    data = LocationSchema(partial=True).load(
+        {"target_species_ids": [1, "9007199254740993", str(2**64 - 1)]}
+    )
+    assert data["target_species_ids"] == [1, 9007199254740993, 2**64 - 1]
 
 
 def location_input(**changes):

@@ -6,7 +6,6 @@ import logging
 from typing import Callable, Protocol
 
 from backend.services.authentication import CurrentUser
-from backend.services.author_requests import validate_pagination
 from backend.services.errors import (
     Conflict,
     Forbidden,
@@ -14,6 +13,7 @@ from backend.services.errors import (
     Unavailable,
     ValidationError,
 )
+from backend.services.pagination import DEFAULT_PAGE_SIZE, validate_account_page
 from backend.services.profile import ProfileUsers
 from backend.services.ranking_cache import RankingChange
 from backend.services.resource_ids import is_resource_id
@@ -85,10 +85,14 @@ class AdminUserService:
             raise Forbidden("Samo administrator može upravljati korisnicima.")
 
     def list(
-        self, actor: CurrentUser, role: str = "all", page: int = 1, page_size: int = 20
+        self,
+        actor: CurrentUser,
+        role: str = "all",
+        page: int = 1,
+        page_size: int = DEFAULT_PAGE_SIZE,
     ) -> AdminUserPage:
         self._require_admin(actor)
-        validate_pagination(page, page_size)
+        validate_account_page(page, page_size)
         if role not in ("all", "fisher", "author", "admin"):
             raise ValidationError("Uloga korisnika nije ispravna.")
         with self._uow_factory() as uow:

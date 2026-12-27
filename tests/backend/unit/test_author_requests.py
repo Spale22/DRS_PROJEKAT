@@ -7,10 +7,10 @@ from backend.services.author_requests import (
     AuthorRequest,
     AuthorRequestPage,
     AuthorRequestService,
-    validate_pagination,
 )
 from backend.services.authentication import CurrentUser, Unauthenticated
 from backend.services.errors import Conflict, Forbidden, Unavailable, ValidationError
+from backend.services.pagination import validate_account_page
 from backend.services.realtime import ROLE_REQUEST_CREATED
 
 
@@ -118,4 +118,4 @@ def test_admin_cannot_use_private_request_history_endpoint():
 )
 def test_invalid_pagination_is_rejected_before_database_access(page, page_size):
     with pytest.raises(ValidationError):
-        validate_pagination(page, page_size)
+        validate_account_page(page, page_size)
