@@ -41,6 +41,9 @@ cleanup() {
         docker image rm "${images[@]}" >/dev/null 2>&1 || true
     fi
     rm -rf -- "$scratch"
+    if (( status == 0 )) && [[ "$suite" == all ]]; then
+        printf '\nALL CI STEPS PASSED\n'
+    fi
     exit "$status"
 }
 trap cleanup EXIT
