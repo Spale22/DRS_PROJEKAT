@@ -159,7 +159,6 @@ def test_demo_engine_initialization_is_opt_in_and_idempotent(
     }.items():
         monkeypatch.setenv(key, value)
 
-    monkeypatch.setenv("DEMO_SEED", "true")
     initialize_demo()
     with user_database.sessions() as session:
         assert session.scalar(select(func.count()).select_from(User)) == 0

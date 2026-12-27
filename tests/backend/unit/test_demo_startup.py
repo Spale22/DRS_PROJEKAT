@@ -9,8 +9,11 @@ from backend.bootstrap.engine import initialize_demo, main
 
 def test_demo_initializes_in_order_only_when_enabled(monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
-    monkeypatch.setenv("DEMO_SEED_ENABLED", "false")
+    monkeypatch.delenv("DEMO_SEED_ENABLED", raising=False)
     with patch("backend.bootstrap.engine.subprocess.run") as run:
+        initialize_demo()
+        run.assert_not_called()
+        monkeypatch.setenv("DEMO_SEED_ENABLED", "false")
         initialize_demo()
         run.assert_not_called()
         monkeypatch.setenv("DEMO_SEED_ENABLED", "true")
