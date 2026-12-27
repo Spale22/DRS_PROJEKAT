@@ -10,8 +10,8 @@ from backend.api.errors import register_error_handlers
 from backend.api.profile_images import profile_image_blueprint
 from backend.services.authentication import CurrentUser, Unauthenticated
 from backend.services.errors import Forbidden, NotFound, Unavailable, ValidationError
+from backend.services.media import MAX_IMAGE_BYTES
 from backend.services.profile_images import (
-    MAX_IMAGE_BYTES,
     ProfileImage,
     ProfileImageService,
 )

@@ -9,18 +9,15 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from backend.services.errors import ValidationError
 from backend.services.media import (
-    IMAGE_MIME_TYPES as SUPPORTED_IMAGE_MIME_TYPES,
+    IMAGE_FORMAT_MIME_TYPES,
+    IMAGE_MIME_TYPES,
     MAX_IMAGE_BYTES,
     MAX_IMAGE_DIMENSION,
+    MAX_IMAGE_MIB,
 )
 
 
-IMAGE_FORMAT_MIME_TYPES = {
-    "JPEG": "image/jpeg",
-    "PNG": "image/png",
-    "WEBP": "image/webp",
-}
-IMAGE_MIME_TYPES = IMAGE_FORMAT_MIME_TYPES
+IMAGE_FORMATS = {mime: name for name, mime in IMAGE_FORMAT_MIME_TYPES.items()}
 ImageT = TypeVar("ImageT")
 
 
@@ -31,8 +28,8 @@ class ImageValidationError(ValidationError):
 class ImageTooLargeError(ImageValidationError):
     def __init__(self) -> None:
         super().__init__(
-            "Slika mora imati najviše 5 MiB.",
-            {"image": "Izaberite sliku do 5 MiB."},
+            f"Slika mora imati najviše {MAX_IMAGE_MIB} MiB.",
+            {"image": f"Izaberite sliku do {MAX_IMAGE_MIB} MiB."},
         )
 
 
@@ -40,7 +37,10 @@ class ImageDimensionsError(ImageValidationError):
     def __init__(self) -> None:
         super().__init__(
             "Slika nije ispravna.",
-            {"image": "Dozvoljene su dimenzije do 4096 × 4096 piksela."},
+            {
+                "image": "Dozvoljene su dimenzije do "
+                f"{MAX_IMAGE_DIMENSION} × {MAX_IMAGE_DIMENSION} piksela."
+            },
         )
 
 
@@ -78,7 +78,7 @@ def validate_image_input(image: ImageInput) -> None:
         )
     if len(image.content) > MAX_IMAGE_BYTES:
         raise ImageTooLargeError()
-    if image.mime_type not in SUPPORTED_IMAGE_MIME_TYPES:
+    if image.mime_type not in IMAGE_MIME_TYPES:
         raise ImageValidationError(
             "Slika nije ispravna.",
             {"image": "Dozvoljeni su JPEG, PNG i WebP."},
@@ -144,11 +144,7 @@ def process_image(content: bytes) -> ProcessedImage:
 
     image, mime_type = _decode_image(content)
     encoded = BytesIO()
-    image_format = {
-        "image/jpeg": "JPEG",
-        "image/png": "PNG",
-        "image/webp": "WEBP",
-    }[mime_type]
+    image_format = IMAGE_FORMATS[mime_type]
     quality_levels = (90, 80, 70, 60) if image_format != "PNG" else (None,)
 
     for quality in quality_levels:

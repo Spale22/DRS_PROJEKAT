@@ -5,14 +5,16 @@ from typing import Callable, Optional, Protocol
 
 from backend.services.authentication import CurrentUser
 from backend.services.errors import Forbidden, NotFound, Unavailable, ValidationError
+from backend.services.media import (
+    IMAGE_MIME_TYPES,
+    MAX_IMAGE_BYTES,
+    MAX_IMAGE_DIMENSION,
+    MAX_IMAGE_MIB,
+)
 from backend.services.profile import ProfileUsers
 from backend.services.ranking_cache import RankingChange
 from backend.services.resource_ids import is_resource_id
 from backend.services.unit_of_work import UnitOfWork
-
-
-MAX_IMAGE_BYTES = 5 * 1024 * 1024
-IMAGE_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
 
 
 @dataclass(frozen=True)
@@ -30,16 +32,19 @@ class ProfileImage:
             or not 0 < len(self.content) <= MAX_IMAGE_BYTES
         ):
             raise ValidationError(
-                "Slika mora imati najviše 5 MiB.",
+                f"Slika mora imati najviše {MAX_IMAGE_MIB} MiB.",
                 {"image": "Neispravna veličina slike."},
             )
-        if self.mime_type not in IMAGE_TYPES or any(
-            type(size) is not int or not 0 < size <= 4096
+        if self.mime_type not in IMAGE_MIME_TYPES or any(
+            type(size) is not int or not 0 < size <= MAX_IMAGE_DIMENSION
             for size in (self.width, self.height)
         ):
             raise ValidationError(
                 "Slika nije ispravna.",
-                {"image": "Dozvoljeni su JPEG, PNG i WebP do 4096 × 4096 piksela."},
+                {
+                    "image": "Dozvoljeni su JPEG, PNG i WebP do "
+                    f"{MAX_IMAGE_DIMENSION} × {MAX_IMAGE_DIMENSION} piksela."
+                },
             )
 
 
@@ -115,8 +120,8 @@ class ProfileImageService:
         self._writer(actor)
         if not content or len(content) > MAX_IMAGE_BYTES:
             raise ValidationError(
-                "Slika mora imati najviše 5 MiB.",
-                {"image": "Izaberite sliku do 5 MiB."},
+                f"Slika mora imati najviše {MAX_IMAGE_MIB} MiB.",
+                {"image": f"Izaberite sliku do {MAX_IMAGE_MIB} MiB."},
             )
         factory = self._factory()
         # B decodes/re-encodes and strips metadata before the short SQL transaction.

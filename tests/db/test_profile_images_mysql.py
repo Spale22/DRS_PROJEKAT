@@ -19,7 +19,7 @@ from backend.infra.persistence.models import UserImage
 from backend.infra.redis.ranking_generations import generation_key
 from backend.services.authentication import CurrentUser, Unauthenticated
 from backend.services.errors import NotFound
-from backend.services.profile_images import MAX_IMAGE_BYTES
+from backend.services.media import MAX_IMAGE_BYTES
 from backend.services.ranking_cache import Ranking
 from test_auth_sessions_mysql import (  # noqa: F401
     ORIGIN,
