@@ -32,27 +32,25 @@ const PATH = "/api/v1/me/password";
 function stubFetch(handler: typeof globalThis.fetch) {
   vi.stubGlobal(
     "fetch",
-    vi
-      .fn<typeof globalThis.fetch>()
-      .mockImplementation((path, options) =>
-        String(path).endsWith("/image")
-          ? Promise.resolve(reply(404))
-          : String(path).includes("/author-requests")
+    vi.fn<typeof globalThis.fetch>().mockImplementation((path, options) =>
+      String(path).endsWith("/image")
+        ? Promise.resolve(reply(404))
+        : String(path).includes("/author-requests")
+          ? Promise.resolve(
+              reply(200, {
+                items: [],
+                page: 1,
+                page_size: 10,
+                total: 0,
+                has_pending: false,
+              }),
+            )
+          : /\/me\/(favorites|catches)\?/.test(String(path))
             ? Promise.resolve(
-                reply(200, {
-                  items: [],
-                  page: 1,
-                  page_size: 10,
-                  total: 0,
-                  has_pending: false,
-                }),
+                reply(200, { items: [], page: 1, page_size: 20, total: 0 }),
               )
-            : /\/me\/(favorites|catches)\?/.test(String(path))
-              ? Promise.resolve(
-                  reply(200, { items: [], page: 1, page_size: 20, total: 0 }),
-                )
-              : handler(path, options),
-      ),
+            : handler(path, options),
+    ),
   );
 }
 beforeEach(() => {

@@ -101,7 +101,8 @@ it("keeps map selection and manual coordinates in sync", async () => {
 });
 
 it("previews the replacement image and releases its URL", async () => {
-  const create = vi.fn()
+  const create = vi
+    .fn()
     .mockReturnValueOnce("blob:preview")
     .mockReturnValueOnce("blob:replacement");
   const revoke = vi.fn();
@@ -131,10 +132,9 @@ it("previews the replacement image and releases its URL", async () => {
   const second = new File(["new"], "second.jpg", { type: "image/jpeg" });
   await user.upload(screen.getByLabelText("Zameni izabranu sliku"), second);
   expect(revoke).toHaveBeenCalledWith("blob:preview");
-  expect(screen.getByAltText("Pregled izabrane slike lokacije")).toHaveAttribute(
-    "src",
-    "blob:replacement",
-  );
+  expect(
+    screen.getByAltText("Pregled izabrane slike lokacije"),
+  ).toHaveAttribute("src", "blob:replacement");
   unmount();
   expect(revoke).toHaveBeenCalledWith("blob:replacement");
   expect(revoke).toHaveBeenCalledTimes(2);

@@ -272,7 +272,6 @@ an existing image is retained unless a replacement is uploaded. Comment
 responses include `email_expected` and `email_queued` to distinguish an
 authorless location from a failed notification enqueue.
 
-
 ### Generation-based ranking cache
 
 The application uses a generation-based Redis cache for popular locations
@@ -291,15 +290,15 @@ report rankings are read directly from SQL.
 
 Ranking generations are invalidated according to the committed change:
 
-| Change | Popular locations | Top authors |
-| --- | --- | --- |
-| Location creation, update or deletion | Yes | Yes |
-| Location rating | Yes | Yes |
-| Favorite added or removed | Yes | No |
-| Author name or profile image change, author role approval | Yes | Yes |
-| User deletion | Yes | Yes |
-| Catch creation, update or deletion | No | No |
-| Comment creation | No | No |
+| Change                                                    | Popular locations | Top authors |
+| --------------------------------------------------------- | ----------------- | ----------- |
+| Location creation, update or deletion                     | Yes               | Yes         |
+| Location rating                                           | Yes               | Yes         |
+| Favorite added or removed                                 | Yes               | No          |
+| Author name or profile image change, author role approval | Yes               | Yes         |
+| User deletion                                             | Yes               | Yes         |
+| Catch creation, update or deletion                        | No                | No          |
+| Comment creation                                          | No                | No          |
 
 Catch mutations do not change ranking generations because catches do not
 participate in the current ranking formulas. Catch records and public author
@@ -312,7 +311,6 @@ generation, while old entries expire through their existing TTL.
 If Redis ranking-cache reads or writes fail, the application falls back
 to SQL. An invalidation failure is logged and does not roll back an already
 committed database change.
-
 
 ### Catch diary and records
 
@@ -332,7 +330,6 @@ the heaviest catch, including catches recorded by other people.
 The same records contribute to the [public author profile](#public-author-profiles)
 through the location where each fish was caught.
 
-
 #### Catch validation, ownership and persistence
 
 All signed-in users can read location catches, catch records and catch
@@ -345,12 +342,12 @@ Catch creation accepts JSON or multipart form data containing a JSON
 
 The required catch fields are:
 
-| Field | Validation |
-| --- | --- |
-| `species_id` | Existing fish species identifier |
-| `caught_on` | Valid date in YYYY-MM-DD format, from 1000-01-01 to 9999-12-31 |
-| `weight_kg` | Positive value from 0.001 to 99999.999 kg, with up to three decimal places |
-| `length_cm` | Positive value from 0.01 to 99999.99 cm, with up to two decimal places |
+| Field        | Validation                                                                 |
+| ------------ | -------------------------------------------------------------------------- |
+| `species_id` | Existing fish species identifier                                           |
+| `caught_on`  | Valid date in YYYY-MM-DD format, from 1000-01-01 to 9999-12-31             |
+| `weight_kg`  | Positive value from 0.001 to 99999.999 kg, with up to three decimal places |
+| `length_cm`  | Positive value from 0.01 to 99999.99 cm, with up to two decimal places     |
 
 The location identifier comes from the request path and the owner is
 derived from the authenticated session.
@@ -414,7 +411,6 @@ The catch editor preserves unsaved form data when a request fails.
 Uncertain mutation results require an explicit list check rather than
 automatically repeating a potentially committed write.
 
-
 ### Fishing forecast
 
 The signed-in forecast page at `/forecast` provides up to five days of weather
@@ -446,7 +442,6 @@ deduplication policies.
 The forecast response uses the selected location's current coordinates and
 SQL weather revision. Redis and background-job state provide caching and
 refresh; provider or infrastructure failures do not fabricate weather values.
-
 
 #### Weather provider and daily aggregation
 
@@ -486,11 +481,11 @@ implemented in `backend/domain/weather.py`.
 
 Formula version 1 combines three weather components:
 
-| Component | Input | Weight |
-| --- | --- | --- |
-| Temperature | Mean daily temperature in degrees Celsius | 40% |
-| Wind | Maximum daily wind speed in km/h | 35% |
-| Pressure stability | Daily pressure range in hPa | 25% |
+| Component          | Input                                     | Weight |
+| ------------------ | ----------------------------------------- | ------ |
+| Temperature        | Mean daily temperature in degrees Celsius | 40%    |
+| Wind               | Maximum daily wind speed in km/h          | 35%    |
+| Pressure stability | Daily pressure range in hPa               | 25%    |
 
 Let `t` represent mean temperature, `v` maximum wind speed and `p`
 the difference between maximum and minimum atmospheric pressure.
@@ -508,11 +503,11 @@ The final suitability score is:
 
     S = min(100, 0.40 * T + 0.35 * W + 0.25 * P)
 
-| Score | Category |
-| --- | --- |
-| 0 ≤ S < 40 | Unfavorable |
-| 40 ≤ S < 70 | Moderate |
-| 70 ≤ S ≤ 100 | Favorable |
+| Score        | Category    |
+| ------------ | ----------- |
+| 0 ≤ S < 40   | Unfavorable |
+| 40 ≤ S < 70  | Moderate    |
+| 70 ≤ S ≤ 100 | Favorable   |
 
 The recommendation is based on the category and highlights the weakest
 weather component when applicable.
@@ -553,18 +548,18 @@ SQL weather revision.
 
 The default configuration is:
 
-| Environment variable | Default | Purpose |
-| --- | --- | --- |
-| `WEATHER_CONNECT_TIMEOUT` | 2 s | Provider connection timeout |
-| `WEATHER_READ_TIMEOUT` | 5 s | Provider read timeout |
-| `WEATHER_FRESH_TTL` | 1800 s | Fresh forecast lifetime |
-| `WEATHER_STALE_TTL` | 172800 s | Last-good forecast lifetime |
-| `WEATHER_JOB_POINTER_TTL` | 600 s | Refresh job pointer lifetime |
-| `WEATHER_LOCK_TTL` | 10 s | Refresh reservation lock lifetime |
-| `WEATHER_RETRY_COOLDOWN` | 30 s | Delay after a failed refresh |
-| `WEATHER_MIN_ENQUEUE_LEASE` | 5 s | Minimum remaining lease before enqueueing |
-| `BREAKER_FAILURE_THRESHOLD` | 3 | Consecutive provider failure threshold |
-| `BREAKER_OPEN_SECONDS` | 60 s | Circuit-open duration |
+| Environment variable        | Default  | Purpose                                   |
+| --------------------------- | -------- | ----------------------------------------- |
+| `WEATHER_CONNECT_TIMEOUT`   | 2 s      | Provider connection timeout               |
+| `WEATHER_READ_TIMEOUT`      | 5 s      | Provider read timeout                     |
+| `WEATHER_FRESH_TTL`         | 1800 s   | Fresh forecast lifetime                   |
+| `WEATHER_STALE_TTL`         | 172800 s | Last-good forecast lifetime               |
+| `WEATHER_JOB_POINTER_TTL`   | 600 s    | Refresh job pointer lifetime              |
+| `WEATHER_LOCK_TTL`          | 10 s     | Refresh reservation lock lifetime         |
+| `WEATHER_RETRY_COOLDOWN`    | 30 s     | Delay after a failed refresh              |
+| `WEATHER_MIN_ENQUEUE_LEASE` | 5 s      | Minimum remaining lease before enqueueing |
+| `BREAKER_FAILURE_THRESHOLD` | 3        | Consecutive provider failure threshold    |
+| `BREAKER_OPEN_SECONDS`      | 60 s     | Circuit-open duration                     |
 
 Fresh forecasts are returned without scheduling another refresh. Expired
 fresh forecasts can use the last-good forecast while a background
@@ -593,12 +588,12 @@ to keep weather and suitability fields consistent.
 
 The forecast endpoint returns the following states:
 
-| State | HTTP status | Meaning |
-| --- | --- | --- |
-| `fresh` | 200 | A valid fresh forecast is available |
-| `stale` | 200 | The last available forecast is returned |
-| `pending` | 202 | A background refresh is active without usable cached data |
-| `unavailable` | 200 | No usable forecast is currently available |
+| State         | HTTP status | Meaning                                                   |
+| ------------- | ----------- | --------------------------------------------------------- |
+| `fresh`       | 200         | A valid fresh forecast is available                       |
+| `stale`       | 200         | The last available forecast is returned                   |
+| `pending`     | 202         | A background refresh is active without usable cached data |
+| `unavailable` | 200         | No usable forecast is currently available                 |
 
 Pending responses include `retry_after_seconds` and the `Retry-After`
 header. Fresh, stale and unavailable responses include the forecast status,
@@ -1443,7 +1438,6 @@ For a browser check, open a ranked author, compare both displayed ratings,
 open the record location and reload its URL. Follow the author link back.
 With disposable data, check an author with no locations and verify that a
 retained location loses its author link after account deletion.
-
 
 ### Catch, forecast and ranking cache verification
 

@@ -125,7 +125,9 @@ def wired(*, actor=AUTHOR, location=None, changed=True):
 def test_catalog_route_reads_only_its_requested_model(path, model, expected):
     service, uow, *_ = wired()
     session = MagicMock()
-    session.scalars.return_value = [SimpleNamespace(**{**expected, "id": int(expected["id"])})]
+    session.scalars.return_value = [
+        SimpleNamespace(**{**expected, "id": int(expected["id"])})
+    ]
     uow.locations = SqlAlchemyLocations(session)
     app = Flask(__name__)
     app.extensions["authentication"] = SimpleNamespace(
@@ -150,7 +152,9 @@ def test_catalog_rechecks_role_before_reading(catalog):
     uow.locations.tags.assert_not_called()
 
 
-@pytest.mark.parametrize("value", ["01", "0", "+1", "١", str(2**64), 2**64, -1, True, 1.0])
+@pytest.mark.parametrize(
+    "value", ["01", "0", "+1", "١", str(2**64), 2**64, -1, True, 1.0]
+)
 def test_location_rejects_invalid_species_ids(value):
     with pytest.raises(MarshmallowValidationError) as error:
         LocationSchema(partial=True).load({"target_species_ids": [value]})

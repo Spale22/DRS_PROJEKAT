@@ -111,7 +111,6 @@ class RedisWeatherForecastWriter(WeatherForecastWriter):
         if result != 1:
             raise CacheUnavailable()
 
-
     def mark_failure_if_current(
         self,
         pointer_key: str,

@@ -45,7 +45,9 @@ def forecast_blueprint(service: ForecastService) -> Blueprint:
             .isoformat()
             .replace("+00:00", "Z"),
             timezone=None if data is None else data.timezone,
-            days=[] if data is None else [encode_forecast_day(item) for item in data.days],
+            days=[]
+            if data is None
+            else [encode_forecast_day(item) for item in data.days],
             message=message,
             refresh_pending=result.refresh_pending,
         )

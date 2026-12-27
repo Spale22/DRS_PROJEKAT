@@ -50,7 +50,11 @@ it("checks both report IDs independently of hexadecimal job IDs", async () => {
     total_users: 2,
     locations: 1,
     total_catches: 1,
-    most_common_species: { species_id: id, species_name: "Som", catch_count: 1 },
+    most_common_species: {
+      species_id: id,
+      species_name: "Som",
+      catch_count: 1,
+    },
   });
   request
     .mockResolvedValueOnce(authors(maximum))

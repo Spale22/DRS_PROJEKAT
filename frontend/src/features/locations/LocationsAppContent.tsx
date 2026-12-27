@@ -700,7 +700,9 @@ export default function LocationsAppContent({
         }
         commentSubmitting={commentMutation.isPending}
         commentPage={commentPage}
-        commentPageSize={commentsQuery.data?.page_size ?? defaultLocationPageSize}
+        commentPageSize={
+          commentsQuery.data?.page_size ?? defaultLocationPageSize
+        }
         commentTotal={commentsQuery.data?.total ?? 0}
         comments={commentsQuery.data?.items ?? []}
         commentsLoading={commentsQuery.isPending}

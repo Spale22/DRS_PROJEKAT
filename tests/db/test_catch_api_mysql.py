@@ -13,7 +13,13 @@ from wsproto.events import TextMessage
 from backend.bootstrap import fishing
 from backend.infra.persistence.catches import SqlAlchemyCatchUnitOfWork
 from backend.infra.notifications.connections import Connection
-from backend.infra.persistence.models import Catch, CatchImage, FishSpecies, Follow, Location
+from backend.infra.persistence.models import (
+    Catch,
+    CatchImage,
+    FishSpecies,
+    Follow,
+    Location,
+)
 from backend.infra.redis.realtime import EVENT_CHANNEL
 from backend.services.errors import Unavailable
 from backend.services.realtime import CATCH_CREATED
@@ -342,13 +348,20 @@ def test_replacement_image_preflight_and_rechecked_grant(
         }
 
     other = app.test_client()
-    assert other.post(
-        AUTH + "register", headers={"Origin": ORIGIN},
-        json=payload(email="replacement-other@example.test", password=PASSWORD),
-    ).status_code == 201
+    assert (
+        other.post(
+            AUTH + "register",
+            headers={"Origin": ORIGIN},
+            json=payload(email="replacement-other@example.test", password=PASSWORD),
+        ).status_code
+        == 201
+    )
     assert login(other, email="replacement-other@example.test").status_code == 200
     processor.reset_mock()
-    assert other.patch(url, headers=access_headers(other), data=replacement()).status_code == 403
+    assert (
+        other.patch(url, headers=access_headers(other), data=replacement()).status_code
+        == 403
+    )
     processor.assert_not_called()
 
     def change_grant(content):
@@ -386,10 +399,14 @@ def test_http_catch_creation_delivers_only_to_current_follower_and_rollback_is_s
     assert login(observer).status_code == 200
     _, token = token_data(app, observer)
     creator = app.test_client()
-    assert creator.post(
-        AUTH + "register", headers={"Origin": ORIGIN},
-        json=payload(email="ws-catch@example.test", password=PASSWORD),
-    ).status_code == 201
+    assert (
+        creator.post(
+            AUTH + "register",
+            headers={"Origin": ORIGIN},
+            json=payload(email="ws-catch@example.test", password=PASSWORD),
+        ).status_code
+        == 201
+    )
     assert login(creator, email="ws-catch@example.test").status_code == 200
     authenticated = Event()
     original = Connection.authenticate
@@ -402,9 +419,13 @@ def test_http_catch_creation_delivers_only_to_current_follower_and_rollback_is_s
 
     def follow(location_id, following):
         action = observer.put if following else observer.delete
-        assert action(
-            f"/api/v1/locations/{location_id}/follow", headers=access_headers(observer)
-        ).status_code == 200
+        assert (
+            action(
+                f"/api/v1/locations/{location_id}/follow",
+                headers=access_headers(observer),
+            ).status_code
+            == 200
+        )
 
     def create(location_id):
         return creator.post(
@@ -450,4 +471,6 @@ def test_http_catch_creation_delivers_only_to_current_follower_and_rollback_is_s
             assert session.scalar(select(func.count()).select_from(CatchImage)) == 4
     finally:
         with database.sessions.begin() as session:
-            session.execute(delete(Follow).where(Follow.user_id == int(app.config["TEST_USER_ID"])))
+            session.execute(
+                delete(Follow).where(Follow.user_id == int(app.config["TEST_USER_ID"]))
+            )

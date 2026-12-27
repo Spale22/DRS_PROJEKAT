@@ -69,7 +69,8 @@ function show(user: SessionUser | null = admin, client = new ApiClient()) {
   }));
   const loadRecord = vi.fn(async () => ({ record: null }));
   vi.spyOn(client, "request").mockImplementation(async (path) => {
-    if (path.startsWith("/api/v1/admin/author-requests?")) return loadRequests();
+    if (path.startsWith("/api/v1/admin/author-requests?"))
+      return loadRequests();
     if (path.startsWith("/api/v1/locations/7/catches?")) return loadCatches();
     if (path === "/api/v1/locations/7/catches/record") return loadRecord();
     throw new Error(`Unexpected request ${path}`);
@@ -132,7 +133,8 @@ it("uses one same-origin socket and refetches the active admin list on valid rol
   const { loadRequests, cache } = show();
   await tick(0);
   expect(
-    cache.getQueryState([...adminKeys.requests, admin.id, 0, "pending", 1])?.status,
+    cache.getQueryState([...adminKeys.requests, admin.id, 0, "pending", 1])
+      ?.status,
   ).toBe("success");
   expect(TestSocket.sockets).toHaveLength(1);
   const [socket] = TestSocket.sockets;
@@ -248,7 +250,9 @@ it("uses the same socket for catch notifications and cleans up on logout", async
   });
   expect(loadCatches).not.toHaveBeenCalled();
   expect(loadRecord).not.toHaveBeenCalled();
-  expect(cache.getQueryState(authorKeys.profile("19"))?.isInvalidated).toBe(true);
+  expect(cache.getQueryState(authorKeys.profile("19"))?.isInvalidated).toBe(
+    true,
+  );
   expect(
     screen.queryByText("Novi zahtev za ulogu autora."),
   ).not.toBeInTheDocument();
@@ -282,10 +286,14 @@ it("ignores overflow IDs and refreshes all catch views on reconnect", async () =
       { location_id: "18446744073709551616", catch_id: "1" },
       { location_id: "7", catch_id: "18446744073709551616" },
     ]) {
-      socket.onmessage?.({ data: JSON.stringify({ type: "catch.created", data }) });
+      socket.onmessage?.({
+        data: JSON.stringify({ type: "catch.created", data }),
+      });
     }
   });
-  expect(cache.getQueryState(authorKeys.profile("19"))?.isInvalidated).toBe(false);
+  expect(cache.getQueryState(authorKeys.profile("19"))?.isInvalidated).toBe(
+    false,
+  );
   expect(loadCatches).not.toHaveBeenCalled();
   expect(loadRecord).not.toHaveBeenCalled();
 

@@ -80,11 +80,9 @@ export function LocationsMap({
   useEffect(() => {
     markersRef.current.forEach((marker, id) => {
       const selected = id === selectedId;
-      marker
-        .setRadius(selected ? 11 : 7)
-        .setStyle({
-          fillColor: selected ? colors.markerSelected : colors.primary,
-        });
+      marker.setRadius(selected ? 11 : 7).setStyle({
+        fillColor: selected ? colors.markerSelected : colors.primary,
+      });
       if (selected) marker.bringToFront();
     });
   }, [locations, selectedId]);

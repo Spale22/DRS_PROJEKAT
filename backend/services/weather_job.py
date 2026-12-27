@@ -71,7 +71,9 @@ class WeatherJobService:
             if not self._cache.is_current_job(location_id, revision, job_id):
                 return None
         except CacheUnavailable:
-            raise WeatherJobError("Weather job ownership could not be verified.") from None
+            raise WeatherJobError(
+                "Weather job ownership could not be verified."
+            ) from None
         return location
 
     def run(self, location_id: int, revision: int, job_id: str) -> WeatherJobOutcome:

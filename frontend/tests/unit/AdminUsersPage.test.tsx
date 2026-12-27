@@ -208,21 +208,19 @@ it("resets confirmation when changing the deletion mode", async () => {
 it("disables self deletion but allows selecting a different administrator", async () => {
   vi.stubGlobal(
     "fetch",
-    vi
-      .fn()
-      .mockResolvedValue(
-        reply(
-          200,
-          usersPage([
-            account({ ...admin }),
-            account({
-              id: "3",
-              role: "admin",
-              email: "other-admin@example.test",
-            }),
-          ]),
-        ),
+    vi.fn().mockResolvedValue(
+      reply(
+        200,
+        usersPage([
+          account({ ...admin }),
+          account({
+            id: "3",
+            role: "admin",
+            email: "other-admin@example.test",
+          }),
+        ]),
       ),
+    ),
   );
   show();
   expect(await screen.findByText("Vaš nalog")).toBeVisible();

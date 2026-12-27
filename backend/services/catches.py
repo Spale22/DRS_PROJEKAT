@@ -202,7 +202,11 @@ class CatchService:
     def _require_owner(
         uow: CatchUnitOfWork, catch_id: int, actor: CurrentUser, *, lock: bool = True
     ) -> None:
-        owner = uow.catches.lock_owner(catch_id) if lock else uow.catches.read_owner(catch_id)
+        owner = (
+            uow.catches.lock_owner(catch_id)
+            if lock
+            else uow.catches.read_owner(catch_id)
+        )
         if owner != actor.id:
             raise Forbidden("Možete menjati ili brisati samo svoje ulove.")
 

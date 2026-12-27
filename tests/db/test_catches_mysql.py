@@ -476,7 +476,9 @@ def test_catch_page_uses_one_snapshot_across_concurrent_insert_and_delete(
         ordered = read(size=3)
         assert ordered.total == 3
         assert [item.id for item in ordered.items] == [
-            str(second_tie), str(first_tie), str(older)
+            str(second_tie),
+            str(first_tie),
+            str(older),
         ]
         outside = read(page=4)
         assert outside.total == 3 and outside.items == ()

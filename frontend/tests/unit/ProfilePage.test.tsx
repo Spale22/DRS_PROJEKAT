@@ -56,35 +56,33 @@ function stubFetch(
 ) {
   vi.stubGlobal(
     "fetch",
-    vi
-      .fn<typeof globalThis.fetch>()
-      .mockImplementation((path, options) =>
-        String(path).endsWith("/image")
-          ? imageHandler
-            ? imageHandler(path, options)
-            : Promise.resolve(reply(404))
-          : String(path).includes("/author-requests")
-            ? Promise.resolve(
-                reply(200, {
-                  items: [],
-                  page: 1,
-                  page_size: 10,
-                  total: 0,
-                  has_pending: false,
-                }),
-              )
-            : /\/me\/(favorites|catches)\?/.test(String(path))
-              ? countsHandler
-                ? countsHandler(path, options)
-                : Promise.resolve(
-                    reply(200, { items: [], page: 1, page_size: 20, total: 0 }),
-                  )
-              : String(path) === "/api/v1/authors/42"
-                ? authorHandler
-                  ? authorHandler(path, options)
-                  : Promise.resolve(reply(200, publicAuthor))
-                : handler(path, options),
-      ),
+    vi.fn<typeof globalThis.fetch>().mockImplementation((path, options) =>
+      String(path).endsWith("/image")
+        ? imageHandler
+          ? imageHandler(path, options)
+          : Promise.resolve(reply(404))
+        : String(path).includes("/author-requests")
+          ? Promise.resolve(
+              reply(200, {
+                items: [],
+                page: 1,
+                page_size: 10,
+                total: 0,
+                has_pending: false,
+              }),
+            )
+          : /\/me\/(favorites|catches)\?/.test(String(path))
+            ? countsHandler
+              ? countsHandler(path, options)
+              : Promise.resolve(
+                  reply(200, { items: [], page: 1, page_size: 20, total: 0 }),
+                )
+            : String(path) === "/api/v1/authors/42"
+              ? authorHandler
+                ? authorHandler(path, options)
+                : Promise.resolve(reply(200, publicAuthor))
+              : handler(path, options),
+    ),
   );
 }
 function show() {

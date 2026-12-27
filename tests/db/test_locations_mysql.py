@@ -280,11 +280,14 @@ def test_location_api_persistence_authorization_filters_and_image_cascades(
     assert result.get_json()["location"]["target_species"] == species_items
     assert result.get_json()["location"]["tags"] == tag_items
     with user_database.sessions() as session:
-        assert session.scalar(
-            select(LocationTargetSpecies.species_id).where(
-                LocationTargetSpecies.location_id == int(location_id)
+        assert (
+            session.scalar(
+                select(LocationTargetSpecies.species_id).where(
+                    LocationTargetSpecies.location_id == int(location_id)
+                )
             )
-        ) == species_id
+            == species_id
+        )
     assert result.get_json()["location"]["technique_steps"] == "New technique"
     assert client.get(f"/api/v1/locations/{location_id}/image").data == original_image
     assert (

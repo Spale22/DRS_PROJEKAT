@@ -88,7 +88,10 @@ def _run_with_controlled_provider(resources, location_id, revision, reserved_id)
         return original_get(cache, key)
 
     with (
-        patch("backend.bootstrap.weather_jobs.OpenMeteoWeatherProvider", return_value=provider) as factory,
+        patch(
+            "backend.bootstrap.weather_jobs.OpenMeteoWeatherProvider",
+            return_value=provider,
+        ) as factory,
         patch.object(RedisCache, "get", get_with_pointer_error),
     ):
         try:
@@ -193,8 +196,16 @@ def test_weather_cache_and_job_service_through_dispatcher(user_database, rq_redi
                 for suffix in ("fresh", "last_good", "job", "retry_after", "lock")
             )
             redis_keys.extend(
-                (scenario_key, pid_key, fresh, last_good, pointer, retry, lock,
-                 redis_key(f"test:weather:{location_id}:ownership_error"))
+                (
+                    scenario_key,
+                    pid_key,
+                    fresh,
+                    last_good,
+                    pointer,
+                    retry,
+                    lock,
+                    redis_key(f"test:weather:{location_id}:ownership_error"),
+                )
             )
             rq_redis.set(scenario_key, scenario, ex=180)
             if status == JobState.FAILED:
@@ -238,7 +249,12 @@ def test_weather_cache_and_job_service_through_dispatcher(user_database, rq_redi
                 time.sleep(0.05)
             assert adapter.status(job_id) == status, case
             if case.startswith("pointer "):
-                assert rq_redis.get(redis_key(f"test:weather:{location_id}:ownership_error")) == b"1"
+                assert (
+                    rq_redis.get(
+                        redis_key(f"test:weather:{location_id}:ownership_error")
+                    )
+                    == b"1"
+                )
             forecast = cache.snapshot(location_id, REVISION)
             assert not forecast.refresh_pending
             provider_pid = rq_redis.get(pid_key)
@@ -263,7 +279,12 @@ def test_weather_cache_and_job_service_through_dispatcher(user_database, rq_redi
                 assert rq_redis.pexpiretime(last_good) == stale_deadlines[last_good]
                 if case == "pointer replaced":
                     assert not rq_redis.exists(retry)
-                    assert rq_redis.get(redis_key(weather_key(location_id, REVISION, "job"))) == b"new-reservation"
+                    assert (
+                        rq_redis.get(
+                            redis_key(weather_key(location_id, REVISION, "job"))
+                        )
+                        == b"new-reservation"
+                    )
                     assert provider_pid is not None
                 else:
                     assert 0 < rq_redis.ttl(retry) <= 30

@@ -215,7 +215,10 @@ def test_unavailable_pointer_lookup_fails_job_and_guards_recovered_cooldown(
     job.writer.store.assert_not_called()
     if replaced:
         job.cache.set(key("job"), b"new-job", ttl_seconds=600)
-    assert record_weather_failure(job.service_cache, LOCATION_ID, REVISION, JOB_ID) is not replaced
+    assert (
+        record_weather_failure(job.service_cache, LOCATION_ID, REVISION, JOB_ID)
+        is not replaced
+    )
     assert job.cache.get(key("retry_after")) == (None if replaced else b"1")
     assert job.cache.get(key("last_good")) == b"previous"
     assert job.cache.ttls[key("last_good")] == 900

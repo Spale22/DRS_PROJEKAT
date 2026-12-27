@@ -7,7 +7,10 @@ const species = z.object({ id: resourceId, name: z.string() });
 const catalog = z.object({ items: z.array(species) });
 export type SpeciesOption = z.infer<typeof species>;
 
-export async function fetchFishSpecies(client: ApiClient, signal?: AbortSignal) {
+export async function fetchFishSpecies(
+  client: ApiClient,
+  signal?: AbortSignal,
+) {
   const result = catalog.safeParse(
     await client.request("/api/v1/fish-species", { signal }),
   );

@@ -231,18 +231,16 @@ it("blocks the admin statistics route for fishers without fetching the data", as
 it("keeps the real login form mounted when the session boundary changes on failure", async () => {
   vi.stubGlobal(
     "fetch",
-    vi
-      .fn<typeof globalThis.fetch>()
-      .mockImplementation(async (path) =>
-        String(path).endsWith("/login")
-          ? reply(401, {
-              error: {
-                message: "Imejl adresa ili lozinka nisu ispravni.",
-                code: "invalid_credentials",
-              },
-            })
-          : expired(),
-      ),
+    vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) =>
+      String(path).endsWith("/login")
+        ? reply(401, {
+            error: {
+              message: "Imejl adresa ili lozinka nisu ispravni.",
+              code: "invalid_credentials",
+            },
+          })
+        : expired(),
+    ),
   );
   show("/login");
   await waitFor(() =>

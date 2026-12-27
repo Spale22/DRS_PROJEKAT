@@ -179,13 +179,11 @@ describe("frontend session and guards", () => {
   it("clears query and mutation caches when changing accounts", async () => {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn<typeof globalThis.fetch>()
-        .mockImplementation(async (path) =>
-          reply(200, {
-            user: String(path).endsWith("/login") ? other : fisher,
-          }),
-        ),
+      vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) =>
+        reply(200, {
+          user: String(path).endsWith("/login") ? other : fisher,
+        }),
+      ),
     );
     const { cache } = show(<Status />);
     await screen.findByText(`authenticated:${fisher.email}`);
@@ -205,13 +203,11 @@ describe("frontend session and guards", () => {
   it("cancels pending query data so an earlier account cannot repopulate cache", async () => {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn<typeof globalThis.fetch>()
-        .mockImplementation(async (path) =>
-          reply(200, {
-            user: String(path).endsWith("/login") ? other : fisher,
-          }),
-        ),
+      vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) =>
+        reply(200, {
+          user: String(path).endsWith("/login") ? other : fisher,
+        }),
+      ),
     );
     const { cache } = show(<Status />);
     await screen.findByText(`authenticated:${fisher.email}`);
@@ -306,8 +302,13 @@ describe("frontend session and guards", () => {
     );
     const { cache } = show(<Status />);
     await screen.findByText(`authenticated:${fisher.email}`);
-    cache.setQueryData([...catchKeys.mine, fisher.id, 1, 1], "previous account");
-    cache.setQueryData([...locationsRoot, "detail", "7"], { is_favorite: true });
+    cache.setQueryData(
+      [...catchKeys.mine, fisher.id, 1, 1],
+      "previous account",
+    );
+    cache.setQueryData([...locationsRoot, "detail", "7"], {
+      is_favorite: true,
+    });
     fireEvent(window, new Event("focus"));
     expect(screen.getByTestId("status")).toHaveTextContent(
       `authenticated:${fisher.email}`,
@@ -322,9 +323,12 @@ describe("frontend session and guards", () => {
   it("refreshes the renamed author's pages, rankings and locations only", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn()
+      vi
+        .fn()
         .mockResolvedValueOnce(reply(200, { user: author }))
-        .mockResolvedValueOnce(reply(200, { user: { ...author, first_name: "Ana" } })),
+        .mockResolvedValueOnce(
+          reply(200, { user: { ...author, first_name: "Ana" } }),
+        ),
     );
     const { cache } = show(<Status />);
     await screen.findByText(`authenticated:${author.email}`);
@@ -480,18 +484,16 @@ describe("login form", () => {
   it("shows generic credential failure while preserving the form", async () => {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn<typeof globalThis.fetch>()
-        .mockImplementation(async (path) =>
-          String(path).endsWith("/login")
-            ? reply(401, {
-                error: {
-                  code: "invalid_credentials",
-                  message: "Imejl adresa ili lozinka nisu ispravni.",
-                },
-              })
-            : expired(),
-        ),
+      vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) =>
+        String(path).endsWith("/login")
+          ? reply(401, {
+              error: {
+                code: "invalid_credentials",
+                message: "Imejl adresa ili lozinka nisu ispravni.",
+              },
+            })
+          : expired(),
+      ),
     );
     show(formRoutes(), "/login");
     await fillLogin("short");
@@ -507,18 +509,16 @@ describe("login form", () => {
   it("shows remaining block time and enables manual retry only when it elapses", async () => {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn<typeof globalThis.fetch>()
-        .mockImplementation(async (path) =>
-          String(path).endsWith("/login")
-            ? reply(429, {
-                error: {
-                  message: "Prijava je ograničena.",
-                  retry_after_seconds: 2,
-                },
-              })
-            : expired(),
-        ),
+      vi.fn<typeof globalThis.fetch>().mockImplementation(async (path) =>
+        String(path).endsWith("/login")
+          ? reply(429, {
+              error: {
+                message: "Prijava je ograničena.",
+                retry_after_seconds: 2,
+              },
+            })
+          : expired(),
+      ),
     );
     show(formRoutes(), "/login");
     await fillLogin();

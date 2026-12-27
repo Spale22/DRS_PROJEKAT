@@ -19,7 +19,10 @@ from backend.services.weather_cache import WeatherCacheSnapshot, WeatherCacheSta
 from backend.services.weather_forecast import FishingDay, FishingForecast
 from backend.services.weather_job import WeatherLocation
 from backend.services.weather_provider import DailyWeather, FORECAST_DAYS, WeatherDay
-from backend.services.weather_serialization import deserialize_forecast, serialize_forecast
+from backend.services.weather_serialization import (
+    deserialize_forecast,
+    serialize_forecast,
+)
 
 
 NOW = datetime(2026, 12, 20, 12, tzinfo=timezone.utc)
@@ -174,18 +177,24 @@ def test_rest_and_cached_days_share_exact_values_including_nulls_and_25_hours(ap
     score = calculate_suitability(20, 15, 4)
     days = tuple(
         FishingDay(
-            WeatherDay(NOW.date() + timedelta(days=i), 25 if i == 0 else 24,
-                       25 if i == 0 else 24, weather),
+            WeatherDay(
+                NOW.date() + timedelta(days=i),
+                25 if i == 0 else 24,
+                25 if i == 0 else 24,
+                weather,
+            ),
             score,
-        ) if i != 1 else FishingDay(
-            WeatherDay(NOW.date() + timedelta(days=i), 3, 24, None), None
         )
+        if i != 1
+        else FishingDay(WeatherDay(NOW.date() + timedelta(days=i), 3, 24, None), None)
         for i in range(FORECAST_DAYS)
     )
     forecast = FishingForecast(NOW, "UTC", days)
     payload = serialize_forecast(forecast)
     assert deserialize_forecast(payload) == forecast
-    cache.reserve_refresh.return_value = WeatherCacheSnapshot(WeatherCacheState.FRESH, payload)
+    cache.reserve_refresh.return_value = WeatherCacheSnapshot(
+        WeatherCacheState.FRESH, payload
+    )
     response = client.get(PATH)
     assert response.status_code == 200
     cached = json.loads(payload)

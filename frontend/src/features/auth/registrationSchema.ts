@@ -9,10 +9,7 @@ const requiredText = (limit: number) =>
     .max(limit, `Dozvoljeno je najviše ${limit} znakova.`);
 
 function validBirthDate(value: string) {
-  if (
-    !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) ||
-    value < "1000-01-01"
-  )
+  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) || value < "1000-01-01")
     return false;
   const parsed = new Date(`${value}T00:00:00Z`);
   if (
@@ -37,10 +34,7 @@ export const registrationSchema = z
       .email("Unesite ispravnu imejl adresu."),
     birth_date: z
       .string()
-      .refine(
-        validBirthDate,
-        "Unesite datum rođenja od 01.01.1000. do danas.",
-      ),
+      .refine(validBirthDate, "Unesite datum rođenja od 01.01.1000. do danas."),
     gender: requiredText(32),
     country: requiredText(100),
     street: requiredText(150),

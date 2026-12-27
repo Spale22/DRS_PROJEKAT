@@ -170,21 +170,19 @@ describe("shared cookie API client", () => {
   it("reports standard field errors and Retry-After", async () => {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          reply(
-            429,
-            {
-              error: {
-                code: "too_many_requests",
-                message: "Blokirano",
-                fields: { email: ["Problem"] },
-              },
+      vi.fn().mockResolvedValue(
+        reply(
+          429,
+          {
+            error: {
+              code: "too_many_requests",
+              message: "Blokirano",
+              fields: { email: ["Problem"] },
             },
-            { "Retry-After": "123" },
-          ),
+          },
+          { "Retry-After": "123" },
         ),
+      ),
     );
     await expect(
       new ApiClient().login("u@example.test", "pass"),

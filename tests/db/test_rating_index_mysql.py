@@ -67,13 +67,23 @@ def test_rating_index_plans_and_cascades(user_database, capsys):
                 assert sorted(actual) == sorted(expected)
 
         session.execute(delete(Location).where(Location.id == locations[0]))
-        assert session.scalar(
-            select(func.count()).select_from(Rating).where(Rating.location_id == locations[0])
-        ) == 0
+        assert (
+            session.scalar(
+                select(func.count())
+                .select_from(Rating)
+                .where(Rating.location_id == locations[0])
+            )
+            == 0
+        )
         with pytest.raises(IntegrityError), session.begin_nested():
             session.add(Rating(location_id=locations[0], user_id=users[0], value=1))
             session.flush()
         session.execute(delete(User).where(User.id == users[0]))
-        assert session.scalar(
-            select(func.count()).select_from(Rating).where(Rating.user_id == users[0])
-        ) == 0
+        assert (
+            session.scalar(
+                select(func.count())
+                .select_from(Rating)
+                .where(Rating.user_id == users[0])
+            )
+            == 0
+        )

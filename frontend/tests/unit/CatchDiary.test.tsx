@@ -290,7 +290,9 @@ it("never displays the previous session's photo during a session change", async 
     .mockReturnValueOnce(next.promise);
   const photo = (sessionKey: number) => (
     <QueryClientProvider client={cache}>
-      <AuthContext.Provider value={{ ...authValue(client, fisher), sessionKey }}>
+      <AuthContext.Provider
+        value={{ ...authValue(client, fisher), sessionKey }}
+      >
         <CatchImage item={row} />
       </AuthContext.Provider>
     </QueryClientProvider>
@@ -314,14 +316,16 @@ it("aborts the private download when the photo disappears", async () => {
     .mockResolvedValueOnce(page([row]))
     .mockResolvedValueOnce(page([]));
   const pending = deferred<Blob>();
-  const download = vi.spyOn(client, "requestBlob").mockReturnValue(pending.promise);
+  const download = vi
+    .spyOn(client, "requestBlob")
+    .mockReturnValue(pending.promise);
   show(<CatchDiaryPage />, client);
   await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
   const signal = download.mock.calls[0][1]?.signal;
   expect(signal?.aborted).toBe(false);
-  await userEvent.setup().click(
-    screen.getByRole("button", { name: "Osveži ulove" }),
-  );
+  await userEvent
+    .setup()
+    .click(screen.getByRole("button", { name: "Osveži ulove" }));
   await waitFor(() => expect(signal?.aborted).toBe(true));
 });
 
@@ -341,9 +345,9 @@ it("shares one photo between the record and list, including a retry", async () =
     expect(screen.getAllByText("Slika nije dostupna.")).toHaveLength(2),
   );
   expect(download).toHaveBeenCalledTimes(1);
-  await userEvent.setup().click(
-    screen.getAllByRole("button", { name: "Pokušaj ponovo" })[0],
-  );
+  await userEvent
+    .setup()
+    .click(screen.getAllByRole("button", { name: "Pokušaj ponovo" })[0]);
   await waitFor(() =>
     expect(screen.getAllByAltText("Slika ulova: Šaran")).toHaveLength(2),
   );
@@ -357,9 +361,9 @@ it("allows replacing or removing a stored image only on a confirmed save", async
     ...item,
     image_url: "/api/v1/catches/90/image" as string | null,
   };
-  const download = vi.spyOn(client, "requestBlob").mockResolvedValue(
-    new Blob(["image"], { type: "image/png" }),
-  );
+  const download = vi
+    .spyOn(client, "requestBlob")
+    .mockResolvedValue(new Blob(["image"], { type: "image/png" }));
   const request = vi
     .spyOn(client, "request")
     .mockImplementation(async (path, options) => {
@@ -393,7 +397,9 @@ it("allows replacing or removing a stored image only on a confirmed save", async
   expect(
     within(edit).getByRole("img", { name: "Pregled izabrane slike ulova" }),
   ).toBeVisible();
-  await user.click(within(edit).getByRole("button", { name: "Odbaci novu sliku" }));
+  await user.click(
+    within(edit).getByRole("button", { name: "Odbaci novu sliku" }),
+  );
   expect(within(edit).getByAltText("Slika ulova: Šaran")).toBeVisible();
   expect(download).toHaveBeenCalledTimes(1);
   fireEvent.change(within(edit).getByLabelText("Slika ulova"), {

@@ -33,9 +33,7 @@ class SqlAlchemySiteStatistics:
         # join keeps the site counts available even with no recorded catches.
         counts = _species_counts_query()
         total = func.sum(counts.selected_columns.catch_count).over()
-        winner = (
-            counts.add_columns(total.label("total_catches")).limit(1).subquery()
-        )
+        winner = counts.add_columns(total.label("total_catches")).limit(1).subquery()
         query = select(site, winner).select_from(site.outerjoin(winner, true()))
         try:
             with self._sessions() as session:

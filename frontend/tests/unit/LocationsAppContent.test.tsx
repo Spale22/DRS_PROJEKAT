@@ -211,14 +211,9 @@ it("scrolls to the selected map location and preserves card order", async () => 
 
     const headings = screen
       .getAllByRole("heading", { level: 2 })
-      .filter((item) =>
-        ["Prva", "Druga"].includes(item.textContent ?? ""),
-      );
+      .filter((item) => ["Prva", "Druga"].includes(item.textContent ?? ""));
 
-    expect(headings.map((item) => item.textContent)).toEqual([
-      "Prva",
-      "Druga",
-    ]);
+    expect(headings.map((item) => item.textContent)).toEqual(["Prva", "Druga"]);
 
     expect(card).toHaveClass("selected");
   } finally {
@@ -738,10 +733,12 @@ it.each([
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(commentRefreshes).toBe(1);
     expect(listRefreshes).toBe(1);
-    expect(queryClient.getQueryData([...locationKeys.comments("1"), 1]))
-      .toMatchObject({ items: [comment], total: 1 });
-    expect(queryClient.getQueryData(locationKeys.list("", "", 1, "all")))
-      .toMatchObject({ items: [{ comment_count: 1 }] });
+    expect(
+      queryClient.getQueryData([...locationKeys.comments("1"), 1]),
+    ).toMatchObject({ items: [comment], total: 1 });
+    expect(
+      queryClient.getQueryData(locationKeys.list("", "", 1, "all")),
+    ).toMatchObject({ items: [{ comment_count: 1 }] });
     request.mockReset();
   },
 );

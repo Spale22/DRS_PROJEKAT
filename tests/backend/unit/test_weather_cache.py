@@ -833,7 +833,11 @@ def test_redis_cooldown_adapter_checks_reservation_in_one_script(result):
     ) is bool(result)
     args = client.eval.call_args.args
     assert args[1:] == (
-        2, redis_key(key("job")), redis_key(key("retry_after")), "job-1", 30
+        2,
+        redis_key(key("job")),
+        redis_key(key("retry_after")),
+        "job-1",
+        30,
     )
     client.eval.assert_called_once()
     client.set.assert_not_called()

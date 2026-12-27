@@ -115,13 +115,11 @@ describe("registration page", () => {
   it("shows the duplicate email error and preserves other entered data", async () => {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          reply(409, {
-            error: { message: "Nalog sa ovom imejl adresom već postoji." },
-          }),
-        ),
+      vi.fn().mockResolvedValue(
+        reply(409, {
+          error: { message: "Nalog sa ovom imejl adresom već postoji." },
+        }),
+      ),
     );
     showForm();
     const user = await fillForm();
@@ -141,16 +139,14 @@ describe("registration page", () => {
   it("maps server field errors onto the corresponding input", async () => {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          reply(422, {
-            error: {
-              message: "Invalid request data.",
-              fields: { birth_date: ["Datum nije dozvoljen."] },
-            },
-          }),
-        ),
+      vi.fn().mockResolvedValue(
+        reply(422, {
+          error: {
+            message: "Invalid request data.",
+            fields: { birth_date: ["Datum nije dozvoljen."] },
+          },
+        }),
+      ),
     );
     showForm();
     const user = await fillForm();

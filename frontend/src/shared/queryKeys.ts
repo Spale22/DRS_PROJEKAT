@@ -16,7 +16,9 @@ export const authorKeys = {
   all: authors,
   top: ["authors-top"] as const,
   profile: (id: string, page = 1) =>
-    page === 1 ? ([...authors, id] as const) : ([...authors, id, page] as const),
+    page === 1
+      ? ([...authors, id] as const)
+      : ([...authors, id, page] as const),
   summary: (id: string, sessionKey: number) =>
     [...authors, id, "profile-summary", sessionKey] as const,
 };

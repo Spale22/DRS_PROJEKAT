@@ -77,7 +77,9 @@ class SqlAlchemyCatches:
             .limit(page_size)
             .subquery()
         )
-        total_rows = select(func.count(Catch.id).label("total")).where(predicate).subquery()
+        total_rows = (
+            select(func.count(Catch.id).label("total")).where(predicate).subquery()
+        )
         query = (
             select(total_rows.c.total, *page_rows.c)
             .select_from(total_rows.outerjoin(page_rows, true()))
@@ -85,7 +87,9 @@ class SqlAlchemyCatches:
         )
         with _catch_errors():
             rows = self._session.execute(query).mappings().all()
-            items = tuple(_record_from_row(row) for row in rows if row["id"] is not None)
+            items = tuple(
+                _record_from_row(row) for row in rows if row["id"] is not None
+            )
             return CatchPage(items, page, page_size, int(rows[0]["total"]))
 
     def list_by_location(
