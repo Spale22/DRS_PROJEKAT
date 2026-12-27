@@ -2,6 +2,8 @@ import logging
 import multiprocessing
 import os
 import signal
+import socket
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
 import pytest
@@ -17,6 +19,7 @@ from background_process_targets import (
     _raise_in_child,
     _record_pid,
 )
+from backend.bootstrap import engine_health
 from backend.bootstrap.config import JobSettings, RedisSettings
 from backend.bootstrap.redis import build_redis
 from backend.infra.redis.jobs import RqJobQueue
@@ -111,6 +114,33 @@ def test_locked_rq_dispatcher_configuration(monkeypatch):
             redis.connection_pool.connection_kwargs["socket_timeout"]
             > worker.dequeue_timeout
         )
+
+
+@pytest.mark.parametrize(
+    "state,age,ready",
+    [
+        ("idle", 5, True),
+        ("idle", 5.01, False),
+        ("busy", 60, True),
+        ("busy", 60.01, False),
+        ("busy", None, False),
+        ("idle", -1, False),
+        ("starting", 0, False),
+    ],
+)
+def test_dispatcher_heartbeat_limits(monkeypatch, state, age, ready):
+    now = datetime.now(timezone.utc)
+    clock = MagicMock()
+    clock.now.return_value = now
+    monkeypatch.setattr(engine_health, "datetime", clock)
+    monkeypatch.setattr(engine_health, "build_redis", MagicMock())
+    monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
+    worker = MagicMock(hostname=socket.gethostname(), pid=os.getpid())
+    worker.get_state.return_value = state
+    worker.last_heartbeat = None if age is None else now - timedelta(seconds=age)
+    monkeypatch.setattr(engine_health.Worker, "all", lambda connection: [worker])
+
+    assert engine_health.dispatcher_is_ready() is ready
 
 
 def test_queue_full_before_enqueue(monkeypatch):

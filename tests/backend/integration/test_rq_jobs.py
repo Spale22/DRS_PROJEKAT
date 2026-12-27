@@ -6,6 +6,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from datetime import datetime, timezone
 from pathlib import Path
 from threading import Barrier
 from uuid import uuid4
@@ -19,7 +20,8 @@ from rq.results import Result
 from rq.serializers import JSONSerializer
 from rq.worker import DequeueStrategy
 
-from backend.bootstrap.config import JobSettings, RedisSettings
+from backend.bootstrap import engine_health
+from backend.bootstrap.config import RQ_IDLE_HEARTBEAT_LIMIT, JobSettings, RedisSettings
 from backend.bootstrap.engine_health import dispatcher_is_ready
 from backend.bootstrap.jobs import JOB_HANDLERS, JobHandler
 from backend.bootstrap.redis import build_redis
@@ -196,11 +198,46 @@ def test_rq_json_round_robin_status_ttls_and_timeout(rq_redis):
         )
 
 
-def test_engine_dispatcher_idle_and_shutdown_with_mysql_child(rq_redis, tmp_path):
+def _check_stalled_dispatcher(worker, state, limit, log_path):
+    # Only pause the dispatcher started by this test's Engine.
+    pid = worker.pid
+    assert f"Started RQ dispatcher (PID {pid})." in log_path.read_text()
+    assert dispatcher_is_ready()
+    os.kill(pid, signal.SIGSTOP)
+    try:
+        deadline = time.monotonic() + limit + 3
+        while dispatcher_is_ready():
+            assert time.monotonic() < deadline, log_path.read_text()
+            time.sleep(0.1)
+        worker.refresh()
+        assert worker.get_state() == state
+        assert worker.connection.ttl(worker.key) > 0
+        age = (datetime.now(timezone.utc) - worker.last_heartbeat).total_seconds()
+        assert limit < age < limit + 3
+        print(f"{state} dispatcher rejected at heartbeat age {age:.2f}s")
+    finally:
+        os.kill(pid, signal.SIGCONT)
+
+    deadline = time.monotonic() + 8
+    while not dispatcher_is_ready():
+        assert time.monotonic() < deadline, log_path.read_text()
+        time.sleep(0.1)
+
+
+@pytest.mark.parametrize("stall", ["idle", "busy"])
+def test_engine_dispatcher_idle_and_shutdown_with_mysql_child(
+    rq_redis, tmp_path, monkeypatch, stall
+):
     if not os.environ.get("TEST_DATABASE_URL"):
         pytest.skip("Set TEST_DATABASE_URL to a disposable MySQL database.")
 
-    adapter = RqJobQueue(rq_redis, settings=JobSettings())
+    if stall == "busy":
+        # Shorten the probe and test job together to exercise timeout and recovery.
+        monkeypatch.setattr(engine_health, "RQ_BUSY_HEARTBEAT_LIMIT", 25)
+        monkeypatch.setenv("RQ_WEATHER_CHILD_TIMEOUT", "15")
+        monkeypatch.setenv("RQ_WEATHER_EXECUTION_TIMEOUT", "18")
+    settings = JobSettings.from_env()
+    adapter = RqJobQueue(rq_redis, settings=settings)
     key = f"test:engine:{uuid4().hex}"
     job_id = uuid4().hex
     test_dir = Path(__file__).resolve().parent
@@ -234,12 +271,14 @@ def test_engine_dispatcher_idle_and_shutdown_with_mysql_child(rq_redis, tmp_path
         dispatcher_pid = worker.pid
         assert dispatcher_pid
 
-        # The production entrypoint waits in BLPOP for up to two seconds per cycle.
-        deadline = time.monotonic() + 7
-        while time.monotonic() < deadline:
-            assert engine.poll() is None, log_path.read_text()
-            assert dispatcher_is_ready(), log_path.read_text()
-            time.sleep(0.2)
+        if stall == "idle":
+            # Normal blocking dequeues must keep renewing the idle heartbeat.
+            deadline = time.monotonic() + RQ_IDLE_HEARTBEAT_LIMIT + 1
+            while time.monotonic() < deadline:
+                assert engine.poll() is None, log_path.read_text()
+                assert dispatcher_is_ready(), log_path.read_text()
+                time.sleep(0.2)
+            _check_stalled_dispatcher(worker, stall, RQ_IDLE_HEARTBEAT_LIMIT, log_path)
 
         adapter.enqueue(QueueName.WEATHER, key, job_id=job_id)
         deadline = time.monotonic() + 10
@@ -256,6 +295,16 @@ def test_engine_dispatcher_idle_and_shutdown_with_mysql_child(rq_redis, tmp_path
         assert len({os.getpid(), dispatcher_pid, child_pid}) == 3
         assert adapter.status(job_id) is JobState.STARTED
         os.kill(child_pid, 0)
+
+        if stall == "busy":
+            time.sleep(RQ_IDLE_HEARTBEAT_LIMIT + 1)
+            assert adapter.status(job_id) is JobState.STARTED
+            _check_stalled_dispatcher(
+                worker, stall, engine_health.RQ_BUSY_HEARTBEAT_LIMIT, log_path
+            )
+            assert adapter.status(job_id) is JobState.FAILED
+            with pytest.raises(ProcessLookupError):
+                os.kill(child_pid, 0)
 
         engine.send_signal(signal.SIGTERM)
         assert engine.wait(timeout=15) == 0, log_path.read_text()

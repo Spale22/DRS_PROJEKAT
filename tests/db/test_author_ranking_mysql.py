@@ -4,7 +4,7 @@ from backend.infra.persistence.author_ranking import SqlAlchemyAuthorRankings
 from backend.infra.persistence.models import Location, Rating, User
 from backend.infra.redis.keys import redis_key
 from backend.infra.redis.ranking_generations import RedisRankingGenerations
-from backend.services.author_ranking import AuthorRanking
+from backend.services.author_ranking import report_authors
 from backend.services.ranking_cache import RankingCache, RankingChange
 from test_auth_sessions_mysql import login, session_app  # noqa: F401
 from test_users import profile
@@ -106,7 +106,7 @@ def test_top_route_caches_twenty_and_report_reads_the_same_order_fresh(session_a
     cache = RankingCache(
         app.extensions["cache"], RedisRankingGenerations(redis), RANKING_TTL_SECONDS
     )
-    ranking = AuthorRanking(SqlAlchemyAuthorRankings(database.sessions).top, cache)
+    read_ranking = SqlAlchemyAuthorRankings(database.sessions).top
     try:
         response = client.get("/api/v1/authors/top")
         assert (
@@ -131,7 +131,7 @@ def test_top_route_caches_twenty_and_report_reads_the_same_order_fresh(session_a
             "rated_location_count",
         }
         assert 0 < redis.ttl(redis_key("rank:authors:0")) <= 300
-        assert ranking.report_authors() == items[:5]
+        assert report_authors(read_ranking) == items[:5]
         outside = SqlAlchemyAuthorProfiles(database.sessions).read(
             author_ids[-1], 1, 20
         )
@@ -139,7 +139,7 @@ def test_top_route_caches_twenty_and_report_reads_the_same_order_fresh(session_a
 
         with database.sessions.begin() as session:
             session.get(User, author_ids[0]).first_name = "Novo ime"
-        assert ranking.report_authors()[0]["first_name"] == "Novo ime"
+        assert report_authors(read_ranking)[0]["first_name"] == "Novo ime"
         assert client.get("/api/v1/authors/top").json["items"] == items
         assert cache.invalidate_after_commit(RankingChange.AUTHOR_PROFILE)
         assert (

@@ -23,6 +23,12 @@ Run commands from the repository root. For a first look with sample accounts,
 configure the [demo dataset](#demo-dataset) before starting Engine. For a
 standard installation, follow [local deployment](#local-deployment).
 
+The Engine and both Python CI jobs use **Python 3.13.18** from
+`backend/Dockerfile`. Docker supplies the interpreter. For local development
+outside Docker, use the same version pinned in `backend/.python-version`,
+`backend/Pipfile` and `backend/Pipfile.lock`. The image uses Pipenv 2025.0.4
+to verify the lockfile and export dependencies.
+
 ### Environment configuration
 
 Copy the root `.env.example` to a private `.env` on each computer. Docker Compose
@@ -68,6 +74,15 @@ Keep `ENGINE_APP="backend.bootstrap.app:create_app()"` and
 `WORKER_MODULE=backend.worker`. Engine runs Gunicorn and the RQ dispatcher in
 the same container. The Docker health check requires Flask readiness, which
 checks MySQL and Redis, and a running RQ dispatcher.
+
+The Engine probe checks the local dispatcher PID and its last RQ heartbeat.
+The heartbeat may be up to 5 seconds old when idle and 60 seconds old when
+busy. RQ's SimpleWorker waits for the child without renewing the heartbeat.
+If you increase job timeouts, allow for child cleanup and failure callbacks
+within the 60-second window to avoid false readiness failures.
+Missing, future or stale heartbeats fail the probe. A fresh heartbeat restores
+readiness once the other checks pass. Docker samples the probe every 10 seconds
+and requires three consecutive failures after startup to mark Engine unhealthy.
 
 In local mode, `CLIENT_PORT` is the browser-facing host port. `ENGINE_PORT`,
 `DB_PORT` and `REDIS_PORT` are internal container ports. If you change them,
@@ -1306,8 +1321,18 @@ address. Copy the Data host's `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`
 and `REDIS_PASSWORD` so the generated URLs use the same credentials.
 Set `JWT_SECRET_KEY`, administrator credentials and Gmail settings on this host.
 
+Restrict the published Engine port to the Client host in the Docker-aware
+firewall. Set `AUTH_TRUSTED_PROXY_CIDRS` in Engine's `.env` to the TCP peer
+address Engine actually sees for requests from Client's Nginx. The example
+assumes Engine sees `192.168.1.10`. Verify the source after Docker routing
+and replace the example with the observed address (`/32` for IPv4 or `/128`
+for IPv6). Only use a wider range if it is dedicated to trusted proxies.
+If other clients share the peer address, leave the setting empty until the
+proxy path is isolated.
+
 ```dotenv
 CLIENT_HOST=192.168.1.10
+AUTH_TRUSTED_PROXY_CIDRS=192.168.1.10/32
 ENGINE_BIND_IP=192.168.1.20
 DB_HOST=192.168.1.30
 REDIS_HOST=${DB_HOST}
@@ -1345,6 +1370,13 @@ files map the published ports to container ports `8000` for Engine, `3306`
 for MySQL and `6379` for Redis. Limit the
 Engine port to the Client host and the MySQL and Redis ports to the Engine
 host in the Docker-aware firewall.
+
+Verify the [login IP limits](#authentication-and-sessions) with disposable
+accounts from two different browser IPs through Client. Check that each IP
+has its own login budget and that a browser-supplied `X-Forwarded-For` cannot
+change it. Nginx overwrites the header with its peer address. Engine ignores
+the header from untrusted peers. Keep the firewall restrictions in place
+during verification.
 
 ## Testing and verification
 

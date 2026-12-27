@@ -1,5 +1,6 @@
 import os
 import socket
+from datetime import datetime, timezone
 from http.client import HTTPConnection, HTTPException
 
 from redis.exceptions import RedisError
@@ -7,6 +8,8 @@ from rq import Worker
 
 from backend.bootstrap.config import (
     ENGINE_HEALTH_HTTP_TIMEOUT,
+    RQ_BUSY_HEARTBEAT_LIMIT,
+    RQ_IDLE_HEARTBEAT_LIMIT,
     RedisSettings,
     engine_port,
 )
@@ -29,11 +32,19 @@ def api_is_ready() -> bool:
 def dispatcher_is_ready() -> bool:
     hostname = socket.gethostname()
     try:
+        limits = {
+            "idle": RQ_IDLE_HEARTBEAT_LIMIT,
+            "busy": RQ_BUSY_HEARTBEAT_LIMIT,
+        }
         with build_redis(RedisSettings.from_env()) as connection:
             for worker in Worker.all(connection=connection):
                 if worker.hostname != hostname or not worker.pid:
                     continue
-                if worker.get_state() not in ("idle", "busy"):
+                limit = limits.get(worker.get_state())
+                if limit is None or worker.last_heartbeat is None:
+                    continue
+                age = datetime.now(timezone.utc) - worker.last_heartbeat
+                if not 0 <= age.total_seconds() <= limit:
                     continue
                 try:
                     os.kill(worker.pid, 0)

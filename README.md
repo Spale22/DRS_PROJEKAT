@@ -45,7 +45,7 @@ The system consists of a web client, an application engine, a relational databas
 | Component               | Technologies                             |
 | ----------------------- | ---------------------------------------- |
 | Frontend                | React, TypeScript, Vite, Material UI     |
-| Backend                 | Python 3.9, Flask, SQLAlchemy            |
+| Backend                 | Python 3.13.18, Flask, SQLAlchemy        |
 | Database                | MySQL                                    |
 | Caching                 | Redis                                    |
 | Background Processing   | Redis Queue (RQ), Python multiprocessing |

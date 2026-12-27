@@ -34,5 +34,6 @@ class AuthorRanking:
             json.loads(self._cache.get_or_load(Ranking.AUTHORS, load)),
         )
 
-    def report_authors(self) -> list[RankedAuthor]:
-        return self._read(REPORT_AUTHOR_LIMIT)
+
+def report_authors(read: Callable[[int], list[RankedAuthor]]) -> list[RankedAuthor]:
+    return read(REPORT_AUTHOR_LIMIT)
