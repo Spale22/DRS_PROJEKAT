@@ -92,6 +92,14 @@ def job():
 
     writer = Mock(spec=WeatherForecastWriter)
     writer.store.side_effect = store_forecast
+
+    def mark_failure(pointer_key, retry_key, job_id, *, ttl_seconds):
+        if cache.get(pointer_key) != job_id.encode("ascii"):
+            return False
+        cache.set(retry_key, b"1", ttl_seconds=ttl_seconds)
+        return True
+
+    writer.mark_failure_if_current.side_effect = mark_failure
     service_cache = WeatherCacheService(
         cache, Mock(), Mock(), writer, DEFAULT_WEATHER_CACHE
     )
@@ -184,13 +192,41 @@ def test_pointer_changed_during_provider_call_is_not_cached(job, pointer):
     assert job.cache.get(key("job")) == pointer
 
 
-def test_unavailable_pointer_lookup_does_not_call_provider(job, monkeypatch):
-    def fail(_key):
-        raise CacheUnavailable()
+@pytest.mark.parametrize("check", [1, 2])
+@pytest.mark.parametrize("replaced", [False, True])
+def test_unavailable_pointer_lookup_fails_job_and_guards_recovered_cooldown(
+    job, monkeypatch, check, replaced
+):
+    original_get = job.cache.get
+    calls = 0
 
-    monkeypatch.setattr(job.cache, "get", fail)
-    assert job.service.run(LOCATION_ID, REVISION, JOB_ID) == WeatherJobOutcome.SKIPPED
-    job.forecast.calculate.assert_not_called()
+    def fail_once(cache_key):
+        nonlocal calls
+        if cache_key == key("job"):
+            calls += 1
+            if calls == check:
+                raise CacheUnavailable()
+        return original_get(cache_key)
+
+    monkeypatch.setattr(job.cache, "get", fail_once)
+    with pytest.raises(WeatherJobError, match="ownership"):
+        job.service.run(LOCATION_ID, REVISION, JOB_ID)
+    assert job.forecast.calculate.call_count == check - 1
+    job.writer.store.assert_not_called()
+    if replaced:
+        job.cache.set(key("job"), b"new-job", ttl_seconds=600)
+    assert record_weather_failure(job.service_cache, LOCATION_ID, REVISION, JOB_ID) is not replaced
+    assert job.cache.get(key("retry_after")) == (None if replaced else b"1")
+    assert job.cache.get(key("last_good")) == b"previous"
+    assert job.cache.ttls[key("last_good")] == 900
+    assert job.cache.get(key("fresh")) is None
+
+
+def test_failure_hook_does_not_write_when_ownership_still_unavailable(job):
+    job.writer.mark_failure_if_current.side_effect = CacheUnavailable()
+    assert not record_weather_failure(job.service_cache, LOCATION_ID, REVISION, JOB_ID)
+    assert job.cache.get(key("retry_after")) is None
+    assert job.cache.ttls[key("last_good")] == 900
 
 
 @pytest.mark.parametrize(

@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Callable, Optional, Protocol
 
+from backend.services.cache import CacheUnavailable
 from backend.services.errors import Unavailable
 from backend.services.weather_cache import WeatherCacheService
 from backend.services.weather_forecast import FishingForecastService
@@ -65,8 +66,11 @@ class WeatherJobService:
         location = self._locations.read(location_id)
         if location is None or location.revision != revision:
             return None
-        if not self._cache.is_current_job(location_id, revision, job_id):
-            return None
+        try:
+            if not self._cache.is_current_job(location_id, revision, job_id):
+                return None
+        except CacheUnavailable:
+            raise WeatherJobError("Weather job ownership could not be verified.") from None
         return location
 
     def run(self, location_id: int, revision: int, job_id: str) -> WeatherJobOutcome:
@@ -95,6 +99,4 @@ def record_weather_failure(
 ) -> bool:
     """Handle a failed or timed-out job without writing over its last good data."""
     _validate_job(location_id, revision, job_id)
-    if not cache.is_current_job(location_id, revision, job_id):
-        return False
-    return cache.mark_failure(location_id, revision)
+    return cache.mark_failure(location_id, revision, job_id)

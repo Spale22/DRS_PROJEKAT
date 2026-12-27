@@ -64,6 +64,15 @@ return 1
 """
 
 
+_MARK_FAILURE_IF_CURRENT = """
+if redis.call('get', KEYS[1]) ~= ARGV[1] then
+    return 0
+end
+redis.call('set', KEYS[2], '1', 'EX', ARGV[2])
+return 1
+"""
+
+
 class RedisWeatherForecastWriter(WeatherForecastWriter):
     def __init__(self, client: Redis) -> None:
         self._client = client
@@ -101,6 +110,32 @@ class RedisWeatherForecastWriter(WeatherForecastWriter):
             raise CacheUnavailable() from None
         if result != 1:
             raise CacheUnavailable()
+
+
+    def mark_failure_if_current(
+        self,
+        pointer_key: str,
+        retry_key: str,
+        job_id: str,
+        *,
+        ttl_seconds: int,
+    ) -> bool:
+        if pointer_key == retry_key or not job_id or not job_id.isascii():
+            raise ValueError("Invalid weather reservation.")
+        if type(ttl_seconds) is not int or ttl_seconds <= 0:
+            raise ValueError("Invalid weather cooldown expiry.")
+        try:
+            result = self._client.eval(
+                _MARK_FAILURE_IF_CURRENT,
+                2,
+                redis_key(pointer_key),
+                redis_key(retry_key),
+                job_id,
+                ttl_seconds,
+            )
+        except RedisError:
+            raise CacheUnavailable() from None
+        return result == 1
 
 
 class RedisWeatherLockLease:

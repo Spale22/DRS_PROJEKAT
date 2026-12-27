@@ -96,6 +96,17 @@ class WeatherForecastWriter(Protocol):
         """
         ...
 
+    def mark_failure_if_current(
+        self,
+        pointer_key: str,
+        retry_key: str,
+        job_id: str,
+        *,
+        ttl_seconds: int,
+    ) -> bool:
+        """Atomically write cooldown only for the matching reservation."""
+        ...
+
 
 def weather_key(location_id: int, revision: int, suffix: str) -> str:
     if type(location_id) is not int or location_id <= 0:
@@ -181,14 +192,14 @@ class WeatherCacheService:
         except CacheUnavailable:
             return False
 
-    def mark_failure(self, location_id: int, revision: int) -> bool:
+    def mark_failure(self, location_id: int, revision: int, job_id: str) -> bool:
         try:
-            self._cache.set(
+            return self._writer.mark_failure_if_current(
+                weather_key(location_id, revision, "job"),
                 weather_key(location_id, revision, "retry_after"),
-                b"1",
+                job_id,
                 ttl_seconds=self._policy.retry_cooldown_seconds,
             )
-            return True
         except CacheUnavailable:
             return False
 
@@ -198,16 +209,14 @@ class WeatherCacheService:
         revision: int,
         job_id: str,
     ) -> bool:
-        try:
-            pointer = self._cache.get(weather_key(location_id, revision, "job"))
-            return (
-                pointer is not None
-                and type(job_id) is str
-                and bool(job_id)
-                and pointer == job_id.encode("ascii")
-            )
-        except (CacheUnavailable, UnicodeEncodeError):
+        """Return False for absent/replaced reservations; propagate cache failure."""
+        if type(job_id) is not str or not job_id:
             return False
+        try:
+            expected = job_id.encode("ascii")
+        except UnicodeEncodeError:
+            return False
+        return self._cache.get(weather_key(location_id, revision, "job")) == expected
 
     def reserve_refresh(self, location_id: int, revision: int) -> WeatherCacheSnapshot:
         observed = self.snapshot(location_id, revision)

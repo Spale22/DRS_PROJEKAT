@@ -156,6 +156,14 @@ def weather():
 
     writer = Mock(spec=WeatherForecastWriter)
     writer.store.side_effect = store_forecast
+
+    def mark_failure(pointer_key, retry_key, job_id, *, ttl_seconds):
+        if cache.get(pointer_key) != job_id.encode("ascii"):
+            return False
+        cache.set(retry_key, b"1", ttl_seconds=ttl_seconds)
+        return True
+
+    writer.mark_failure_if_current.side_effect = mark_failure
     return SimpleNamespace(
         cache=cache,
         locks=locks,
@@ -281,7 +289,8 @@ def test_failed_first_publication_does_not_create_cache_entries(weather):
 def test_failure_preserves_last_good_expiry_and_prevents_retry(weather):
     weather.cache.set(key("last_good"), b"stale", ttl_seconds=1234)
 
-    assert weather.service.mark_failure(1, 2)
+    weather.cache.set(key("job"), b"job-1", ttl_seconds=600)
+    assert weather.service.mark_failure(1, 2, "job-1")
     result = weather.service.reserve_refresh(1, 2)
 
     assert result.state == WeatherCacheState.STALE
@@ -295,7 +304,8 @@ def test_failure_preserves_last_good_expiry_and_prevents_retry(weather):
 
 
 def test_cooldown_without_stale_returns_unavailable(weather):
-    assert weather.service.mark_failure(1, 2)
+    weather.cache.set(key("job"), b"job-1", ttl_seconds=600)
+    assert weather.service.mark_failure(1, 2, "job-1")
     assert weather.service.reserve_refresh(1, 2).state == WeatherCacheState.UNAVAILABLE
     weather.jobs.enqueue.assert_not_called()
 
@@ -591,8 +601,10 @@ def test_cache_unavailability_is_not_a_silent_hit():
 
     assert service.snapshot(1, 2).state == WeatherCacheState.UNAVAILABLE
     assert not service.store_success(1, 2, b"payload")
-    assert not service.mark_failure(1, 2)
-    assert not service.is_current_job(1, 2, "job-1")
+    writer.mark_failure_if_current.side_effect = CacheUnavailable()
+    assert not service.mark_failure(1, 2, "job-1")
+    with pytest.raises(CacheUnavailable):
+        service.is_current_job(1, 2, "job-1")
 
 
 def test_redis_lock_adapter_uses_shared_namespace_and_atomic_operations():
@@ -807,3 +819,19 @@ def test_redis_forecast_writer_rejects_invalid_payload_before_writing(payload):
             last_good_ttl_seconds=172800,
         )
     client.eval.assert_not_called()
+
+
+@pytest.mark.parametrize("result", [0, 1])
+def test_redis_cooldown_adapter_checks_reservation_in_one_script(result):
+    client = Mock(spec=Redis)
+    client.eval.return_value = result
+    writer = RedisWeatherForecastWriter(client)
+    assert writer.mark_failure_if_current(
+        key("job"), key("retry_after"), "job-1", ttl_seconds=30
+    ) is bool(result)
+    args = client.eval.call_args.args
+    assert args[1:] == (
+        2, redis_key(key("job")), redis_key(key("retry_after")), "job-1", 30
+    )
+    client.eval.assert_called_once()
+    client.set.assert_not_called()
