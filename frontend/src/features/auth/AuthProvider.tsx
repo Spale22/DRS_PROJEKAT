@@ -28,6 +28,7 @@ export function AuthProvider({
   });
   const current = useRef(state);
   const operation = useRef(0);
+  const accountChannel = useRef<BroadcastChannel | null>(null);
   const [logoutError, setLogoutError] = useState<string | null>(null);
 
   const commit = useCallback(
@@ -66,6 +67,17 @@ export function AuthProvider({
       };
       current.current = next;
       setState(next);
+      if (
+        clear &&
+        typeof BroadcastChannel !== "undefined" &&
+        accountChannel.current
+      ) {
+        accountChannel.current.postMessage({
+          type: "identity_changed",
+          userId: user?.id ?? null,
+          role: user?.role ?? null,
+        });
+      }
     },
     [cache],
   );
@@ -99,6 +111,22 @@ export function AuthProvider({
 
   useEffect(() => {
     const controller = new AbortController();
+    if (typeof BroadcastChannel !== "undefined") {
+      const channel = new BroadcastChannel("kraj-vode-account");
+      accountChannel.current = channel;
+      channel.onmessage = (event: MessageEvent) => {
+        if (
+          event.data?.type !== "identity_changed" ||
+          (event.data.userId === current.current.user?.id &&
+            event.data.role === current.current.user?.role)
+        ) {
+          return;
+        }
+        operation.current++;
+        commit("checking", null, true, true);
+        void load(controller.signal);
+      };
+    }
     const unsubscribe = client.subscribe((event) => {
       // A confirmed mutation supersedes any earlier background identity read.
       operation.current++;
@@ -123,6 +151,8 @@ export function AuthProvider({
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       controller.abort();
+      accountChannel.current?.close();
+      accountChannel.current = null;
       unsubscribe();
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
