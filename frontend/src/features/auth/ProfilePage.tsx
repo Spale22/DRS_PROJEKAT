@@ -20,6 +20,8 @@ import { SiteFooter, SiteHeader } from "../../shared/layout/SiteChrome";
 import { ApiError } from "../../shared/api/client";
 import { authorKeys } from "../../shared/queryKeys";
 import { fetchAuthorProfile } from "../authors/authorProfilesApi";
+import { PublishedLocations } from "../authors/PublishedLocations";
+import LocationsAppContent from "../locations/LocationsAppContent";
 import { ratingFormat } from "../authors/authorRating";
 import { catchConfig } from "../catches/catchConfig";
 import { useMine } from "../catches/catchQueries";
@@ -173,6 +175,55 @@ function AuthorStatistics({ id }: { id: string }) {
         )}
       </Box>
     </Box>
+  );
+}
+
+function OwnLocations({ id }: { id: string }) {
+  const { client, sessionKey } = useAuth();
+  const [page, setPage] = useState(1);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const author = useQuery({
+    // The first page shares its request with the statistics above.
+    queryKey:
+      page === 1
+        ? authorKeys.summary(id, sessionKey)
+        : authorKeys.profile(id, page),
+    queryFn: ({ signal }) => fetchAuthorProfile(client, id, page, signal),
+    retry: false,
+  });
+  return (
+    <>
+      {author.isPending ? (
+        <Typography role="status">Učitavanje lokacija…</Typography>
+      ) : author.isError ? (
+        <Alert
+          severity="error"
+          action={
+            <Button
+              aria-label="Ponovo učitaj lokacije"
+              onClick={() => void author.refetch()}
+            >
+              Ponovo učitaj
+            </Button>
+          }
+        >
+          Vaše lokacije trenutno nisu dostupne.
+        </Alert>
+      ) : (
+        <PublishedLocations
+          locations={author.data.locations}
+          emptyText="Još nemate objavljenih lokacija."
+          onPage={setPage}
+          onOpenDetails={setSelectedId}
+        />
+      )}
+      <LocationsAppContent
+        active={false}
+        page="browse"
+        externalSelectedId={selectedId}
+        onCloseExternalDetails={() => setSelectedId(null)}
+      />
+    </>
   );
 }
 
@@ -562,11 +613,54 @@ export function ProfilePage() {
                   </Box>
                 )}
               </Paper>
+              <Paper
+                component="section"
+                variant="outlined"
+                sx={{
+                  p: { xs: 2.5, sm: 4 },
+                  borderRadius: 4,
+                  bgcolor: "background.paper",
+                }}
+              >
+                <ProfileForm
+                  initial={profile.data}
+                  saved={(data) => cache.setQueryData(key, data)}
+                  editing={editing}
+                  startEditing={() => {
+                    setEditSession((session) => session + 1);
+                    setEditing(true);
+                  }}
+                  stopEditing={() => {
+                    setImageSelected(false);
+                    setEditing(false);
+                  }}
+                  imageBusy={imageBusy}
+                  imageSelected={imageSelected}
+                  onSavingChange={setProfileSaving}
+                />
+              </Paper>
+              {auth.user?.role === "author" && (
+                <OwnLocations id={auth.user.id} />
+              )}
               <Grid
                 container
                 spacing={3}
                 sx={{ justifyContent: "center", alignItems: "stretch" }}
               >
+                <Grid size={{ xs: 12, md: 6 }}>
+                  <Paper
+                    variant="outlined"
+                    sx={{
+                      height: "100%",
+                      boxSizing: "border-box",
+                      p: { xs: 2.5, sm: 4 },
+                      borderRadius: 4,
+                      bgcolor: "background.paper",
+                    }}
+                  >
+                    <PasswordChangeForm />
+                  </Paper>
+                </Grid>
                 {auth.user?.role !== "admin" && (
                   <Grid size={{ xs: 12, md: 6 }}>
                     <Paper
@@ -615,50 +709,6 @@ export function ProfilePage() {
                     </Paper>
                   </Grid>
                 )}
-                <Grid size={{ xs: 12, md: 6 }}>
-                  <Paper
-                    component="section"
-                    variant="outlined"
-                    sx={{
-                      height: "100%",
-                      boxSizing: "border-box",
-                      p: { xs: 2.5, sm: 4 },
-                      borderRadius: 4,
-                      bgcolor: "background.paper",
-                    }}
-                  >
-                    <ProfileForm
-                      initial={profile.data}
-                      saved={(data) => cache.setQueryData(key, data)}
-                      editing={editing}
-                      startEditing={() => {
-                        setEditSession((session) => session + 1);
-                        setEditing(true);
-                      }}
-                      stopEditing={() => {
-                        setImageSelected(false);
-                        setEditing(false);
-                      }}
-                      imageBusy={imageBusy}
-                      imageSelected={imageSelected}
-                      onSavingChange={setProfileSaving}
-                    />
-                  </Paper>
-                </Grid>
-              </Grid>
-              <Grid container spacing={3} sx={{ justifyContent: "center" }}>
-                <Grid size={{ xs: 12, md: 6 }}>
-                  <Paper
-                    variant="outlined"
-                    sx={{
-                      p: { xs: 2.5, sm: 4 },
-                      borderRadius: 4,
-                      bgcolor: "background.paper",
-                    }}
-                  >
-                    <PasswordChangeForm />
-                  </Paper>
-                </Grid>
               </Grid>
             </>
           )}

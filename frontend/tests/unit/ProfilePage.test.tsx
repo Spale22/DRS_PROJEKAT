@@ -154,20 +154,21 @@ it("shows profile fields and keeps the password change in a separate form", asyn
     ).queryByLabelText(/lozinka/i),
   ).toBeNull();
   expect(screen.getByRole("form", { name: "Promena lozinke" })).toBeVisible();
-  expect(
-    screen
-      .getByRole("region", { name: "Uloga" })
-      .compareDocumentPosition(
-        screen.getByRole("form", { name: "Izmena profila" }),
-      ) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
-  expect(
-    screen
-      .getByRole("form", { name: "Izmena profila" })
-      .compareDocumentPosition(
-        screen.getByRole("form", { name: "Promena lozinke" }),
-      ) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
+  for (const [earlier, later] of [
+    ["Izmena profila", "Promena lozinke"],
+    ["Promena lozinke", "Uloga"],
+  ]) {
+    const first = screen.getByRole(earlier === "Uloga" ? "region" : "form", {
+      name: earlier,
+    });
+    const second = screen.getByRole(later === "Uloga" ? "region" : "form", {
+      name: later,
+    });
+    expect(
+      first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  }
+  expect(screen.queryByText("Objavljene lokacije")).toBeNull();
   expect(save()).toBeDisabled();
 });
 
@@ -468,6 +469,11 @@ it("shows public author statistics after a failed read is retried", async () => 
     "href",
     "/locations/8",
   );
+  const published = await screen.findByRole("region", {
+    name: "Objavljene lokacije",
+  });
+  expect(within(published).getByRole("heading", { name: "Sava" })).toBeVisible();
+  expect(reads).toBe(2);
   expect(
     await within(screen.getByRole("region", { name: "Aktivnost" })).findByText(
       "Ulovi u dnevniku",
