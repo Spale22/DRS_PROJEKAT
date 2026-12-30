@@ -8,6 +8,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -122,6 +123,38 @@ async function fillLogin(password = " Original password ") {
 }
 
 describe("frontend session and guards", () => {
+  it("does not echo an account change back and forth between tabs", async () => {
+    let signedIn = false;
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockImplementation(async (path) => {
+        if (String(path).endsWith("/login")) signedIn = true;
+        return signedIn ? reply(200, { user: other }) : reply(401);
+      });
+    vi.stubGlobal("fetch", fetch);
+    const first = show(<Status />);
+    const second = show(<Status />);
+    const settle = () =>
+      act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    await settle();
+
+    await userEvent.click(
+      within(first.container).getByRole("button", { name: "Drugi nalog" }),
+    );
+    await waitFor(() =>
+      expect(within(second.container).getByTestId("status")).toHaveTextContent(
+        `authenticated:${other.email}`,
+      ),
+    );
+    await settle();
+    const calls = fetch.mock.calls.length;
+    await settle();
+    expect(fetch).toHaveBeenCalledTimes(calls);
+    expect(within(first.container).getByTestId("status")).toHaveTextContent(
+      `authenticated:${other.email}`,
+    );
+  });
+
   it("loads identity after a page reload without reading or persisting JWTs", async () => {
     vi.stubGlobal(
       "fetch",

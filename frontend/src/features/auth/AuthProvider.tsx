@@ -29,6 +29,7 @@ export function AuthProvider({
   const current = useRef(state);
   const operation = useRef(0);
   const accountChannel = useRef<BroadcastChannel | null>(null);
+  const knownIdentity = useRef<string | null | undefined>(undefined);
   const [logoutError, setLogoutError] = useState<string | null>(null);
 
   const commit = useCallback(
@@ -67,17 +68,18 @@ export function AuthProvider({
       };
       current.current = next;
       setState(next);
-      if (
-        clear &&
-        typeof BroadcastChannel !== "undefined" &&
-        accountChannel.current
-      ) {
-        accountChannel.current.postMessage({
-          type: "identity_changed",
-          userId: user?.id ?? null,
-          role: user?.role ?? null,
-        });
-      }
+      // Announce only confirmed identity changes; a tab reacting to one must
+      // not echo it back.
+      if (status !== "authenticated" && status !== "anonymous") return;
+      const identity = user ? `${user.id}:${user.role}` : null;
+      const previous = knownIdentity.current;
+      knownIdentity.current = identity;
+      if (previous === identity || (previous === undefined && !identity))
+        return;
+      accountChannel.current?.postMessage({
+        type: "identity_changed",
+        identity,
+      });
     },
     [cache],
   );
@@ -117,11 +119,11 @@ export function AuthProvider({
       channel.onmessage = (event: MessageEvent) => {
         if (
           event.data?.type !== "identity_changed" ||
-          (event.data.userId === current.current.user?.id &&
-            event.data.role === current.current.user?.role)
+          event.data.identity === knownIdentity.current
         ) {
           return;
         }
+        knownIdentity.current = event.data.identity;
         operation.current++;
         commit("checking", null, true, true);
         void load(controller.signal);
