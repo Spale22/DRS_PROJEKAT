@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, true
 
 from backend.infra.persistence.author_requests import request_of
 from backend.infra.persistence.models import RoleRequest, User
@@ -37,25 +37,51 @@ class SqlAlchemyAdminAuthorRequests:
         self._session = session
 
     def list(self, status, page, page_size):
-        with profile_errors():
-            total = self._session.scalar(
-                select(func.count())
-                .select_from(RoleRequest)
-                .where(RoleRequest.status == status)
+        page_rows = (
+            select(
+                RoleRequest.id, RoleRequest.status, RoleRequest.rejection_reason,
+                RoleRequest.created_at, RoleRequest.decided_at, RoleRequest.decided_by,
+                User.id.label("requester_id"), User.first_name, User.last_name,
+                User.email, User.role,
             )
-            rows = self._session.execute(
-                select(RoleRequest, User)
-                .join(User, User.id == RoleRequest.user_id)
-                .where(RoleRequest.status == status)
-                .order_by(RoleRequest.created_at.desc(), RoleRequest.id.desc())
-                .offset((page - 1) * page_size)
-                .limit(page_size)
-            ).all()
+            .select_from(RoleRequest)
+            .join(User, User.id == RoleRequest.user_id)
+            .where(RoleRequest.status == status)
+            .order_by(RoleRequest.created_at.desc(), RoleRequest.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+            .subquery()
+        )
+        total_rows = (
+            select(func.count(RoleRequest.id).label("total"))
+            .select_from(RoleRequest)
+            .join(User, User.id == RoleRequest.user_id)
+            .where(RoleRequest.status == status)
+            .subquery()
+        )
+        query = (
+            select(total_rows.c.total, *page_rows.c)
+            .select_from(total_rows.outerjoin(page_rows, true()))
+            .order_by(page_rows.c.created_at.desc(), page_rows.c.id.desc())
+        )
+        with profile_errors():
+            rows = self._session.execute(query).mappings().all()
         return AdminAuthorRequestPage(
-            tuple(admin_request_of(row, user) for row, user in rows),
+            tuple(
+                AdminAuthorRequest(
+                    str(row["id"]), row["status"], row["rejection_reason"],
+                    row["created_at"], row["decided_at"],
+                    Requester(
+                        str(row["requester_id"]), row["first_name"], row["last_name"],
+                        row["email"], row["role"],
+                    ),
+                    str(row["decided_by"]) if row["decided_by"] is not None else None,
+                )
+                for row in rows if row["id"] is not None
+            ),
             page,
             page_size,
-            total,
+            int(rows[0]["total"]),
         )
 
     def decide(self, actor, request_id, decision, reason):

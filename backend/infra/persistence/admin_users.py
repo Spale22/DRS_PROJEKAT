@@ -1,6 +1,6 @@
 """Admin queries and coordinated resource deletion in the caller's SQL UoW."""
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, true
 
 from backend.infra.persistence.catches import delete_user_catches
 from backend.infra.persistence.models import Comment, Location, User
@@ -30,40 +30,39 @@ class SqlAlchemyAdminUsers:
 
     def list(self, role: str, page: int, page_size: int) -> AdminUserPage:
         filters = () if role == "all" else (User.role == role,)
-        with profile_errors():
-            total = self._session.scalar(
-                select(func.count()).select_from(User).where(*filters)
+        # Join an aggregate (always one row) to a limited page in one statement.
+        page_rows = (
+            select(
+                User.id, User.first_name, User.last_name, User.email,
+                User.role, User.created_at,
             )
-            # Select only list fields; never load password hashes/private profile data.
-            rows = self._session.execute(
-                select(
-                    User.id,
-                    User.first_name,
-                    User.last_name,
-                    User.email,
-                    User.role,
-                    User.created_at,
-                )
-                .where(*filters)
-                .order_by(User.created_at.desc(), User.id.desc())
-                .offset((page - 1) * page_size)
-                .limit(page_size)
-            ).all()
+            .where(*filters)
+            .order_by(User.created_at.desc(), User.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+            .subquery()
+        )
+        total_rows = (
+            select(func.count(User.id).label("total")).where(*filters).subquery()
+        )
+        query = (
+            select(total_rows.c.total, *page_rows.c)
+            .select_from(total_rows.outerjoin(page_rows, true()))
+            .order_by(page_rows.c.created_at.desc(), page_rows.c.id.desc())
+        )
+        with profile_errors():
+            rows = self._session.execute(query).mappings().all()
         return AdminUserPage(
             tuple(
                 AdminUser(
-                    str(row.id),
-                    row.first_name,
-                    row.last_name,
-                    row.email,
-                    row.role,
-                    row.created_at,
+                    str(row["id"]), row["first_name"], row["last_name"],
+                    row["email"], row["role"], row["created_at"],
                 )
-                for row in rows
+                for row in rows if row["id"] is not None
             ),
             page,
             page_size,
-            total,
+            int(rows[0]["total"]),
         )
 
     def lock_target(self, actor, user_id: str) -> AdminUser:
