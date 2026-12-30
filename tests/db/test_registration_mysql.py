@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+import os
 
 import pytest
 from sqlalchemy import func, select
@@ -10,6 +11,7 @@ from werkzeug.security import check_password_hash
 from backend.bootstrap.app import create_app
 from backend.bootstrap.config import AuthSettings, RedisSettings, Settings
 from backend.infra.persistence.models import User
+from backend.infra.redis.keys import redis_key
 
 
 ORIGIN = "http://localhost:5173"
@@ -33,9 +35,12 @@ def payload(**changes):
 
 @pytest.fixture
 def registration_app(user_database):
+    redis_url = os.environ.get("TEST_REDIS_URL")
+    if not redis_url:
+        pytest.skip("Set TEST_REDIS_URL to disposable Redis.")
     settings = Settings(
         user_database.engine.url,
-        RedisSettings("redis://unused:6379/0"),
+        RedisSettings(redis_url),
         allowed_origins=(ORIGIN,),
         auth=AuthSettings("test-only-jwt-signing-key-at-least-32-bytes"),
     )
@@ -44,6 +49,10 @@ def registration_app(user_database):
     try:
         yield app
     finally:
+        redis = app.extensions["redis"]
+        keys = list(redis.scan_iter(match=redis_key("credential:*")))
+        if keys:
+            redis.delete(*keys)
         app.extensions["redis"].close()
         app.extensions["database"].engine.dispose()
 

@@ -15,7 +15,7 @@ from sqlalchemy.dialects.mysql import BIGINT, INTEGER
 from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from backend.domain.users import UserRole, normalize_email
-from backend.infra.persistence.models import Base
+from backend.infra.persistence.models.base import Base
 
 
 class User(Base):

@@ -7,7 +7,7 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, fun
 from sqlalchemy.dialects.mysql import BIGINT
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.infra.persistence.models import Base
+from backend.infra.persistence.models.base import Base
 
 
 class RoleRequest(Base):

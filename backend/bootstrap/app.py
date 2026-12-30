@@ -96,7 +96,13 @@ def create_app(
         ranking_cache = RankingCache(
             cache, RedisRankingGenerations(redis), settings.ranking_ttl_seconds
         )
-        configure_identity(api, database, settings.allowed_origins)
+        configure_identity(
+            api,
+            database,
+            redis,
+            settings.allowed_origins,
+            settings.auth.trusted_proxy_cidrs if settings.auth is not None else (),
+        )
         configure_authentication(
             app,
             api,

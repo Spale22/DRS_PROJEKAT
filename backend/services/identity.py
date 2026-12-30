@@ -30,18 +30,24 @@ class RegistrationService:
         self,
         uow_factory: Callable[[], RegistrationUnitOfWork],
         hash_password: Callable[[str], str],
+        credential_budget: object | None = None,
         *,
         today: Callable[[], date] = date.today,
     ) -> None:
         self._uow_factory = uow_factory
         self._hash_password = hash_password
+        self._credential_budget = credential_budget
         self._today = today
 
-    def register(self, data: RegistrationData) -> RegisteredUser:
+    def register(
+        self, data: RegistrationData, *, client_ip: str | None = None
+    ) -> RegisteredUser:
         try:
             validated = data.validated(self._today())
         except InvalidRegistration as error:
             raise ValidationError(str(error), error.fields) from None
+        if self._credential_budget is not None:
+            self._credential_budget.check_registration(client_ip or "")
         password_hash = self._hash_password(validated.password)
         with self._uow_factory() as uow:
             user = uow.users.add(validated, password_hash)

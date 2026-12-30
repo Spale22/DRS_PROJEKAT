@@ -17,7 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.mysql import BIGINT, INTEGER, MEDIUMBLOB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.infra.persistence.models import Base
+from backend.infra.persistence.models.base import Base
 
 
 class Catch(Base):

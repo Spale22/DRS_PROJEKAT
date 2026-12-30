@@ -1,6 +1,7 @@
 from sqlalchemy.dialects import mysql
 
 from backend.infra.persistence.models import Base
+from backend.infra.persistence.models.base import Base as DirectBase
 
 
 EXPECTED_TABLES = {
@@ -18,6 +19,7 @@ EXPECTED_TABLES = {
 
 def test_b01_metadata_contains_location_models():
     assert EXPECTED_TABLES.issubset(Base.metadata.tables)
+    assert DirectBase is Base
 
 
 def test_location_coordinates_and_author_column_exist():

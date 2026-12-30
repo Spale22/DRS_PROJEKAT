@@ -97,7 +97,10 @@ def session_app(user_database):
         yield app, client, user_database, redis
     finally:
         app.extensions["ws_listener"].stop()
-        keys = list(redis.scan_iter(match=redis_key("auth:*")))
+        keys = [
+            *redis.scan_iter(match=redis_key("auth:*")),
+            *redis.scan_iter(match=redis_key("credential:*")),
+        ]
         if keys:
             redis.delete(*keys)
         redis.close()

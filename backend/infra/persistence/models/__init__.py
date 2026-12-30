@@ -13,11 +13,9 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.dialects import mysql
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-
-class Base(DeclarativeBase):
-    pass
+from backend.infra.persistence.models.base import Base
 
 
 class FishSpecies(Base):

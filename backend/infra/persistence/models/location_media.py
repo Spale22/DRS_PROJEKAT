@@ -4,7 +4,7 @@ from sqlalchemy import CheckConstraint, ForeignKey, String
 from sqlalchemy.dialects import mysql
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.infra.persistence.models import Base
+from backend.infra.persistence.models.base import Base
 
 
 class LocationImage(Base):
