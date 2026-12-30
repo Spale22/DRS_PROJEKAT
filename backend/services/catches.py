@@ -11,7 +11,6 @@ from backend.services.errors import Forbidden, NotFound, Unavailable, Validation
 from backend.services.fishing_config import (
     CATCH_FIELDS,
     CATCH_FIRST_PAGE,
-    CATCH_MAX_PAGE,
     CATCH_MAX_PAGE_SIZE,
     CATCH_MEASUREMENTS,
     CATCH_MEASUREMENT_TEXT_LIMIT,
@@ -21,6 +20,7 @@ from backend.services.fishing_config import (
     CATCH_WRITE_ROLES,
 )
 from backend.services.locations import ImagePayload
+from backend.services.pagination import is_valid_page, is_valid_page_size
 from backend.services.profile import ProfileUsers
 from backend.services.realtime import CATCH_CREATED, EventPublisher
 from backend.services.resource_ids import ResourceId, parse_resource_id
@@ -144,9 +144,9 @@ def validate_catch_fields(
 
 def validate_catch_page(page: int, page_size: int) -> None:
     errors = {}
-    if type(page) is not int or not 1 <= page <= CATCH_MAX_PAGE:
+    if not is_valid_page(page):
         errors["page"] = "Stranica mora biti pozitivan ceo broj u dozvoljenom opsegu."
-    if type(page_size) is not int or not 1 <= page_size <= CATCH_MAX_PAGE_SIZE:
+    if not is_valid_page_size(page_size):
         errors["page_size"] = (
             f"Veličina stranice mora biti od 1 do {CATCH_MAX_PAGE_SIZE}."
         )

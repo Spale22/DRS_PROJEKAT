@@ -268,3 +268,16 @@ def test_image_replacement_rechecks_grant_after_processing(ports, changed):
     processor.assert_called_once()
     uow.catches.update.assert_not_called()
     uow.commit.assert_not_called()
+
+
+def test_shared_catch_page_bounds_preserve_both_errors():
+    from backend.services.pagination import MAX_PAGE, MAX_PAGE_SIZE, validate_account_page
+
+    validate_catch_page(1, 1)
+    validate_catch_page(MAX_PAGE, MAX_PAGE_SIZE)
+    for page, size in ((True, False), (0, 0), (MAX_PAGE + 1, MAX_PAGE_SIZE + 1)):
+        with pytest.raises(ValidationError) as error:
+            validate_catch_page(page, size)
+        assert set(error.value.fields) == {"page", "page_size"}
+    with pytest.raises(ValidationError):
+        validate_account_page(1, 51)

@@ -474,3 +474,20 @@ def test_http_catch_creation_delivers_only_to_current_follower_and_rollback_is_s
             session.execute(
                 delete(Follow).where(Follow.user_id == int(app.config["TEST_USER_ID"]))
             )
+
+
+def test_catch_pagination_preserves_query_syntax_and_both_field_errors(
+    session_app, catch_location
+):
+    _, client, _, _ = session_app
+    assert login(client).status_code == 200
+    location_id, _ = catch_location
+    for path in ("/api/v1/me/catches", f"/api/v1/locations/{location_id}/catches"):
+        response = client.get(path + "?page=0001&page_size=0020")
+        assert response.status_code == 200
+        assert response.json["page"] == 1
+        assert response.json["page_size"] == 20
+        assert client.get(path + "?page=1&page=2").status_code == 422
+        response = client.get(path + "?page=0&page_size=0")
+        assert response.status_code == 422
+        assert set(response.json["error"]["fields"]) == {"page", "page_size"}
