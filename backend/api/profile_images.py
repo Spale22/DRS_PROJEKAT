@@ -4,7 +4,7 @@ from flask import Blueprint, abort, current_app, jsonify, request
 
 from backend.api.authentication import get_active_user, require_role
 from backend.services.errors import ValidationError
-from backend.services.media import IMAGE_MIME_TYPES, MAX_IMAGE_BYTES
+from backend.api.uploads import read_bounded_image
 from backend.services.profile_images import ProfileImageService
 
 
@@ -42,14 +42,12 @@ def profile_image_blueprint(
             raise ValidationError(
                 "Pošaljite samo jednu sliku.", {"image": "Očekuje se samo polje image."}
             )
-        upload = request.files["image"]
-        if upload.mimetype not in IMAGE_MIME_TYPES:
+        content = read_bounded_image(request.files["image"])
+        if content is None:
             raise ValidationError(
-                "Slika nije ispravna.", {"image": "Dozvoljeni su JPEG, PNG i WebP."}
+                "Slika nije ispravna.",
+                {"image": "Fajl slike je prazan."},
             )
-        content = upload.stream.read(MAX_IMAGE_BYTES + 1)
-        if len(content) > MAX_IMAGE_BYTES:
-            abort(413)
         actor = get_active_user()
         service.store(actor, content)
         return jsonify(image_url=f"/api/v1/users/{actor.id}/image")

@@ -24,7 +24,7 @@ from backend.services.locations import (
     LocationSummary,
     POPULAR_LOCATION_LIMIT,
 )
-from backend.services.media import IMAGE_MIME_TYPES, MAX_IMAGE_BYTES
+from backend.api.uploads import read_bounded_image
 from backend.services.pagination import DEFAULT_PAGE_SIZE
 from backend.services.resource_ids import parse_resource_id
 
@@ -200,16 +200,12 @@ def _upload(name: str, *, required: bool) -> bytes | None:
                 "Slika lokacije je obavezna.", {"image": "Dodajte sliku lokacije."}
             )
         return None
-    if uploaded.mimetype not in IMAGE_MIME_TYPES:
+    content = read_bounded_image(uploaded, name)
+    if content is None:
         raise ValidationError(
             "Slika nije ispravna.",
-            {name: "Dozvoljeni su JPEG, PNG i WebP formati."},
+            {name: "Fajl slike je prazan."},
         )
-    content = uploaded.stream.read(MAX_IMAGE_BYTES + 1)
-    if len(content) > MAX_IMAGE_BYTES:
-        abort(413)
-    if not content:
-        raise ValidationError("Slika nije ispravna.", {name: "Fajl slike je prazan."})
     return content
 
 

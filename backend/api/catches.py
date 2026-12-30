@@ -16,7 +16,7 @@ from backend.services.fishing_config import (
     CATCH_PAGE_SIZE,
     CATCH_WRITE_ROLES,
 )
-from backend.services.media import IMAGE_MIME_TYPES, MAX_IMAGE_BYTES
+from backend.api.uploads import read_bounded_image
 
 
 def _unique_object(pairs: list) -> dict:
@@ -49,17 +49,7 @@ def _body_and_image() -> tuple[dict, bytes | None]:
         raw = request.form["data"]
         uploaded = request.files.get("image")
         if uploaded is not None:
-            if uploaded.mimetype not in IMAGE_MIME_TYPES:
-                raise ValidationError(
-                    "Slika nije ispravna.", {"image": "Dozvoljeni su JPEG, PNG i WebP."}
-                )
-            image = uploaded.stream.read(MAX_IMAGE_BYTES + 1)
-            if len(image) > MAX_IMAGE_BYTES:
-                abort(413)
-            if not image:
-                raise ValidationError(
-                    "Slika nije ispravna.", {"image": "Fajl slike je prazan."}
-                )
+            image = read_bounded_image(uploaded)
     else:
         abort(415)
     try:
