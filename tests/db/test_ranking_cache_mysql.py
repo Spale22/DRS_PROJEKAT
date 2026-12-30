@@ -211,6 +211,53 @@ def test_ranking_cache_after_committed_location_rating_and_favorite_writes(
         )
 
 
+def test_slow_ranking_fill_cannot_populate_new_redis_generation(
+    ranking_redis, user_database
+):
+    with user_database.sessions.begin() as session:
+        author = User(**profile(email="slow-rank@example.test", role="author"))
+        session.add(author)
+        session.flush()
+        author_id = author.id
+
+    generations = RedisRankingGenerations(ranking_redis)
+    cache = RankingCache(RedisCache(ranking_redis), generations, RANKING_TTL_SECONDS)
+    before = generations.current(Ranking.LOCATIONS)
+
+    def count_locations():
+        with user_database.sessions() as session:
+            return str(session.scalar(select(func.count()).select_from(Location))).encode()
+
+    def slow_load():
+        old = count_locations()
+        with user_database.sessions.begin() as session:
+            session.add(
+                Location(
+                    author_id=author_id,
+                    name="Committed while loading",
+                    latitude=44,
+                    longitude=20,
+                    water_type="Jezero",
+                    recommended_season="spring",
+                    recommended_time_of_day="morning",
+                    duration_minutes=60,
+                    difficulty="beginner",
+                    recommended_fisher_count=1,
+                    equipment_bait="bait",
+                    technique_steps="cast",
+                )
+            )
+        assert cache.invalidate_after_commit(RankingChange.LOCATION)
+        return old
+
+    assert cache.get_or_load(Ranking.LOCATIONS, slow_load) == b"0"
+    after = generations.current(Ranking.LOCATIONS)
+    assert after > before
+    assert ranking_redis.get(redis_key(f"rank:locations:{before}")) == b"0"
+    assert cache.get_or_load(Ranking.LOCATIONS, count_locations) == b"1"
+    assert ranking_redis.get(redis_key(f"rank:locations:{after}")) == b"1"
+
+
 def test_location_api_invalidates_rankings_only_after_committed_changes(
     ranking_redis,
     session_app,

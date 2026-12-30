@@ -3,9 +3,9 @@
 from contextlib import contextmanager
 from typing import Optional
 
-from sqlalchemy import case, exists, func, or_, select
+from sqlalchemy import case, exists, func, or_, select, true
 from sqlalchemy.exc import DBAPIError, IntegrityError, TimeoutError
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from backend.domain.locations import LocationDetails, LocationDifficulty
 from backend.domain.users import UserRole
@@ -104,8 +104,10 @@ class SqlAlchemyLocations:
         )
         return ratings, favorites, comments
 
-    def _summary_query(self, user_id: int):
+    def _summary_query(self, user_id: int, *, source=None):
         ratings, favorites, comments = self._aggregates()
+        # Paginated results must include their collections in the same snapshot.
+        load_relationship = joinedload if source is not None else selectinload
         viewer_rating = (
             select(Rating.value)
             .where(Rating.location_id == Location.id, Rating.user_id == user_id)
@@ -138,7 +140,7 @@ class SqlAlchemyLocations:
                 image_exists,
                 viewer_follow,
             )
-            .select_from(Location)
+            .select_from(Location if source is None else source)
             .outerjoin(
                 User,
                 (User.id == Location.author_id) & (User.role == UserRole.AUTHOR.value),
@@ -147,8 +149,8 @@ class SqlAlchemyLocations:
             .outerjoin(favorites, favorites.c.location_id == Location.id)
             .outerjoin(comments, comments.c.location_id == Location.id)
             .options(
-                selectinload(Location.target_species),
-                selectinload(Location.tags),
+                load_relationship(Location.target_species),
+                load_relationship(Location.tags),
             )
         )
 
@@ -234,22 +236,34 @@ class SqlAlchemyLocations:
         water_type: Optional[str],
     ) -> LocationPage:
         base = self._filters(select(Location.id), search=search, water_type=water_type)
-        with location_persistence_errors():
-            total = int(
-                self._session.scalar(select(func.count()).select_from(base.subquery()))
-                or 0
-            )
-            statement = self._filters(
-                self._summary_query(user_id), search=search, water_type=water_type
-            )
-            rows = self._session.execute(
-                statement.order_by(Location.id.desc())
-                .offset((page - 1) * page_size)
-                .limit(page_size)
-            ).all()
-        return LocationPage(
-            tuple(self._summary(row) for row in rows), page, page_size, total
+        return self._location_page(base, user_id, page, page_size)
+
+    def _location_page(self, matching_ids, user_id, page, page_size) -> LocationPage:
+        total_rows = select(func.count().label("total")).select_from(
+            matching_ids.subquery()
+        ).subquery()
+        page_rows = (
+            matching_ids.order_by(Location.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+            .subquery()
         )
+        source = total_rows.outerjoin(page_rows, true()).outerjoin(
+            Location, Location.id == page_rows.c.id
+        )
+        statement = (
+            self._summary_query(user_id, source=source)
+            .add_columns(total_rows.c.total)
+            .order_by(page_rows.c.id.desc())
+        )
+        with location_persistence_errors():
+            rows = self._session.execute(statement).unique().all()
+            return LocationPage(
+                tuple(self._summary(row) for row in rows if row[0] is not None),
+                page,
+                page_size,
+                int(rows[0][-1]),
+            )
 
     def popular_location_ids(self) -> list[str]:
         ratings, favorites = self._ranking_aggregates()
@@ -328,35 +342,12 @@ class SqlAlchemyLocations:
         water_type: Optional[str],
     ) -> LocationPage:
         saved_ids = select(model.location_id).where(model.user_id == user_id).subquery()
-        with location_persistence_errors():
-            matching_ids = self._filters(
-                select(Location.id).join(
-                    saved_ids, saved_ids.c.location_id == Location.id
-                ),
-                search=search,
-                water_type=water_type,
-            )
-            total = int(
-                self._session.scalar(
-                    select(func.count()).select_from(matching_ids.subquery())
-                )
-                or 0
-            )
-            rows = self._session.execute(
-                self._filters(
-                    self._summary_query(user_id).join(
-                        saved_ids, saved_ids.c.location_id == Location.id
-                    ),
-                    search=search,
-                    water_type=water_type,
-                )
-                .order_by(Location.id.desc())
-                .offset((page - 1) * page_size)
-                .limit(page_size)
-            ).all()
-        return LocationPage(
-            tuple(self._summary(row) for row in rows), page, page_size, total
+        matching_ids = self._filters(
+            select(Location.id).join(saved_ids, saved_ids.c.location_id == Location.id),
+            search=search,
+            water_type=water_type,
         )
+        return self._location_page(matching_ids, user_id, page, page_size)
 
     def get_location(
         self, location_id: int, user_id: int, *, lock: bool = False
@@ -522,15 +513,24 @@ class SqlAlchemyLocations:
     def list_comments(
         self, location_id: int, *, page: int, page_size: int
     ) -> CommentPage:
+        total_rows = (
+            select(func.count().label("total"))
+            .select_from(Comment)
+            .where(Comment.location_id == location_id)
+            .subquery()
+        )
+        page_rows = (
+            select(Comment.id, Comment.created_at)
+            .where(Comment.location_id == location_id)
+            .order_by(Comment.created_at.desc(), Comment.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+            .subquery()
+        )
+        source = total_rows.outerjoin(page_rows, true()).outerjoin(
+            Comment, Comment.id == page_rows.c.id
+        )
         with location_persistence_errors():
-            total = int(
-                self._session.scalar(
-                    select(func.count())
-                    .select_from(Comment)
-                    .where(Comment.location_id == location_id)
-                )
-                or 0
-            )
             rows = self._session.execute(
                 select(
                     Comment,
@@ -538,12 +538,11 @@ class SqlAlchemyLocations:
                     User.first_name,
                     User.last_name,
                     exists(select(1).where(CommentImage.owner_id == Comment.id)),
+                    total_rows.c.total,
                 )
+                .select_from(source)
                 .outerjoin(User, User.id == Comment.user_id)
-                .where(Comment.location_id == location_id)
-                .order_by(Comment.created_at.desc(), Comment.id.desc())
-                .offset((page - 1) * page_size)
-                .limit(page_size)
+                .order_by(page_rows.c.created_at.desc(), page_rows.c.id.desc())
             ).all()
         items = tuple(
             LocationComment(
@@ -558,8 +557,9 @@ class SqlAlchemyLocations:
                 has_image=bool(row[4]),
             )
             for row in rows
+            if row[0] is not None
         )
-        return CommentPage(items, page, page_size, total)
+        return CommentPage(items, page, page_size, int(rows[0][-1]))
 
     def create_comment(
         self,

@@ -272,6 +272,19 @@ an existing image is retained unless a replacement is uploaded. Comment
 responses include `email_expected` and `email_queued` to distinguish an
 authorless location from a failed notification enqueue.
 
+Location, favorite, follow and comment pages read their items and totals in a
+single MySQL statement, including when a requested page is empty. Location
+pages also read species and tags in that statement. After a successful image
+replacement, displayed copies request the new image without a page reload;
+failed or image-free edits do not refresh it.
+
+On a disposable MySQL 8.4 sample of 24 locations, six users and 120 ratings,
+each repository page used one SELECT. `EXPLAIN FORMAT=JSON` showed primary-key
+lookups for location and comment images, a ratings primary-index scan, and the
+location/creation-time comment index. The filtered location count also scanned
+the 24-location sample. This small sample is not a production benchmark; no
+index change was made.
+
 ### Generation-based ranking cache
 
 The application uses a generation-based Redis cache for popular locations
