@@ -1,61 +1,61 @@
-# Fishing Locations and Catch Sharing Platform
+# Platforma za razmenu ribolovnih lokacija i ulova
 
-A distributed web application designed for anglers to discover, share, and explore fishing locations, record their catches, and interact with the fishing community.
+Distribuirana veb aplikacija u kojoj ribolovci mogu da pronađu, istraže i podele ribolovne lokacije, zabeleže ulove i razmenjuju iskustva sa drugim ribolovcima.
 
-## Project Information
+## Podaci o projektu
 
-| Item          | Details                                        |
-| ------------- | ---------------------------------------------- |
-| Course        | Distributed Computer Systems (DRS)             |
-| Academic Year | 2026/2027                                      |
-| Team          | Team 3                                         |
-| Project Topic | Fishing Locations and Catch Sharing Platform   |
-| Status        | In Development                                 |
-| Documentation | [Project Documentation](docs/Documentation.md) |
+| Stavka        | Podaci                                           |
+| ------------- | ------------------------------------------------ |
+| Predmet       | Distribuirani računarski sistemi (DRS)            |
+| Školska godina | 2026/2027                                       |
+| Tim           | Tim 3                                            |
+| Tema projekta | Platforma za razmenu ribolovnih lokacija i ulova |
+| Status        | U razvoju                                        |
+| Dokumentacija | [Dokumentacija projekta](docs/Documentation.md)  |
 
-## Team Members
+## Članovi tima
 
-| Student ID | First Name | Last Name  |
-| ---------- | ---------- | ---------- |
-| PR 18/2023 | Veljko     | Spasić     |
-| PR 30/2023 | Sara       | Pavlović   |
-| PR 32/2023 | Pavle      | Stanković  |
-| PR 10/2023 | Nikola     | Krsmanović |
+| Broj indeksa | Ime    | Prezime    |
+| ------------ | ------ | ---------- |
+| PR 18/2023   | Veljko | Spasić     |
+| PR 30/2023   | Sara   | Pavlović   |
+| PR 32/2023   | Pavle  | Stanković  |
+| PR 10/2023   | Nikola | Krsmanović |
 
-## Project Overview
+## Pregled projekta
 
-The project aims to develop a distributed application that enables users to share fishing locations and catches, explore fishing opportunities, and evaluate fishing conditions based on meteorological data.
+Cilj projekta je razvoj distribuirane aplikacije koja korisnicima omogućava da dele ribolovne lokacije i ulove, istražuju gde mogu da pecaju i na osnovu meteoroloških podataka procene uslove za ribolov.
 
-The system consists of a web client, an application engine, a relational database, and a Redis instance. The Engine runs the API and dispatches background jobs to separate Python processes inside its container.
+Sistem čine veb klijent, aplikacioni servis Engine, relaciona baza podataka i Redis. Engine obrađuje API zahteve i raspoređuje pozadinske poslove na zasebne Python procese unutar svog kontejnera.
 
-## Main Features
+## Glavne funkcionalnosti
 
-- User registration, authentication, and role-based authorization.
-- Fishing location publishing and management.
-- Location ratings, comments, favorites, and following.
-- Personal catch logs and record catches.
-- Weather forecasts and fishing suitability assessment.
-- Real-time notifications and email communication.
-- Popular fishing locations and top-ranked authors.
-- Administrative user management, statistics, and PDF reports.
-- Distributed processing, caching, and fault-tolerant external service integration.
+- Registracija korisnika, autentifikacija i dodela prava pristupa na osnovu uloga.
+- Objavljivanje ribolovnih lokacija i upravljanje njima.
+- Ocenjivanje, komentarisanje, dodavanje lokacija u omiljene i praćenje lokacija.
+- Lični dnevnik ulova i pregled rekordnih ulova.
+- Vremenska prognoza i procena povoljnosti uslova za ribolov.
+- Obaveštenja u realnom vremenu i komunikacija imejlom.
+- Pregled popularnih lokacija i najbolje ocenjenih autora.
+- Administracija korisničkih naloga, statistika i PDF izveštaji.
+- Distribuirana obrada, keširanje i otpornost na otkaze spoljnih servisa.
 
-## Technology Stack
+## Korišćene tehnologije
 
-| Component               | Technologies                             |
-| ----------------------- | ---------------------------------------- |
-| Frontend                | React, TypeScript, Vite, Material UI     |
-| Backend                 | Python 3.13.18, Flask, SQLAlchemy        |
-| Database                | MySQL                                    |
-| Caching                 | Redis                                    |
-| Background Processing   | Redis Queue (RQ), Python multiprocessing |
-| Real-Time Communication | WebSocket, Redis Pub/Sub                 |
-| External Services       | Open-Meteo, SMTP                         |
-| Infrastructure          | Docker, Docker Compose, Nginx            |
-| Continuous Integration  | GitHub Actions                           |
+| Komponenta                      | Tehnologije                              |
+| ------------------------------- | ---------------------------------------- |
+| Frontend                        | React, TypeScript, Vite, Material UI      |
+| Backend                         | Python 3.13.18, Flask, SQLAlchemy         |
+| Baza podataka                   | MySQL                                    |
+| Keširanje                       | Redis                                    |
+| Obrada pozadinskih poslova       | Redis Queue (RQ), Python multiprocessing |
+| Komunikacija u realnom vremenu   | WebSocket, Redis Pub/Sub                 |
+| Spoljni servisi                 | Open-Meteo, SMTP                         |
+| Infrastruktura                  | Docker, Docker Compose, Nginx            |
+| Kontinuirana integracija (CI)   | GitHub Actions                           |
 
-## Architecture
+## Arhitektura
 
-The application follows Clean Architecture and SOLID principles, with a modular backend, an independent frontend, and containerized infrastructure supporting deployment across multiple machines.
+Aplikacija prati principe Clean Architecture i SOLID. Backend je modularan, frontend je nezavisan, a kontejneri omogućavaju da se sistem pokrene na više računara.
 
-For further technical details, see the [Project Documentation](docs/Documentation.md).
+Više tehničkih detalja nalazi se u [dokumentaciji projekta](docs/Documentation.md).
