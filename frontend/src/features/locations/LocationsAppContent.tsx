@@ -27,7 +27,9 @@ import {
   type Page,
 } from "./locationsApi";
 import {
+  favoriteIsPending,
   locationKeys,
+  usePendingFavoriteIds,
   useCreateComment,
   useCreateLocation,
   useDeleteLocation,
@@ -203,6 +205,7 @@ export default function LocationsAppContent({
   const createMutation = useCreateLocation(auth.client);
   const updateMutation = useUpdateLocation(auth.client);
   const favoriteMutation = useSetFavorite(auth.client);
+  const pendingFavoriteIds = usePendingFavoriteIds();
   const followMutation = useSetFollow(auth.client);
   const ratingMutation = useRateLocation(auth.client);
   const commentMutation = useCreateComment(auth.client);
@@ -273,6 +276,7 @@ export default function LocationsAppContent({
   }
 
   async function toggleFavorite(locationId: string) {
+    if (!canInteract || favoriteIsPending(queryClient, locationId)) return;
     const location =
       selectedLocation?.id === locationId
         ? selectedLocation
@@ -423,18 +427,6 @@ export default function LocationsAppContent({
             </>
           ) : page === "browse" && editingLocation ? (
             <>
-              {speciesQuery.isError && (
-                <Alert
-                  action={
-                    <Button onClick={() => void speciesQuery.refetch()}>
-                      Pokušaj ponovo
-                    </Button>
-                  }
-                  severity="error"
-                >
-                  {errorMessage(speciesQuery.error)}
-                </Alert>
-              )}
               <LocationForm
                 key={editingLocation.id}
                 existingImageUrl={editingLocation.imagePreviewUrl}
@@ -443,7 +435,10 @@ export default function LocationsAppContent({
                 onSubmit={saveLocationChanges}
                 requireImage={false}
                 speciesOptions={speciesQuery.data ?? []}
-                submitting={updateMutation.isPending || speciesQuery.isPending}
+                speciesLoading={speciesQuery.isFetching}
+                speciesError={speciesQuery.isError ? errorMessage(speciesQuery.error) : undefined}
+                onRetrySpecies={() => void speciesQuery.refetch()}
+                submitting={updateMutation.isPending}
               />
             </>
           ) : page === "browse" ? (
@@ -532,6 +527,7 @@ export default function LocationsAppContent({
                   canGoForward={currentPage * pageSize < total}
                   filteredLocations={locations}
                   favorites={favoriteIds}
+                  pendingFavoriteIds={pendingFavoriteIds}
                   loading={locationsQuery.isPending}
                   updating={locationsQuery.isPlaceholderData}
                   onChangePage={setPageNumber}
@@ -568,27 +564,14 @@ export default function LocationsAppContent({
             </>
           ) : (
             <>
-              {speciesQuery.isError && (
-                <Alert
-                  action={
-                    <>
-                      <Button onClick={() => void speciesQuery.refetch()}>
-                        Pokušaj ponovo
-                      </Button>
-                      <Button onClick={() => navigate("/locations")}>
-                        Nazad na lokacije
-                      </Button>
-                    </>
-                  }
-                  severity="error"
-                >
-                  {errorMessage(speciesQuery.error)}
-                </Alert>
-              )}
               <LocationForm
                 onSubmit={addLocation}
                 speciesOptions={speciesQuery.data ?? []}
-                submitting={createMutation.isPending || speciesQuery.isPending}
+                speciesLoading={speciesQuery.isFetching}
+                speciesError={speciesQuery.isError ? errorMessage(speciesQuery.error) : undefined}
+                onRetrySpecies={() => void speciesQuery.refetch()}
+                onCancel={() => navigate("/locations")}
+                submitting={createMutation.isPending}
               />
             </>
           )}
@@ -638,20 +621,9 @@ export default function LocationsAppContent({
           Izmena lokacije
         </DialogTitle>
         <DialogContent>
-          {speciesQuery.isError && (
-            <Alert
-              severity="error"
-              action={
-                <Button onClick={() => void speciesQuery.refetch()}>
-                  Pokušaj ponovo
-                </Button>
-              }
-            >
-              {errorMessage(speciesQuery.error)}
-            </Alert>
-          )}
           {editingLocation && (
             <LocationForm
+              inDialog
               key={editingLocation.id}
               existingImageUrl={editingLocation.imagePreviewUrl}
               initialValues={formValues(editingLocation)}
@@ -659,7 +631,10 @@ export default function LocationsAppContent({
               onSubmit={saveLocationChanges}
               requireImage={false}
               speciesOptions={speciesQuery.data ?? []}
-              submitting={updateMutation.isPending || speciesQuery.isPending}
+              speciesLoading={speciesQuery.isFetching}
+                speciesError={speciesQuery.isError ? errorMessage(speciesQuery.error) : undefined}
+                onRetrySpecies={() => void speciesQuery.refetch()}
+              submitting={updateMutation.isPending}
             />
           )}
         </DialogContent>
@@ -698,6 +673,7 @@ export default function LocationsAppContent({
         commentError={
           commentsQuery.isError ? errorMessage(commentsQuery.error) : null
         }
+        retryComments={() => void commentsQuery.refetch()}
         commentSubmitting={commentMutation.isPending}
         commentPage={commentPage}
         commentPageSize={
@@ -705,9 +681,10 @@ export default function LocationsAppContent({
         }
         commentTotal={commentsQuery.data?.total ?? 0}
         comments={commentsQuery.data?.items ?? []}
-        commentsLoading={commentsQuery.isPending}
+        commentsLoading={commentsQuery.isPending || commentsQuery.isFetching}
         deleteSubmitting={deleteMutation.isPending}
         favorites={selectedLocation?.isFavorite ? [selectedLocation.id] : []}
+        favoriteSubmitting={selectedLocation ? pendingFavoriteIds.has(selectedLocation.id) : false}
         onDelete={() => void deleteSelectedLocation()}
         onEdit={() => {
           if (selectedLocation) {

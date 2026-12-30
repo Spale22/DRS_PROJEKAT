@@ -192,3 +192,39 @@ it.each([
     expect(parseCoordinate(input)).toBe(expected);
   },
 );
+
+it("separates edit catalog states from a real save and preserves the draft", async () => {
+  let finish!: (value: boolean) => void;
+  const submit = vi.fn(() => new Promise<boolean>((resolve) => { finish = resolve; }));
+  const retry = vi.fn();
+  const props = {
+    initialValues,
+    onSubmit: submit,
+    onCancel: vi.fn(),
+    requireImage: false,
+    onRetrySpecies: retry,
+  };
+  const { rerender } = render(<LocationForm {...props} speciesOptions={[]} speciesLoading />);
+  const user = userEvent.setup();
+  expect(screen.getByRole("heading", { level: 1, name: "Izmena lokacije" })).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent("Učitavanje vrsta riba");
+  expect(screen.getByRole("button", { name: "Sačuvaj izmene" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Otkaži" })).toBeEnabled();
+  const name = screen.getByRole("textbox", { name: /Naziv lokacije/ });
+  await user.clear(name);
+  await user.type(name, "Novi naziv");
+  rerender(<LocationForm {...props} speciesOptions={[]} speciesError="Katalog nije dostupan." />);
+  await user.click(screen.getByRole("button", { name: "Pokušaj ponovo" }));
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(name).toHaveValue("Novi naziv");
+  rerender(<LocationForm {...props} speciesOptions={[]} />);
+  expect(screen.getByText("Katalog vrsta riba je prazan.")).toBeVisible();
+  rerender(<LocationForm {...props} speciesOptions={[{ id: "9007199254740993", name: "Šaran" }]} />);
+  await user.click(screen.getByRole("button", { name: "Sačuvaj izmene" }));
+  expect(submit).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Čuvanje…" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Otkaži" })).toBeDisabled();
+  finish(false);
+  expect(await screen.findByRole("button", { name: "Sačuvaj izmene" })).toBeEnabled();
+  expect(name).toHaveValue("Novi naziv");
+});

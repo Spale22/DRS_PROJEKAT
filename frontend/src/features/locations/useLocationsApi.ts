@@ -1,5 +1,6 @@
 import {
   useMutation,
+  useMutationState,
   useQuery,
   useQueryClient,
   type QueryClient,
@@ -21,6 +22,8 @@ import {
   setFavorite,
   setFollow,
   updateLocation,
+  type LocationRecord,
+  type Page,
 } from "./locationsApi";
 
 export const locationKeys = {
@@ -137,18 +140,69 @@ export function useUpdateLocation(client: ApiClient) {
   });
 }
 
+const favoriteMutationKey = [...locationsRoot, "favorite-write"] as const;
+type FavoriteWrite = { locationId: string; favorite: boolean };
+
+export function favoriteIsPending(cache: QueryClient, locationId: string) {
+  return cache.isMutating({
+    mutationKey: favoriteMutationKey,
+    exact: true,
+    predicate: (mutation) =>
+      (mutation.state.variables as FavoriteWrite | undefined)?.locationId === locationId,
+  }) > 0;
+}
+
+export function usePendingFavoriteIds() {
+  const ids = useMutationState({
+    filters: { mutationKey: favoriteMutationKey, exact: true, status: "pending" },
+    select: (mutation) => (mutation.state.variables as FavoriteWrite | undefined)?.locationId,
+  });
+  return new Set(ids.filter((id): id is string => id !== undefined));
+}
+
 export function useSetFavorite(client: ApiClient) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      locationId,
-      favorite,
-    }: {
-      locationId: string;
-      favorite: boolean;
-    }) => setFavorite(client, locationId, favorite),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: locationKeys.all }),
+    mutationKey: favoriteMutationKey,
+    mutationFn: ({ locationId, favorite }: FavoriteWrite) =>
+      setFavorite(client, locationId, favorite),
+    onSuccess: async (location, { locationId }) => {
+      // Cancel reads started before the write and keep the confirmed pressed
+      // state, even if the follow-up fetch fails.
+      const cache = queryClient.getQueryCache();
+      const queries = cache.findAll({ queryKey: locationKeys.all }).filter(
+        ({ queryKey }) =>
+          queryKey[1] === "list" ||
+          (queryKey[1] === "detail" && queryKey[2] === locationId),
+      );
+      await queryClient.cancelQueries({
+        predicate: (query) => queries.includes(query),
+      });
+      const confirmed = (previous: LocationRecord): LocationRecord => ({
+        ...previous,
+        is_favorite: location.is_favorite,
+        favorite_count: location.favorite_count,
+      });
+      for (const query of queries) {
+        // A session reset may have removed the old query while canceling reads.
+        if (cache.find({ queryKey: query.queryKey, exact: true }) !== query) continue;
+        if (query.queryKey[1] === "list") {
+          queryClient.setQueryData<Page<LocationRecord>>(query.queryKey, (previous) =>
+            previous && {
+              ...previous,
+              items: previous.items.map((item) =>
+                item.id === locationId ? confirmed(item) : item,
+              ),
+            },
+          );
+        } else {
+          queryClient.setQueryData<LocationRecord>(query.queryKey, (previous) =>
+            previous ? confirmed(previous) : undefined,
+          );
+        }
+      }
+      await queryClient.invalidateQueries({ queryKey: locationKeys.all });
+    },
   });
 }
 

@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, Fish, MapPin, Star, X } from "lucide-react";
 import { Link as RouterLink } from "react-router-dom";
 import Link from "@mui/material/Link";
@@ -34,9 +34,11 @@ export function LocationDetailsDialog({
   updateRating,
   favorites,
   toggleFavorite,
+  favoriteSubmitting = false,
   comments,
   commentsLoading,
   commentError,
+  retryComments,
   addComment,
   commentPage,
   commentTotal,
@@ -59,9 +61,11 @@ export function LocationDetailsDialog({
   updateRating: (locationId: string, value: number | null) => void;
   favorites: string[];
   toggleFavorite: (locationId: string) => void;
+  favoriteSubmitting?: boolean;
   comments: LocationCommentRecord[];
   commentsLoading: boolean;
   commentError: string | null;
+  retryComments?: () => void;
   addComment: (
     title: string,
     body: string,
@@ -89,15 +93,27 @@ export function LocationDetailsDialog({
   const [imageInputKey, setImageInputKey] = useState(0);
   const [imageError, setImageError] = useState("");
 
+  const submittingDraft = useRef(false);
+  const [draftPending, setDraftPending] = useState(false);
+  const draftLocked = commentSubmitting || draftPending;
+
   async function submitComment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!title.trim() || !body.trim() || imageError || commentSubmitting)
+    if (!title.trim() || !body.trim() || imageError || draftLocked || submittingDraft.current)
       return;
-    if (await addComment(title.trim(), body.trim(), image)) {
-      setTitle("");
-      setBody("");
-      setImage(null);
-      setImageInputKey((key) => key + 1);
+    submittingDraft.current = true;
+    setDraftPending(true);
+    try {
+      if (await addComment(title.trim(), body.trim(), image)) {
+        setTitle("");
+        setBody("");
+        setImage(null);
+        setImageError("");
+        setImageInputKey((key) => key + 1);
+      }
+    } finally {
+      submittingDraft.current = false;
+      setDraftPending(false);
     }
   }
   return (
@@ -228,7 +244,16 @@ export function LocationDetailsDialog({
                 <section className="location-details-section">
                   <h3>Komentari zajednice</h3>
                   {commentError && (
-                    <Alert severity="error">{commentError}</Alert>
+                    <Alert
+                      severity="error"
+                      action={retryComments && (
+                        <Button color="inherit" disabled={commentsLoading} onClick={retryComments}>
+                          Pokušaj ponovo
+                        </Button>
+                      )}
+                    >
+                      {commentError}
+                    </Alert>
                   )}
                   {commentsLoading && (
                     <Typography role="status">Učitavanje komentara…</Typography>
@@ -263,7 +288,7 @@ export function LocationDetailsDialog({
                       )}
                     </Box>
                   ))}
-                  {commentTotal > commentPageSize && (
+                  {(commentPage > 1 || commentTotal > commentPageSize) && (
                     <Stack
                       sx={{
                         alignItems: "center",
@@ -284,7 +309,7 @@ export function LocationDetailsDialog({
                       <Button
                         disabled={
                           commentPage * commentPageSize >= commentTotal ||
-                          commentsLoading
+                          Boolean(commentError) || commentsLoading
                         }
                         onClick={() => setCommentPage(commentPage + 1)}
                       >
@@ -303,6 +328,7 @@ export function LocationDetailsDialog({
                         fullWidth
                         required
                         label="Naslov komentara"
+                        disabled={draftLocked}
                         value={title}
                         onChange={(event) => setTitle(event.target.value)}
                         size="small"
@@ -315,6 +341,7 @@ export function LocationDetailsDialog({
                         multiline
                         minRows={2}
                         label="Tekst komentara"
+                        disabled={draftLocked}
                         value={body}
                         onChange={(event) => setBody(event.target.value)}
                         size="small"
@@ -325,7 +352,7 @@ export function LocationDetailsDialog({
                         component="label"
                         role={undefined}
                         tabIndex={-1}
-                        disabled={commentSubmitting}
+                        disabled={draftLocked}
                         sx={{
                           mt: 1,
                           "&:focus-within": {
@@ -341,7 +368,7 @@ export function LocationDetailsDialog({
                           key={imageInputKey}
                           type="file"
                           accept={imageAccept}
-                          disabled={commentSubmitting}
+                          disabled={draftLocked}
                           sx={{
                             position: "absolute",
                             width: "1px",
@@ -367,6 +394,7 @@ export function LocationDetailsDialog({
                           {image && (
                             <Button
                               size="small"
+                              disabled={draftLocked}
                               onClick={() => {
                                 setImage(null);
                                 setImageError("");
@@ -383,7 +411,7 @@ export function LocationDetailsDialog({
                           !title.trim() ||
                           !body.trim() ||
                           Boolean(imageError) ||
-                          commentSubmitting
+                          draftLocked
                         }
                         sx={{
                           mt: 1,
@@ -395,7 +423,7 @@ export function LocationDetailsDialog({
                         type="submit"
                         variant="contained"
                       >
-                        {commentSubmitting ? "Slanje…" : "Dodaj komentar"}
+                        {draftLocked ? "Slanje…" : "Dodaj komentar"}
                       </Button>
                     </Box>
                   )}
@@ -476,7 +504,7 @@ export function LocationDetailsDialog({
                             : "contained"
                         }
                         aria-pressed={favorites.includes(selectedLocation.id)}
-                        disabled={!canInteract || deleteSubmitting}
+                        disabled={!canInteract || deleteSubmitting || favoriteSubmitting}
                         onClick={() => toggleFavorite(selectedLocation.id)}
                         sx={{ borderRadius: 99, textTransform: "none" }}
                       >

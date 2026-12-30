@@ -15,6 +15,7 @@ import type { FishingLocation } from "./locationTypes";
 export function LocationExplorer({
   filteredLocations,
   favorites,
+  pendingFavoriteIds,
   onToggleFavorite,
   onOpenDetails,
   selectedId,
@@ -38,6 +39,7 @@ export function LocationExplorer({
 }: {
   filteredLocations: FishingLocation[];
   favorites: string[];
+  pendingFavoriteIds?: ReadonlySet<string>;
   onToggleFavorite: (id: string) => void;
   onOpenDetails: (location: FishingLocation) => void;
   selectedId?: string;
@@ -167,6 +169,7 @@ export function LocationExplorer({
                   <LocationCard
                     canInteract={canInteract}
                     favorite={favorites.includes(location.id)}
+                    favoriteSubmitting={pendingFavoriteIds?.has(location.id)}
                     location={location}
                     onSelect={() => selectCard(location)}
                     onToggleFavorite={() => onToggleFavorite(location.id)}

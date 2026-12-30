@@ -1,4 +1,5 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
@@ -62,6 +63,10 @@ function ImagePreview({ image }: { image: File }) {
 export function LocationForm({
   onSubmit,
   speciesOptions,
+  speciesLoading = false,
+  speciesError,
+  onRetrySpecies,
+  inDialog = false,
   submitting = false,
   initialValues,
   existingImageUrl,
@@ -72,6 +77,10 @@ export function LocationForm({
     values: LocationFormValues,
   ) => Promise<boolean | LocationFormErrors>;
   speciesOptions: SpeciesOption[];
+  speciesLoading?: boolean;
+  speciesError?: string;
+  onRetrySpecies?: () => void;
+  inDialog?: boolean;
   submitting?: boolean;
   initialValues?: LocationFormValues;
   existingImageUrl?: string;
@@ -81,6 +90,10 @@ export function LocationForm({
   const formElement = useRef<HTMLFormElement>(null);
   const [values, setValues] = useState(() => initialValues ?? initialForm);
   const [errors, setErrors] = useState<LocationFormErrors>({});
+  const catalogUnavailable = speciesLoading || Boolean(speciesError) || speciesOptions.length === 0;
+  const saving = useRef(false);
+  const [localSaving, setLocalSaving] = useState(false);
+  const isSaving = submitting || localSaving;
 
   function focusFirstError() {
     requestAnimationFrame(() => {
@@ -107,6 +120,7 @@ export function LocationForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (catalogUnavailable || isSaving || saving.current) return;
     const nextErrors = validateLocationForm(values, requireImage);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
@@ -114,11 +128,18 @@ export function LocationForm({
       return;
     }
 
-    const result = await onSubmit(values);
-    if (result === true) setValues(initialValues ?? initialForm);
-    else if (typeof result === "object") {
-      setErrors(result);
-      focusFirstError();
+    saving.current = true;
+    setLocalSaving(true);
+    try {
+      const result = await onSubmit(values);
+      if (result === true) setValues(initialValues ?? initialForm);
+      else if (typeof result === "object") {
+        setErrors(result);
+        focusFirstError();
+      }
+    } finally {
+      saving.current = false;
+      setLocalSaving(false);
     }
   }
 
@@ -136,12 +157,28 @@ export function LocationForm({
         p: { xs: 2, md: 4 },
       }}
     >
-      <Typography component="h2" gutterBottom variant="h4">
-        Predstavi svoju lokaciju
-      </Typography>
+      {!inDialog && (
+        <Typography component="h1" gutterBottom variant="h4">
+          {requireImage ? "Predstavi svoju lokaciju" : "Izmena lokacije"}
+        </Typography>
+      )}
       <Typography color="text.secondary" sx={{ mb: 3 }}>
-        Podeli detalje koji će drugima pomoći da isplaniraju ribolov.
+        {requireImage
+          ? "Podeli detalje koji će drugima pomoći da isplaniraju ribolov."
+          : "Ažuriraj podatke o lokaciji."}
       </Typography>
+
+      {speciesLoading ? (
+        <Typography role="status" sx={{ mb: 2 }}>Učitavanje vrsta riba…</Typography>
+      ) : speciesError || speciesOptions.length === 0 ? (
+        <Alert severity={speciesError ? "error" : "info"} sx={{ mb: 2 }}
+          action={onRetrySpecies && (
+            <Button color="inherit" onClick={onRetrySpecies}>Pokušaj ponovo</Button>
+          )}
+        >
+          {speciesError || "Katalog vrsta riba je prazan."}
+        </Alert>
+      ) : null}
 
       <Grid container columnSpacing={2} rowSpacing={2}>
         <Grid size={{ xs: 12, md: 8 }}>
@@ -230,6 +267,7 @@ export function LocationForm({
               label="Ciljne vrste riba"
               labelId="target-species-label"
               multiple
+              disabled={catalogUnavailable || isSaving}
               aria-describedby="target-species-helper"
               aria-invalid={Boolean(errors.targetSpeciesIds)}
               onChange={(event) => {
@@ -454,17 +492,17 @@ export function LocationForm({
         }}
       >
         {onCancel && (
-          <Button disabled={submitting} onClick={onCancel} size="large">
+          <Button disabled={isSaving} onClick={onCancel} size="large">
             Otkaži
           </Button>
         )}
         <Button
-          disabled={submitting || speciesOptions.length === 0}
+          disabled={isSaving || catalogUnavailable}
           size="large"
           type="submit"
           variant="contained"
         >
-          {submitting
+          {isSaving
             ? "Čuvanje…"
             : requireImage
               ? "Objavi lokaciju"

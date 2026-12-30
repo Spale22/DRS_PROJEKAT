@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import {
   act,
+  fireEvent,
   render,
   renderHook,
   screen,
@@ -1005,3 +1006,126 @@ it.each(["create", "update", "rate", "delete"])(
     expect(cache.getQueryState(["author", "3"])?.isInvalidated).toBe(false);
   },
 );
+
+it.each(["browse", "direct", "home", "profile"] as const)(
+  "recovers failed comments pagination without losing the draft from %s",
+  async (entry) => {
+    let failSecond = true;
+    const request = vi.mocked(client.request);
+    request.mockImplementation(async (path) => {
+      if (path.includes("/comments?")) {
+        const page = Number(new URL(path, "http://localhost").searchParams.get("page"));
+        if (page === 2 && failSecond) throw new Error("Comments unavailable");
+        return {
+          items: [{
+            id: String(page), user_id: "43", author_name: "Ribolovac",
+            title: `Komentar ${page}`, body: "Tekst",
+            created_at: "2026-01-01T00:00:00Z", has_image: false, image_url: null,
+          }],
+          page, page_size: 20, total: 21,
+        };
+      }
+      if (path === "/api/v1/locations/1") return { location };
+      if (path.endsWith("/record")) return { record: null };
+      if (path.includes("/catches?")) return { items: [], page: 1, page_size: 20, total: 0 };
+      return { items: [location], page: 1, page_size: 20, total: 1 };
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={[entry === "direct" ? "/locations/1" : "/locations"]}>
+          <LocationsAppContent
+            active={entry === "browse" || entry === "direct"}
+            page="browse"
+            homeSelectedId={entry === "home" ? "1" : null}
+            externalSelectedId={entry === "profile" ? "1" : null}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    if (entry === "browse") await user.click(await screen.findByRole("button", { name: "Detalji" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Jezero" }));
+    const title = dialog.getByLabelText(/Naslov komentara/);
+    await user.type(title, "Nacrt");
+    await user.type(dialog.getByLabelText(/Tekst komentara/), "Nije još objavljen");
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Sledeći" })).toBeEnabled());
+    await user.click(dialog.getByRole("button", { name: "Sledeći" }));
+    await dialog.findByRole("button", { name: "Pokušaj ponovo" });
+    expect(dialog.getByRole("button", { name: "Prethodni" })).toBeEnabled();
+    expect(title).toHaveValue("Nacrt");
+    await user.click(dialog.getByRole("button", { name: "Prethodni" }));
+    await dialog.findByText("Stranica 1");
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Sledeći" })).toBeEnabled());
+    await user.click(dialog.getByRole("button", { name: "Sledeći" }));
+    await dialog.findByRole("button", { name: "Pokušaj ponovo" });
+    failSecond = false;
+    await user.click(dialog.getByRole("button", { name: "Pokušaj ponovo" }));
+    await dialog.findByText("Ribolovac: Komentar 2");
+    expect(title).toHaveValue("Nacrt");
+    expect(dialog.getByLabelText(/Tekst komentara/)).toHaveValue("Nije još objavljen");
+    expect(dialog.queryByRole("button", { name: "Pokušaj ponovo" })).not.toBeInTheDocument();
+  },
+);
+
+it.each([true, false])("shares a per-location pending favorite action across card and details (%s)", async (success) => {
+  let finish!: () => void;
+  let saved = false;
+  let allowSuccess = success;
+  const other = { ...location, id: "2", name: "Drugo jezero" };
+  const request = vi.mocked(client.request);
+  request.mockImplementation(async (path, options) => {
+    if (options?.method === "PUT" && path.endsWith("/favorite")) {
+      return new Promise<{ location: typeof location }>((resolve, reject) => {
+        finish = () => {
+          if (!allowSuccess) reject(new Error("Favorite failed"));
+          else {
+            saved = true;
+            resolve({ location: { ...location, is_favorite: true, favorite_count: 1 } });
+          }
+        };
+      });
+    }
+    if (path.includes("/comments")) return { items: [], page: 1, page_size: 20, total: 0 };
+    if (path.endsWith("/record")) return { record: null };
+      if (path.includes("/catches?")) return { items: [], page: 1, page_size: 20, total: 0 };
+    return {
+      items: [{ ...location, is_favorite: saved, favorite_count: Number(saved) }, other],
+      page: 1, page_size: 20, total: 2,
+    };
+  });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter><LocationsAppContent active page="browse" /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const user = userEvent.setup();
+  const [first, second] = await screen.findAllByRole("button", { name: "♡ Sačuvaj" });
+  await user.click(first);
+  await waitFor(() => expect(first).toBeDisabled());
+  expect(second).toBeEnabled();
+  fireEvent.click(first);
+  await user.click(screen.getAllByRole("button", { name: "Detalji" })[0]);
+  const dialog = within(await screen.findByRole("dialog", { name: "Jezero" }));
+  const favorite = dialog.getByRole("button", { name: "♡ Dodaj u omiljene" });
+  expect(favorite).toBeDisabled();
+  fireEvent.click(favorite);
+  expect(request.mock.calls.filter(([path, options]) =>
+    path.endsWith("/favorite") && options?.method === "PUT",
+  )).toHaveLength(1);
+  finish();
+  await waitFor(() => expect(first).toHaveAttribute("aria-pressed", String(success)));
+  await waitFor(() => expect(first).toBeEnabled());
+  expect(first).toHaveAttribute("aria-pressed", String(success));
+  const confirmed = dialog.getByRole("button", { name: success ? "♥ U omiljenim" : "♡ Dodaj u omiljene" });
+  expect(confirmed).toHaveAttribute("aria-pressed", String(success));
+  expect(confirmed).toBeEnabled();
+  if (!success) {
+    allowSuccess = true;
+    await user.click(confirmed);
+    await waitFor(() => expect(confirmed).toBeDisabled());
+    finish();
+    expect(await dialog.findByRole("button", { name: "♥ U omiljenim" })).toHaveAttribute("aria-pressed", "true");
+  }
+});

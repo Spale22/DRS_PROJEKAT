@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
@@ -117,4 +117,34 @@ it("preserves comment input when submission fails", async () => {
   await user.click(screen.getByRole("button", { name: "Dodaj komentar" }));
   expect(screen.getByLabelText(/Naslov komentara/)).toHaveValue("Naslov");
   expect(screen.getByLabelText(/Tekst komentara/)).toHaveValue("Tekst");
+});
+
+it.each([true, false])("locks every draft control until the save resolves (%s)", async (success) => {
+  let finish!: (value: boolean) => void;
+  const submit = vi.fn(() => new Promise<boolean>((resolve) => { finish = resolve; }));
+  show(submit);
+  const user = userEvent.setup();
+  const title = screen.getByLabelText(/Naslov komentara/);
+  const body = screen.getByLabelText(/Tekst komentara/);
+  const input = screen.getByLabelText("Izaberi sliku (opciono)");
+  const file = new File(["image"], "ulov.png", { type: "image/png" });
+  await user.type(title, "Naslov");
+  await user.type(body, "Tekst");
+  await user.upload(input, file);
+  const button = screen.getByRole("button", { name: "Dodaj komentar" });
+  await user.click(button);
+  expect(title).toBeDisabled();
+  expect(body).toBeDisabled();
+  expect(input).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Ukloni" })).toBeDisabled();
+  expect(button).toBeDisabled();
+  fireEvent.click(button);
+  expect(submit).toHaveBeenCalledTimes(1);
+  expect(submit).toHaveBeenCalledWith("Naslov", "Tekst", file);
+  finish(success);
+  await waitFor(() => expect(title).toBeEnabled());
+  expect(title).toHaveValue(success ? "" : "Naslov");
+  expect(body).toHaveValue(success ? "" : "Tekst");
+  if (success) expect(screen.queryByText("ulov.png")).not.toBeInTheDocument();
+  else expect(screen.getByText("ulov.png")).toBeVisible();
 });
