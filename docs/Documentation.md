@@ -220,7 +220,12 @@ Use the search box and water filter to narrow the list. Open a location to
 view its map, fishing advice, comments, catches and record. Fishers and
 authors can rate other users' locations, save favorites, follow locations
 and post comments with an optional image. Following controls catch
-notifications independently of favorites.
+notifications independently of favorites. A favorite action is pending only for
+its own location; the card and details share the guard and retain the confirmed
+state. While a comment is being submitted, its text and attachment controls
+are locked; a failed submission preserves the draft. If a comments page
+fails, use **Pokušaj ponovo** or return to the previous page within the same
+dialog.
 
 Open **Prognoza** from the navigation or **Pogledaj prognozu za ribolov** on
 the home page to choose a location. The forecast location picker searches and
@@ -231,7 +236,9 @@ dialog through **Prikaži prognozu**.
 
 Authors publish locations through `/locations/new` with a required JPEG, PNG
 or WebP image. The [initial seed](#database-initialization) supplies the species
-and tag catalogs.
+and tag catalogs. Creation and editing have distinct titles. Species-catalog
+loading, an empty catalog and a retryable catalog failure are separate from
+saving a location. A catalog retry does not reset entered values.
 
 Coordinates accept either a decimal point or comma; the database stores six
 decimal places. The map and details display decimals with a comma, omit trailing
@@ -591,7 +598,11 @@ An unavailable Redis ownership check produces an explicit job failure.
 Retry cooldown is written atomically only when the failed job still owns
 the current reservation.
 
-Successful results update fresh and last-good cache entries atomically.
+Successful results update fresh and last-good cache entries atomically only
+if the job pointer still contains the publishing job ID. A replaced or expired
+pointer leaves both values and their expiry times unchanged. Configuration
+rejects a pointer TTL that does not exceed the lock lifetime, weather queue
+waiting and execution deadlines, dequeue overhead and failure-callback timeout.
 Provider or worker failures do not overwrite the last successful forecast.
 
 The REST response and Redis payload use a shared daily forecast encoder
@@ -1183,7 +1194,9 @@ returns to page one. Loading, empty and unavailable states are distinct; an
 explicit refresh retries list reads. A horizontally scrollable table supports
 narrow screens. The current administrator's row displays **Vaš nalog** and its
 delete action is disabled. Server-side authorization and last-admin protection
-remain authoritative.
+remain authoritative. Both administrative lists (users and author requests)
+read the filtered page and total in one SQL statement, including an empty page
+beyond the last page, with descending timestamp and ID order.
 
 The deletion dialog identifies the selected user and requires an explicit mode
 and confirmation checkbox; no mode is preselected. Changing the mode clears the
@@ -1282,7 +1295,8 @@ shows **Nema podataka**. If loading fails, select **Pokušaj ponovo**.
    30 seconds. The job can continue after automatic checks stop. Select
    **Proveri status** to check the same job again. The page disables duplicate
    submissions while the job is pending.
-3. When the status is `finished`, select **Preuzmi PDF**. A successful
+3. When the status is `finished`, a polite live region announces that the PDF
+   is ready without moving focus. Select **Preuzmi PDF**. A successful
    `GET /api/v1/admin/reports/{id}/download` returns `200 OK` with an
    `application/pdf` attachment named `izvestaj-o-ribolovu.pdf`. The report
    includes up to five top authors, the catch total and the most common species.
