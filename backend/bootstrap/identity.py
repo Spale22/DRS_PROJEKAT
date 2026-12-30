@@ -17,6 +17,7 @@ from backend.infra.persistence.identity import (
     SqlAlchemyRegistrationUnitOfWork,
 )
 from backend.infra.redis.login import RedisLoginAttempts
+from backend.infra.redis.credentials import RedisCredentialBudget
 from backend.infra.redis.sessions import RedisSessionStore
 from backend.infra.security.jwt import JwtCookies
 from backend.infra.security.passwords import PasswordVerifier, hash_password
@@ -54,12 +55,21 @@ from backend.services.admin_users import AdminUserService
 
 
 def configure_identity(
-    api: Blueprint, database: Database, allowed_origins: tuple[str, ...]
+    api: Blueprint,
+    database: Database,
+    redis: Redis,
+    allowed_origins: tuple[str, ...],
+    trusted_proxy_cidrs: tuple[str, ...] = (),
 ) -> None:
+    credential_budget = RedisCredentialBudget(redis)
     service = RegistrationService(
-        lambda: SqlAlchemyRegistrationUnitOfWork(database.sessions), hash_password
+        lambda: SqlAlchemyRegistrationUnitOfWork(database.sessions),
+        hash_password,
+        credential_budget,
     )
-    api.register_blueprint(identity_blueprint(service, allowed_origins))
+    api.register_blueprint(
+        identity_blueprint(service, allowed_origins, trusted_proxy_cidrs)
+    )
 
 
 def build_login_service(
@@ -149,6 +159,7 @@ def configure_authentication(
         hash_password,
         RedisSessionStore(redis),
         publisher,
+        RedisCredentialBudget(redis),
     )
     api.register_blueprint(password_blueprint(passwords, allowed_origins))
     api.register_blueprint(

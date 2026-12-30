@@ -6,6 +6,7 @@ from flask import Blueprint, abort, jsonify, request
 from marshmallow import fields
 
 from backend.api.profile_fields import ProfileFields
+from backend.api.authentication import _client_ip
 from backend.domain.users import RegistrationData
 from backend.services.identity import RegistrationService
 
@@ -18,7 +19,9 @@ class RegistrationSchema(ProfileFields):
 
 
 def identity_blueprint(
-    service: RegistrationService, allowed_origins: tuple[str, ...]
+    service: RegistrationService,
+    allowed_origins: tuple[str, ...],
+    trusted_proxy_cidrs: tuple[str, ...] = (),
 ) -> Blueprint:
     blueprint = Blueprint("identity", __name__, url_prefix="/auth")
 
@@ -34,7 +37,10 @@ def identity_blueprint(
         if request.mimetype != "application/json":
             abort(415)
         payload = RegistrationSchema().load(request.get_json())
-        user = service.register(RegistrationData(**payload))
+        user = service.register(
+            RegistrationData(**payload),
+            client_ip=_client_ip(trusted_proxy_cidrs),
+        )
         response = jsonify(asdict(user))
         response.status_code = 201
         return response

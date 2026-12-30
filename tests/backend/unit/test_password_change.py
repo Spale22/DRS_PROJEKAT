@@ -91,6 +91,26 @@ def test_wrong_current_password_is_a_field_error_without_a_write():
         mock.assert_not_called()
 
 
+def test_password_budget_is_checked_before_read_and_success_clears_it():
+    service, factory, read, write, verify, hasher, sessions, publisher = setup_service()
+    budget = MagicMock()
+    service._credential_budget = budget
+    service.change(ACTOR, "current", "New password")
+    budget.check_password.assert_called_once_with(ACTOR.id)
+    budget.finish_password.assert_called_once_with(ACTOR.id, succeeded=True)
+    factory.assert_called()
+
+
+def test_wrong_password_finishes_budget_as_unsuccessful():
+    service, _, _, _, verify, hasher, _, _ = setup_service()
+    budget = MagicMock()
+    service._credential_budget = budget
+    verify.return_value = False
+    with pytest.raises(ValidationError):
+        service.change(ACTOR, "wrong", "New password")
+    budget.finish_password.assert_called_once_with(ACTOR.id, succeeded=False)
+
+
 def test_failed_commit_never_revokes_or_publishes():
     service, _, _, write, _, _, sessions, publisher = setup_service()
     write.commit.side_effect = Unavailable("SQL failure")

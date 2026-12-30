@@ -33,12 +33,14 @@ class PasswordService:
         hash_password: Callable[[str], str],
         sessions: SessionStore,
         publisher: EventPublisher,
+        credential_budget: object | None = None,
     ):
         self._uow_factory = uow_factory
         self._verify = verify_password
         self._hash = hash_password
         self._sessions = sessions
         self._publisher = publisher
+        self._credential_budget = credential_budget
 
     def change(
         self, actor: CurrentUser, current_password: str, new_password: str
@@ -60,10 +62,18 @@ class PasswordService:
         if errors:
             raise ValidationError("Podaci za promenu lozinke nisu ispravni.", errors)
 
+        if self._credential_budget is not None:
+            self._credential_budget.check_password(actor.id)
+
         with self._uow_factory() as uow:
             original = uow.users.password_hash(actor)
         # Do not hold a connection or row lock during either expensive scrypt operation.
-        if not self._verify(original, current_password):
+        matches = self._verify(original, current_password)
+        if self._credential_budget is not None:
+            self._credential_budget.finish_password(
+                actor.id, succeeded=matches
+            )
+        if not matches:
             raise ValidationError(
                 "Trenutna lozinka nije ispravna.",
                 {"current_password": "Trenutna lozinka nije ispravna."},

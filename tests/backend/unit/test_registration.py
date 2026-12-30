@@ -127,6 +127,25 @@ def test_service_rejects_invalid_input_before_hashing_or_opening_uow():
     hasher.assert_not_called()
 
 
+def test_registration_budget_is_checked_after_validation_and_before_hashing():
+    uow = FakeUow()
+    uow.users.add.return_value = RegisteredUser(
+        "42", "nikola@example.test", "fisher"
+    )
+    hasher = Mock(return_value="hash")
+    budget = Mock()
+    service = RegistrationService(
+        lambda: uow,
+        hasher,
+        budget,
+        today=lambda: TODAY,
+    )
+    result = service.register(registration(), client_ip="192.0.2.10")
+    budget.check_registration.assert_called_once_with("192.0.2.10")
+    hasher.assert_called_once_with(" Original password ")
+    assert result.id == "42"
+
+
 def test_service_does_not_commit_a_duplicate_or_hide_commit_failure():
     uow = FakeUow()
     uow.users.add.side_effect = Conflict("Duplicate email.")
