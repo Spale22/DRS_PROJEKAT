@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  skipToken,
   useIsMutating,
   useMutation,
   useQuery,
@@ -32,6 +33,7 @@ export function PdfReportControls() {
   const requestKey = ["admin", "request-report", sessionKey] as const;
   const { data: selection } = useQuery<Selection>({
     queryKey: selectionKey,
+    queryFn: skipToken,
     enabled: false,
     gcTime: Infinity,
   });
@@ -80,6 +82,12 @@ export function PdfReportControls() {
   const expired = selection?.expired || isMissing(status.error);
   const pending =
     !expired && status.data !== undefined && reportPending(status.data.status);
+
+  const ready = Boolean(jobId && !expired && !status.isError &&
+    status.data?.status === "finished");
+  const statusMessage = pending && pausedJob !== jobId
+    ? "Izveštaj je u pripremi…"
+    : ready ? "PDF izveštaj je spreman za preuzimanje." : "";
 
   useEffect(() => {
     if (!jobId || deadline === undefined || !pending) return;
@@ -146,26 +154,33 @@ export function PdfReportControls() {
       {!expired && status.isError && (
         <Alert severity="warning">{status.error.message}</Alert>
       )}
-      {pending &&
-        (pausedJob === jobId ? (
-          <Alert
-            severity="info"
-            action={
-              <Button
-                color="inherit"
-                disabled={status.isFetching}
-                onClick={() => void status.refetch()}
-              >
-                Proveri status
-              </Button>
-            }
+      <Typography
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        sx={statusMessage ? {} : {
+          position: "absolute", width: "1px", height: "1px",
+          overflow: "hidden", clipPath: "inset(50%)",
+        }}
+      >
+        {statusMessage}
+      </Typography>
+      {jobId && pausedJob === jobId && (pending || ready) && (
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          {pending && (
+            <Typography variant="body2">Automatska provera je završena.</Typography>
+          )}
+          <Button
+            aria-disabled={status.isFetching}
+            onClick={() => {
+              if (!status.isFetching) void status.refetch();
+            }}
           >
-            Automatska provera je završena.
-          </Alert>
-        ) : (
-          <Typography role="status">Izveštaj je u pripremi…</Typography>
-        ))}
-      {jobId && !expired && status.data?.status === "finished" && (
+            Proveri status
+          </Button>
+        </Stack>
+      )}
+      {jobId && ready && (
         <Button
           variant="outlined"
           disabled={downloading}

@@ -129,7 +129,7 @@ export function HomeContent({
           )}
           {auth.status === "anonymous" && (
             <p>
-              Za pregled lokacija <Link to="/login">prijavi se</Link>.
+              Za pregled lokacija <Link className="inline-account-link" to="/login">prijavi se</Link>.
             </p>
           )}
           {auth.status === "unavailable" && (

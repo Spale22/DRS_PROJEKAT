@@ -171,7 +171,7 @@ export function LoginPage() {
                   {isSubmitting ? "Prijavljivanje…" : "Prijavi se"}
                 </Button>
                 <Typography variant="body2">
-                  Nemate nalog? <Link to="/register">Kreirajte nalog</Link>.
+                  Nemate nalog? <Link className="inline-account-link" to="/register">Kreirajte nalog</Link>.
                 </Typography>
               </Stack>
             </Box>

@@ -20,6 +20,11 @@
   color: inherit;
   text-decoration: none;
 }
+.angler-page a.inline-account-link:not(.MuiButton-root) {
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
 :where(.angler-page) button {
   font: inherit;
   color: inherit;
