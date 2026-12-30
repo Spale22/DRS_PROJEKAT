@@ -19,6 +19,7 @@ from backend.infra.persistence.models import (
     User,
 )
 from backend.infra.redis.jobs import rq_queue
+from backend.infra.redis.keys import redis_key
 from backend.services.errors import Unavailable
 from backend.services.job_queue import QueueName, QueueUnavailable
 from test_auth_sessions_mysql import (  # noqa: F401
@@ -55,6 +56,10 @@ def corrupt_upload(values):
 @pytest.fixture
 def location_api(session_app):
     app, owner, database, redis = session_app
+    pattern = redis_key("rank:*")
+    assert not list(redis.scan_iter(match=pattern)), (
+        "Use an empty disposable ranking namespace."
+    )
     change_user(app, database, role="author")
     assert login(owner).status_code == 200
     with database.sessions.begin() as session:
@@ -92,7 +97,12 @@ def location_api(session_app):
         "technique_steps": "cast",
         "tag_codes": [],
     }
-    return app, owner, other, fisher, database, redis, values
+    try:
+        yield app, owner, other, fisher, database, redis, values
+    finally:
+        keys = list(redis.scan_iter(match=pattern))
+        if keys:
+            redis.delete(*keys)
 
 
 def create_location(client, values):
