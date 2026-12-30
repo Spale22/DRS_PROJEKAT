@@ -101,6 +101,27 @@ it("renders server measurements, recommendation and missing days without inventi
   ).not.toBeInTheDocument();
 });
 
+it("shows placeholder cards until the forecast arrives", async () => {
+  const client = new ApiClient();
+  let deliver!: (value: typeof freshForecast) => void;
+  vi.spyOn(client, "request").mockReturnValue(
+    new Promise((resolve) => {
+      deliver = resolve;
+    }),
+  );
+  show(<ForecastPanel location={location} />, client);
+  const placeholder = screen.getByTestId("forecast-placeholder");
+  expect(placeholder).toHaveAttribute("aria-hidden", "true");
+  expect(placeholder).toHaveAttribute("inert");
+  expect(within(placeholder).getByText("Prognoza po danima")).toBeVisible();
+  expect(screen.queryByRole("img", { name: /Ocena povoljnosti/ })).toBeNull();
+  await act(async () => deliver(freshForecast));
+  expect(
+    await screen.findByRole("img", { name: "Ocena povoljnosti 100 od 100" }),
+  ).toBeVisible();
+  expect(screen.queryByTestId("forecast-placeholder")).toBeNull();
+});
+
 it("shows stale values honestly and allows a manual refresh after a terminal state", async () => {
   const client = new ApiClient();
   const request = vi

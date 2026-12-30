@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Alert, Button, Paper, Stack, Typography } from "@mui/material";
+import { Alert, Button, Stack, Typography } from "@mui/material";
 import { ApiError } from "../../shared/api/client";
 import { useAuth } from "../auth/authContext";
 import { ForecastBoard, type ForecastLocation } from "./ForecastBoard";
+import { ForecastPlaceholder } from "./ForecastPlaceholder";
 import { isAvailableForecast } from "./forecastApi";
 import { useForecast } from "./useForecast";
 
@@ -47,18 +48,10 @@ function ForecastRequest({
         Automatska provera je istekla. Prognoza još nije potvrđena.
       </Alert>
     ) : (
-      <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3 }}>
-        <Typography role="status">
-          {data?.status === "pending"
-            ? "Prognoza je u pripremi…"
-            : "Učitavanje prognoze…"}
-        </Typography>
-        {data?.status === "pending" && (
-          <Typography variant="body2" color="text.secondary">
-            Rezultati će se prikazati čim budu dostupni.
-          </Typography>
-        )}
-      </Paper>
+      <Stack spacing={2.5}>
+        
+        <ForecastPlaceholder location={location} />
+      </Stack>
     );
   }
   if (!isAvailableForecast(data)) {
