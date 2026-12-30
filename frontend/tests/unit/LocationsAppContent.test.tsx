@@ -518,9 +518,10 @@ it("refreshes all visible copies only after a confirmed image replacement", asyn
   });
   await waitFor(() => {
     for (const name of ["Kartica", "Detalji", "Autor"]) {
-      expect(source(name)).toContain("/api/v1/locations/1/image?v=1");
+      expect(source(name)).toContain("/api/v1/locations/1/image?v=");
     }
   });
+  const replaced = source("Autor");
   await act(async () => {
     await result.current.mutateAsync({
       locationId: "1",
@@ -528,7 +529,7 @@ it("refreshes all visible copies only after a confirmed image replacement", asyn
       initialValues: values,
     });
   });
-  await waitFor(() => expect(source("Autor")).toContain("?v=2"));
+  await waitFor(() => expect(source("Autor")).not.toBe(replaced));
   expect(source("Druga")).not.toContain("?v=");
 });
 

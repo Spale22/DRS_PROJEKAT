@@ -6,11 +6,8 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import type { ApiClient } from "../../shared/api/client";
-import {
-  authorKeys,
-  locationImageVersionKey,
-  locationsRoot,
-} from "../../shared/queryKeys";
+import { authorKeys, locationsRoot } from "../../shared/queryKeys";
+import { announceLocationImage } from "./announceLocationImage";
 import { defaultLocationPageSize } from "./locationOptions";
 import {
   createComment,
@@ -129,12 +126,7 @@ export function useUpdateLocation(client: ApiClient) {
       initialValues: Parameters<typeof updateLocation>[3];
     }) => updateLocation(client, locationId, values, initialValues),
     onSuccess: (location, { locationId, values }) => {
-      if (values.image) {
-        queryClient.setQueryData<number>(
-          locationImageVersionKey(locationId),
-          (version) => (version ?? 0) + 1,
-        );
-      }
+      if (values.image) announceLocationImage(queryClient, locationId);
       return refreshLocationAndRankings(queryClient, location.author_id);
     },
   });
@@ -144,18 +136,26 @@ const favoriteMutationKey = [...locationsRoot, "favorite-write"] as const;
 type FavoriteWrite = { locationId: string; favorite: boolean };
 
 export function favoriteIsPending(cache: QueryClient, locationId: string) {
-  return cache.isMutating({
-    mutationKey: favoriteMutationKey,
-    exact: true,
-    predicate: (mutation) =>
-      (mutation.state.variables as FavoriteWrite | undefined)?.locationId === locationId,
-  }) > 0;
+  return (
+    cache.isMutating({
+      mutationKey: favoriteMutationKey,
+      exact: true,
+      predicate: (mutation) =>
+        (mutation.state.variables as FavoriteWrite | undefined)?.locationId ===
+        locationId,
+    }) > 0
+  );
 }
 
 export function usePendingFavoriteIds() {
   const ids = useMutationState({
-    filters: { mutationKey: favoriteMutationKey, exact: true, status: "pending" },
-    select: (mutation) => (mutation.state.variables as FavoriteWrite | undefined)?.locationId,
+    filters: {
+      mutationKey: favoriteMutationKey,
+      exact: true,
+      status: "pending",
+    },
+    select: (mutation) =>
+      (mutation.state.variables as FavoriteWrite | undefined)?.locationId,
   });
   return new Set(ids.filter((id): id is string => id !== undefined));
 }
@@ -170,11 +170,13 @@ export function useSetFavorite(client: ApiClient) {
       // Cancel reads started before the write and keep the confirmed pressed
       // state, even if the follow-up fetch fails.
       const cache = queryClient.getQueryCache();
-      const queries = cache.findAll({ queryKey: locationKeys.all }).filter(
-        ({ queryKey }) =>
-          queryKey[1] === "list" ||
-          (queryKey[1] === "detail" && queryKey[2] === locationId),
-      );
+      const queries = cache
+        .findAll({ queryKey: locationKeys.all })
+        .filter(
+          ({ queryKey }) =>
+            queryKey[1] === "list" ||
+            (queryKey[1] === "detail" && queryKey[2] === locationId),
+        );
       await queryClient.cancelQueries({
         predicate: (query) => queries.includes(query),
       });
@@ -185,19 +187,23 @@ export function useSetFavorite(client: ApiClient) {
       });
       for (const query of queries) {
         // A session reset may have removed the old query while canceling reads.
-        if (cache.find({ queryKey: query.queryKey, exact: true }) !== query) continue;
+        if (cache.find({ queryKey: query.queryKey, exact: true }) !== query)
+          continue;
         if (query.queryKey[1] === "list") {
-          queryClient.setQueryData<Page<LocationRecord>>(query.queryKey, (previous) =>
-            previous && {
-              ...previous,
-              items: previous.items.map((item) =>
-                item.id === locationId ? confirmed(item) : item,
-              ),
-            },
+          queryClient.setQueryData<Page<LocationRecord>>(
+            query.queryKey,
+            (previous) =>
+              previous && {
+                ...previous,
+                items: previous.items.map((item) =>
+                  item.id === locationId ? confirmed(item) : item,
+                ),
+              },
           );
         } else {
-          queryClient.setQueryData<LocationRecord>(query.queryKey, (previous) =>
-            previous ? confirmed(previous) : undefined,
+          queryClient.setQueryData<LocationRecord>(
+            query.queryKey,
+            (previous) => (previous ? confirmed(previous) : undefined),
           );
         }
       }

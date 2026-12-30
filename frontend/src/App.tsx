@@ -20,6 +20,7 @@ import { CatchDiaryPage } from "./features/catches/CatchDiaryPage";
 import { RegisterPage } from "./features/auth/RegisterPage";
 import { ProfilePage } from "./features/auth/ProfilePage";
 import LocationsAppContent from "./features/locations/LocationsAppContent";
+import { LocationImageSync } from "./features/locations/locationImageSync";
 import { RealtimeNotifications } from "./features/notifications/RealtimeNotifications";
 import { AdminAuthorRequestsPage } from "./features/admin/AdminAuthorRequestsPage";
 import { AdminUsersPage } from "./features/admin/AdminUsersPage";
@@ -195,6 +196,7 @@ function App() {
           <AppRoutes />
         </BrowserRouter>
         <RealtimeNotifications />
+        <LocationImageSync />
       </AuthProvider>
     </QueryClientProvider>
   );
