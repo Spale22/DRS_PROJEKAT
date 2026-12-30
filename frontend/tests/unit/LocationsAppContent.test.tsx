@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   act,
   render,
@@ -13,6 +13,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import { HomeContent } from "../../src/features/home/HomeContent";
 import LocationsAppContent from "../../src/features/locations/LocationsAppContent";
+import { LocationArtwork } from "../../src/features/locations/LocationArtwork";
 import {
   locationKeys,
   useCreateLocation,
@@ -379,6 +380,155 @@ it("keeps the existing cards and map mounted while searching for locations", asy
   expect(
     await screen.findByText(/Nema lokacija koje odgovaraju pretrazi/),
   ).toBeVisible();
+});
+
+it("keeps the latest search results when an older request completes late", async () => {
+  let resolveOld!: (result: unknown) => void;
+  const oldSearch = new Promise((resolve) => {
+    resolveOld = resolve;
+  });
+  const request = vi.mocked(client.request);
+  request.mockImplementation(async (path) => {
+    const search = new URL(path, "http://localhost").searchParams.get("search");
+    if (search === "staro") return oldSearch;
+    const item = {
+      ...location,
+      name: search === "novo" ? "Nova lokacija" : "Početna lokacija",
+    };
+    return { items: [item], page: 1, page_size: 20, total: 1 };
+  });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <LocationsAppContent active page="browse" />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const user = userEvent.setup();
+  const search = await screen.findByRole("textbox", {
+    name: "Pretraži lokacije",
+  });
+  await user.type(search, "staro");
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith(
+      expect.stringContaining("search=staro"),
+      expect.anything(),
+    ),
+  );
+  await user.clear(search);
+  await user.type(search, "novo");
+  expect(
+    await screen.findByRole("heading", { name: "Nova lokacija" }),
+  ).toBeVisible();
+  await act(async () =>
+    resolveOld({
+      items: [{ ...location, name: "Zastarela lokacija" }],
+      page: 1,
+      page_size: 20,
+      total: 1,
+    }),
+  );
+  expect(screen.getByRole("heading", { name: "Nova lokacija" })).toBeVisible();
+  expect(
+    screen.queryByRole("heading", { name: "Zastarela lokacija" }),
+  ).not.toBeInTheDocument();
+});
+
+it("refreshes all visible copies only after a confirmed image replacement", async () => {
+  const api = new ApiClient();
+  const request = vi.spyOn(api, "request").mockResolvedValue({ location });
+  const cache = new QueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={cache}>{children}</QueryClientProvider>
+  );
+  const { result } = renderHook(() => useUpdateLocation(api), { wrapper });
+  render(
+    <>
+      {["Kartica", "Detalji", "Autor"].map((name) => (
+        <LocationArtwork
+          key={name}
+          locationId="1"
+          name={name}
+          waterType="Jezero"
+          imageUrl="/api/v1/locations/1/image"
+        />
+      ))}
+      <LocationArtwork
+        locationId="2"
+        name="Druga"
+        waterType="Jezero"
+        imageUrl="/api/v1/locations/2/image"
+      />
+    </>,
+    { wrapper },
+  );
+  const values = {
+    name: "Jezero",
+    latitude: "44",
+    longitude: "20",
+    waterType: "Jezero",
+    targetSpeciesIds: ["1"],
+    recommendedSeason: "leto",
+    recommendedTimeOfDay: "jutro",
+    durationMinutes: "60",
+    difficulty: "beginner" as const,
+    recommendedFisherCount: "1",
+    equipmentBait: "Mamci",
+    techniqueSteps: "Zabacivanje",
+    tags: [],
+    image: null,
+  };
+  const source = (name: string) =>
+    screen.getByRole("img", { name: `Ilustracija lokacije ${name}` }).style
+      .backgroundImage;
+  const initial = source("Kartica");
+  await act(async () => {
+    await result.current.mutateAsync({
+      locationId: "1",
+      values,
+      initialValues: { ...values, name: "Staro ime" },
+    });
+  });
+  expect(source("Kartica")).toBe(initial);
+  const replacement = {
+    ...values,
+    image: new File(["photo"], "new.png", { type: "image/png" }),
+  };
+  request.mockRejectedValueOnce(new Error("Zamena nije uspela"));
+  await act(async () => {
+    await expect(
+      result.current.mutateAsync({
+        locationId: "1",
+        values: replacement,
+        initialValues: values,
+      }),
+    ).rejects.toThrow();
+  });
+  expect(source("Kartica")).toBe(initial);
+  await act(async () => {
+    await result.current.mutateAsync({
+      locationId: "1",
+      values: replacement,
+      initialValues: values,
+    });
+  });
+  await waitFor(() => {
+    for (const name of ["Kartica", "Detalji", "Autor"]) {
+      expect(source(name)).toContain("/api/v1/locations/1/image?v=1");
+    }
+  });
+  await act(async () => {
+    await result.current.mutateAsync({
+      locationId: "1",
+      values: replacement,
+      initialValues: values,
+    });
+  });
+  await waitFor(() => expect(source("Autor")).toContain("?v=2"));
+  expect(source("Druga")).not.toContain("?v=");
 });
 
 it("requests filtering from the server and resets pagination when the water filter changes", async () => {

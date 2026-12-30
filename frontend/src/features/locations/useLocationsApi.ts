@@ -5,7 +5,11 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import type { ApiClient } from "../../shared/api/client";
-import { authorKeys, locationsRoot } from "../../shared/queryKeys";
+import {
+  authorKeys,
+  locationImageVersionKey,
+  locationsRoot,
+} from "../../shared/queryKeys";
 import { defaultLocationPageSize } from "./locationOptions";
 import {
   createComment,
@@ -121,8 +125,15 @@ export function useUpdateLocation(client: ApiClient) {
       values: Parameters<typeof updateLocation>[2];
       initialValues: Parameters<typeof updateLocation>[3];
     }) => updateLocation(client, locationId, values, initialValues),
-    onSuccess: (location) =>
-      refreshLocationAndRankings(queryClient, location.author_id),
+    onSuccess: (location, { locationId, values }) => {
+      if (values.image) {
+        queryClient.setQueryData<number>(
+          locationImageVersionKey(locationId),
+          (version) => (version ?? 0) + 1,
+        );
+      }
+      return refreshLocationAndRankings(queryClient, location.author_id);
+    },
   });
 }
 

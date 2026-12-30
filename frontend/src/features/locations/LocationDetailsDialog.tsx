@@ -154,6 +154,7 @@ export function LocationDetailsDialog({
             <div className="location-details-hero">
               <div className="location-details-art">
                 <LocationArtwork
+                  locationId={selectedLocation.id}
                   large
                   imageUrl={selectedLocation.imagePreviewUrl}
                   name={selectedLocation.name}

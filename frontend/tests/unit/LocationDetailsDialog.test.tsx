@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { LocationDetailsDialog } from "../../src/features/locations/LocationDetailsDialog";
@@ -37,7 +38,8 @@ function show(
   selectedLocation = location,
 ) {
   render(
-    <LocationDetailsDialog
+    <QueryClientProvider client={new QueryClient()}>
+      <LocationDetailsDialog
       selectedLocation={selectedLocation}
       setSelectedLocation={vi.fn()}
       updateRating={vi.fn()}
@@ -59,7 +61,8 @@ function show(
       onEdit={vi.fn()}
       deleteSubmitting={false}
       canInteract
-    />,
+      />
+    </QueryClientProvider>,
   );
 }
 

@@ -241,6 +241,7 @@ function PublishedLocations({
                   }}
                 >
                   <LocationArtwork
+                    locationId={item.id}
                     name={item.name}
                     waterType={item.water_type}
                     imageUrl={item.image_url ?? undefined}

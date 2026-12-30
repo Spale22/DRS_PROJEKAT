@@ -30,3 +30,5 @@ export const adminKeys = {
 };
 
 export const locationsRoot = ["locations"] as const;
+export const locationImageVersionKey = (id: string) =>
+  ["location-image-version", id] as const;
