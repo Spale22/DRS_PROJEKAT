@@ -147,6 +147,22 @@ class JobSettings:
     failure_callback_timeout: int = 3
     admission_attempts: int = 8
 
+    def validate_health(self) -> None:
+        longest_child = max(
+            policy.child_timeout
+            for policy in (self.emails, self.weather, self.reports)
+        )
+        minimum_busy = longest_child + RQ_CHILD_CLEANUP_MARGIN
+        if RQ_BUSY_HEARTBEAT_LIMIT < minimum_busy:
+            raise ValueError(
+                "RQ busy readiness must cover the longest supported child "
+                "timeout plus cleanup time."
+            )
+        if RQ_WORKER_TTL < RQ_BUSY_HEARTBEAT_LIMIT:
+            raise ValueError(
+                "RQ_WORKER_TTL must not be shorter than busy readiness."
+            )
+
     def policy(self, queue: QueueName) -> QueuePolicy:
         return getattr(self, queue.value)
 
@@ -440,6 +456,7 @@ class Settings:
 
     def __post_init__(self) -> None:
         self.weather.validate_reservation(self.jobs)
+        self.jobs.validate_health()
         if not 1 <= self.ws_max_connections < self.gunicorn_threads:
             raise ValueError(
                 "WS_MAX_CONNECTIONS must be positive and less than GUNICORN_THREADS."

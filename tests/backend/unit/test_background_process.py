@@ -78,6 +78,16 @@ def test_rq_execution_timeout_still_reaps_child(tmp_path):
         os.kill(int(pid_file.read_text()), 0)
 
 
+def test_job_settings_validate_busy_health_against_longest_child(monkeypatch):
+    monkeypatch.setattr(
+        "backend.bootstrap.config.RQ_BUSY_HEARTBEAT_LIMIT",
+        30,
+    )
+    settings = JobSettings()
+    with pytest.raises(ValueError, match="busy readiness"):
+        settings.validate_health()
+
+
 @pytest.mark.parametrize(
     ("target", "args", "message"),
     [

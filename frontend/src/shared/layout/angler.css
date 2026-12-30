@@ -310,7 +310,7 @@
   align-items: center;
   gap: 10px;
   background: var(--app-white);
-  border: 1px solid var(--line);
+  border: 1px solid var(--app-controlBorder, #667e72);
   padding: 12px;
 }
 .search-box input {
@@ -328,7 +328,7 @@
   margin: 12px 0;
 }
 .angler-page .filter-pill {
-  border: 1px solid var(--line);
+  border: 1px solid var(--app-controlBorder, #667e72);
   border-radius: 99px;
   padding: 5px 14px;
   font-size: 0.8rem;

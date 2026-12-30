@@ -4,6 +4,7 @@ import { colors } from "./colors";
 export const theme = createTheme({
   cssVariables: true,
   palette: {
+    divider: colors.controlBorder,
     background: {
       default: colors.background,
       paper: colors.surface,

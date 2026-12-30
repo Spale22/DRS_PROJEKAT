@@ -8,6 +8,7 @@ export const colors = {
   subtle: "#526960",
   border: "#D9E0D8",
   borderStrong: "#AEBFB4",
+  controlBorder: "#667E72",
   section: "#EEF4EF",
   headingLine: "#618F7A",
   footerBrand: "#36584B",
