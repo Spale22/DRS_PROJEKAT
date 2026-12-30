@@ -92,9 +92,11 @@ class WeatherJobService:
         if current != original:
             return WeatherJobOutcome.SKIPPED
 
-        if not self._cache.store_success(location_id, revision, payload):
-            raise WeatherJobError("Weather forecast could not be cached.")
-        return WeatherJobOutcome.STORED
+        try:
+            stored = self._cache.store_success(location_id, revision, payload, job_id)
+        except CacheUnavailable:
+            raise WeatherJobError("Weather forecast could not be cached.") from None
+        return WeatherJobOutcome.STORED if stored else WeatherJobOutcome.SKIPPED
 
 
 def record_weather_failure(

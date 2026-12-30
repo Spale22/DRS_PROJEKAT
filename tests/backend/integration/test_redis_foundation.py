@@ -82,3 +82,36 @@ def test_report_pdf_storage_enforces_size_and_expires(redis_client):
         assert store.get(job_id) is None
     finally:
         redis_client.delete(key)
+
+
+@pytest.mark.parametrize("lose_reservation", ["replace", "expire"])
+def test_forecast_publication_compares_reservation_and_preserves_exact_expiry(
+    redis_client, lose_reservation
+):
+    from backend.infra.redis.weather_cache import RedisWeatherForecastWriter
+
+    prefix = f"test:weather-publication:{uuid4().hex}"
+    fresh, last_good, pointer = (f"{prefix}:{name}" for name in ("fresh", "last_good", "job"))
+    keys = [redis_key(key) for key in (fresh, last_good, pointer)]
+    writer = RedisWeatherForecastWriter(redis_client)
+    cache = RedisCache(redis_client)
+    try:
+        cache.set(pointer, b"job-one", ttl_seconds=120)
+        assert writer.store(fresh, last_good, b"initial", pointer, "job-one",
+                            fresh_ttl_seconds=60, last_good_ttl_seconds=120)
+        assert cache.get(pointer) == b"job-one"
+        expiry = [redis_client.execute_command("PEXPIRETIME", key) for key in keys[:2]]
+        if lose_reservation == "replace":
+            cache.set(pointer, b"job-two", ttl_seconds=120)
+        else:
+            assert redis_client.pexpire(keys[2], 0)
+        assert not writer.store(fresh, last_good, b"obsolete", pointer, "job-one",
+                                fresh_ttl_seconds=10, last_good_ttl_seconds=20)
+        assert redis_client.mget(keys[:2]) == [b"initial", b"initial"]
+        assert [redis_client.execute_command("PEXPIRETIME", key) for key in keys[:2]] == expiry
+        cache.set(pointer, b"job-two", ttl_seconds=120)
+        assert writer.store(fresh, last_good, b"current", pointer, "job-two",
+                            fresh_ttl_seconds=10, last_good_ttl_seconds=20)
+        assert redis_client.mget(keys[:2]) == [b"current", b"current"]
+    finally:
+        redis_client.delete(*keys)

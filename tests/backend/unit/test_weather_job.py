@@ -83,12 +83,15 @@ def job():
     cache.set(key("last_good"), b"previous", ttl_seconds=900)
 
     def store_forecast(
-        fresh_key, last_good_key, payload, *, fresh_ttl_seconds, last_good_ttl_seconds
+        fresh_key, last_good_key, payload, pointer_key, job_id, *, fresh_ttl_seconds, last_good_ttl_seconds
     ):
+        if cache.get(pointer_key) != job_id.encode("ascii"):
+            return False
         cache.data.update({fresh_key: payload, last_good_key: payload})
         cache.ttls.update(
             {fresh_key: fresh_ttl_seconds, last_good_key: last_good_ttl_seconds}
         )
+        return True
 
     writer = Mock(spec=WeatherForecastWriter)
     writer.store.side_effect = store_forecast
@@ -333,3 +336,22 @@ def test_invalid_job_arguments_are_rejected_before_io(
         job.service.run(location_id, revision, job_id)
     job.locations.read.assert_not_called()
     job.forecast.calculate.assert_not_called()
+
+
+@pytest.mark.parametrize("pointer", [None, b"superseding-job"])
+def test_reservation_lost_at_atomic_write_is_skipped(job, pointer):
+    original_store = job.writer.store.side_effect
+
+    def replace_before_store(*args, **kwargs):
+        if pointer is None:
+            job.cache.delete(key("job"))
+        else:
+            job.cache.set(key("job"), pointer, ttl_seconds=120)
+        return original_store(*args, **kwargs)
+
+    job.writer.store.side_effect = replace_before_store
+    assert job.service.run(LOCATION_ID, REVISION, JOB_ID) == WeatherJobOutcome.SKIPPED
+    assert job.cache.get(key("fresh")) is None
+    assert job.cache.get(key("last_good")) == b"previous"
+    assert job.cache.ttls[key("last_good")] == 900
+    assert job.cache.get(key("job")) == pointer

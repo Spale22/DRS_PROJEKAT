@@ -28,6 +28,7 @@ def build_weather_cache(
     settings: WeatherSettings,
     jobs: JobSettings,
 ) -> WeatherCacheService:
+    settings.validate_reservation(jobs)
     return WeatherCacheService(
         RedisCache(redis),
         RedisWeatherLockStore(redis),

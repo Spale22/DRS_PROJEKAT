@@ -337,6 +337,20 @@ class WeatherSettings:
                 "WEATHER_MIN_ENQUEUE_LEASE must be shorter than WEATHER_LOCK_TTL."
             )
 
+    def validate_reservation(self, jobs: JobSettings) -> None:
+        minimum = (
+            self.cache.lock_ttl_seconds
+            + jobs.weather.waiting_ttl
+            + jobs.weather.execution_timeout
+            + RQ_DEQUEUE_TIMEOUT
+            + jobs.failure_callback_timeout
+        )
+        if self.cache.job_pointer_ttl_seconds <= minimum:
+            raise ValueError(
+                f"WEATHER_JOB_POINTER_TTL must exceed {minimum} seconds "
+                "(reservation, weather queue wait, execution and cleanup)."
+            )
+
     @classmethod
     def from_env(cls) -> "WeatherSettings":
         defaults = cls.cache
@@ -425,6 +439,7 @@ class Settings:
     ranking_ttl_seconds: int = RANKING_TTL_SECONDS
 
     def __post_init__(self) -> None:
+        self.weather.validate_reservation(self.jobs)
         if not 1 <= self.ws_max_connections < self.gunicorn_threads:
             raise ValueError(
                 "WS_MAX_CONNECTIONS must be positive and less than GUNICORN_THREADS."

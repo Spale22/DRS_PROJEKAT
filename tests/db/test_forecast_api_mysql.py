@@ -70,7 +70,7 @@ def test_forecast_routes_deduplicate_real_jobs_serve_stale_and_respect_sql_revis
             for i in range(FORECAST_DAYS)
         )
         assert cache.store_success(
-            ident, revision, serialize_forecast(FishingForecast(now, "UTC", days))
+            ident, revision, serialize_forecast(FishingForecast(now, "UTC", days)), original_job
         )
         fresh = client.get(path)
         assert fresh.status_code == 200 and fresh.json["status"] == "fresh"

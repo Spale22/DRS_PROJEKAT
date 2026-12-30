@@ -87,13 +87,16 @@ class WeatherForecastWriter(Protocol):
         fresh_key: str,
         last_good_key: str,
         payload: bytes,
+        pointer_key: str,
+        job_id: str,
         *,
         fresh_ttl_seconds: int,
         last_good_ttl_seconds: int,
-    ) -> None:
-        """Publish both forecast entries with their respective expiries atomically.
+    ) -> bool:
+        """Publish both forecasts only if job_id still owns the reservation.
 
-        Raise CacheUnavailable on storage failure or an unknown outcome.
+        Return False for expired or superseded work; raise CacheUnavailable
+        on storage failure or an unknown outcome.
         """
         ...
 
@@ -180,18 +183,17 @@ class WeatherCacheService:
         location_id: int,
         revision: int,
         payload: bytes,
+        job_id: str,
     ) -> bool:
-        try:
-            self._writer.store(
-                weather_key(location_id, revision, "fresh"),
-                weather_key(location_id, revision, "last_good"),
-                payload,
-                fresh_ttl_seconds=self._policy.fresh_ttl_seconds,
-                last_good_ttl_seconds=self._policy.last_good_ttl_seconds,
-            )
-            return True
-        except CacheUnavailable:
-            return False
+        return self._writer.store(
+            weather_key(location_id, revision, "fresh"),
+            weather_key(location_id, revision, "last_good"),
+            payload,
+            weather_key(location_id, revision, "job"),
+            job_id,
+            fresh_ttl_seconds=self._policy.fresh_ttl_seconds,
+            last_good_ttl_seconds=self._policy.last_good_ttl_seconds,
+        )
 
     def mark_failure(self, location_id: int, revision: int, job_id: str) -> bool:
         try:

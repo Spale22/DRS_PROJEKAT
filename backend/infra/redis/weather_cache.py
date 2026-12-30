@@ -52,6 +52,9 @@ return 0
 
 
 _STORE_FORECAST = """
+if redis.call('get', KEYS[3]) ~= ARGV[4] then
+    return 0
+end
 -- Check the expiry commands before the first write. Redis scripts do not roll back.
 if not redis.acl_check_cmd('EXPIRE', KEYS[1], ARGV[2])
     or not redis.acl_check_cmd('EXPIRE', KEYS[2], ARGV[3]) then
@@ -82,12 +85,16 @@ class RedisWeatherForecastWriter(WeatherForecastWriter):
         fresh_key: str,
         last_good_key: str,
         payload: bytes,
+        pointer_key: str,
+        job_id: str,
         *,
         fresh_ttl_seconds: int,
         last_good_ttl_seconds: int,
-    ) -> None:
-        if fresh_key == last_good_key:
+    ) -> bool:
+        if len({fresh_key, last_good_key, pointer_key}) != 3:
             raise ValueError("Forecast cache entries must use distinct keys.")
+        if type(job_id) is not str or not job_id or not job_id.isascii():
+            raise ValueError("Invalid weather reservation.")
         if type(payload) is not bytes or not payload:
             raise ValueError("Forecast cache payload must be nonempty bytes.")
         if (
@@ -99,17 +106,22 @@ class RedisWeatherForecastWriter(WeatherForecastWriter):
         try:
             result = self._client.eval(
                 _STORE_FORECAST,
-                2,
+                3,
                 redis_key(fresh_key),
                 redis_key(last_good_key),
+                redis_key(pointer_key),
                 payload,
                 fresh_ttl_seconds,
                 last_good_ttl_seconds,
+                job_id,
             )
         except RedisError:
             raise CacheUnavailable() from None
+        if result == 0:
+            return False
         if result != 1:
             raise CacheUnavailable()
+        return True
 
     def mark_failure_if_current(
         self,
